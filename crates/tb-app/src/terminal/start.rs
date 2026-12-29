@@ -15,6 +15,7 @@ use tb_core::settings::Settings;
 use tb_core::start::{self, Canvas, Cell, Screen, WIDE_REST, char_width};
 use tb_core::template::{Field, Fill, LineValue, Piece, PieceKind, SizeClass, Template};
 use tb_core::theme::ThemeColors;
+use tb_term::Space;
 
 use super::{Session, Terminal};
 
@@ -23,7 +24,7 @@ impl Terminal {
     /// shell's output has not been read yet, so it lands below. On Windows that order also matters
     /// to ConPTY, which asks where the cursor is and draws from there.
     ///
-    /// Until a command runs, a new size of the view lays it out again (BH-start-13).
+    /// A new size of the view lays it out again until it has scrolled out of view (BH-start-15).
     pub fn show_start_screen(&mut self, settings: &Settings) {
         // Right after `new`, this is what the view in front runs.
         self.start_program.clone_from(&self.spawner.command.program);
@@ -32,7 +33,12 @@ impl Terminal {
         };
         let size = view.snapshot().size();
         let program = &self.start_program;
-        view.open_with(composer(settings, size, program, &mut self.start_values));
+        view.open_with(composer_within(
+            settings,
+            size,
+            program,
+            &mut self.start_values,
+        ));
         self.start_theme = settings.find_theme(&settings.theme).cloned();
         self.dirty = true;
     }
@@ -76,21 +82,38 @@ impl Terminal {
         if let Some(view) = views.find(|v| v.has_opening()) {
             let size = view.snapshot().size();
             let program = &self.start_program;
-            view.reopen_with(composer(settings, size, program, &mut self.start_values));
+            view.reopen_with(composer_within(
+                settings,
+                size,
+                program,
+                &mut self.start_values,
+            ));
             self.start_theme = settings.find_theme(&settings.theme).cloned();
             self.dirty = true;
         }
     }
 }
 
-/// What the view opens with at a given size: nothing when the start screen is off. What the system
-/// said, or did not, is kept in `known`, so that another theme does not ask it again.
+/// [`composer_within`] for the whole of a view.
+#[cfg(test)]
 fn composer(
     settings: &Settings,
     size: GridSize,
     program: &std::path::Path,
     known: &mut HashMap<Field, String>,
 ) -> impl FnMut(GridSize) -> Vec<u8> + Send + use<> {
+    let mut compose = composer_within(settings, size, program, known);
+    move |size| compose(size.into())
+}
+
+/// What the view opens with in a given space: nothing when the start screen is off. What the system
+/// said, or did not, is kept in `known`, so that another theme does not ask it again.
+fn composer_within(
+    settings: &Settings,
+    size: GridSize,
+    program: &std::path::Path,
+    known: &mut HashMap<Field, String>,
+) -> impl FnMut(Space) -> Vec<u8> + Send + use<> {
     let template = settings.find_template(&settings.template);
     let theme = settings.find_theme(&settings.theme);
     let found = template.zip(theme).filter(|_| settings.start_screen);
@@ -101,7 +124,7 @@ fn composer(
     });
     let own_art = settings.own_art.clone();
     let cell_width = f32::from(settings.font_size) * CELL_ADVANCE;
-    move |size| {
+    move |Space { size, rows }| {
         let Some((template, theme, values)) = &mut shown else {
             return Vec::new();
         };
@@ -110,7 +133,8 @@ fn composer(
             start::compose(&Screen {
                 template,
                 columns: size.cols,
-                rows: size.rows,
+                // It leaves room for the blank line and the prompt under it.
+                rows: rows.saturating_add(1),
                 cell_width,
                 theme_art: &theme.art,
                 own_art: &own_art,
@@ -118,8 +142,8 @@ fn composer(
             })
         };
         let mut canvas = compose(template);
-        // With the blank line and the prompt under it, it would scroll away at the top.
-        let too_tall = |canvas: &Canvas| canvas.rows().len() + 2 > usize::from(size.rows);
+        // With the blank line under it, it would scroll away at the top.
+        let too_tall = |canvas: &Canvas| canvas.rows().len() + 1 > usize::from(rows);
         if too_tall(&canvas) {
             let mut bare = without_art(template);
             canvas = compose(&bare);
@@ -427,11 +451,12 @@ mod tests {
         assert!(!shown(&terminal), "{}", rows(&terminal).join("\n"));
     }
 
-    // Bugs: a split re-wraps the printed start screen into scrambled lines (BH-start-13); bash
-    // redraws a half typed line that now wraps one row down and leaves a copy of it above.
+    // Bugs: a split re-wraps the printed start screen into scrambled lines, or a new size does once
+    // a command has run (BH-start-15); bash redraws a half typed line that now wraps one row down
+    // and leaves a copy of it above.
     #[cfg(target_os = "linux")]
     #[test]
-    fn a_split_lays_it_out_again_until_a_command_has_run() {
+    fn a_split_lays_it_out_again_before_and_after_a_command() {
         let (sender, woken) = mpsc::channel();
         let spawner = Spawner {
             command: ShellCommand {
@@ -489,20 +514,17 @@ mod tests {
         assert_eq!(seen.matches('×').count(), 1, "{seen}");
         assert_eq!(seen.matches("echo half").count(), 1, "{seen}");
 
-        // The half typed line still runs, and from then on the screen is ordinary output.
+        // The half typed line still runs, and its output stays below the start screen.
         type_line(&mut terminal, "");
-        wait(&mut terminal, "output", &|seen| {
-            seen.lines().any(|row| row.starts_with("half and"))
-        });
+        let ran = |seen: &str| seen.lines().any(|row| row.starts_with("half and"));
+        wait(&mut terminal, "output", &ran);
         terminal.resize(GridSize::new(150, 40));
-        let settled = Instant::now() + Duration::from_secs(1);
-        while Instant::now() < settled {
-            if let Ok(id) = woken.recv_timeout(Duration::from_millis(20)) {
-                terminal.poll(id);
-            }
-        }
-        let seen = rows(&terminal).join("\n");
-        assert!(seen.contains(&new_size), "{seen}");
+        let size = terminal.panes(true)[0].grid.size();
+        let new_size = format!("{}×{}", size.cols, size.rows);
+        let seen = wait(&mut terminal, "layout after a command", &|seen| {
+            seen.contains(&new_size) && ran(seen)
+        });
+        assert_eq!(seen.matches('×').count(), 1, "{seen}");
     }
 
     // Bug: the setting that turns it off is ignored.

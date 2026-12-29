@@ -1,51 +1,102 @@
 //! The block a view opens with, such as a start screen. The terminal draws it and the shell never
-//! sees it. Until a command runs, a new size composes it again, above the lines the shell wrote.
+//! sees it. It is composed again for each new size, above the lines that the shell and programs
+//! wrote, which are moved as whole rows and never written again (BR-start-16).
+//!
+//! It takes as many rows as it needs only where nothing on the screen is placed by row number: before
+//! the first command, and at the prompt of a shell that marks its commands. Elsewhere it is *held*: it
+//! keeps the rows it has, so that every row below stays at its number.
 
 use std::time::{Duration, Instant};
 
-use alacritty_terminal::grid::{Dimensions, Row};
-use alacritty_terminal::index::{Column, Line, Point};
-use alacritty_terminal::term::TermMode;
+use alacritty_terminal::event::VoidListener;
+use alacritty_terminal::grid::{Dimensions, Grid, Row, Scroll};
+use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::{Cell, Flags, Hyperlink};
+use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte;
-use alacritty_terminal::vte::ansi::Color;
+use alacritty_terminal::vte::ansi::{Color, Processor};
 use tb_core::color::Rgb;
 use tb_core::geom::GridSize;
 
-use crate::View;
+use crate::limit::Limited;
+use crate::marks::Phase;
+use crate::{Size, View};
 
-/// How long the size and the shell's output must be still before the block is composed again.
+/// How long the size and the shell's output must be still before the block is composed again without
+/// a new size.
 const SETTLE: Duration = Duration::from_millis(200);
 /// Set on the first cell of each row of the block. It is not drawn or copied, it stays through
 /// reflow, and whatever the shell writes over the row removes it.
 const TAG: &str = "templebash:opening";
+/// The most rows of a block that are kept while it is composed.
+const TALLEST: usize = 4096;
 
-type Compose = Box<dyn FnMut(GridSize) -> Vec<u8> + Send>;
+/// What a block is composed for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Space {
+    /// The size of the view.
+    pub size: GridSize,
+    /// The most rows that the block may take.
+    pub rows: u16,
+}
+
+impl From<GridSize> for Space {
+    /// The whole view but the row of the prompt.
+    fn from(size: GridSize) -> Self {
+        Self {
+            size,
+            rows: size.rows.saturating_sub(1),
+        }
+    }
+}
+
+type Compose = Box<dyn FnMut(Space) -> Vec<u8> + Send>;
 
 pub(crate) struct Opening {
     compose: Compose,
-    /// The block had rows, so none left on the screen means that the user cleared it.
-    drawn: bool,
-    /// The size has changed since the block was first drawn.
-    resized: bool,
-    /// When a new size is to be drawn.
+    /// The lines of the block as last drawn. Another text in their place is not ours.
+    drawn: Vec<String>,
+    /// A command has run.
+    ran: bool,
+    /// The shell marks the start of its commands, so that a marked prompt means that none runs.
+    marks_commands: bool,
+    /// The size changed and the block may not have its final form yet: compose it once more after
+    /// the shell's next prompt.
+    owed: bool,
+    /// When to compose it once more.
     due: Option<Instant>,
 }
 
+impl Opening {
+    /// A command runs; `marked` says that the shell told so.
+    pub(crate) fn command_ran(&mut self, marked: bool) {
+        self.ran = true;
+        self.marks_commands |= marked;
+    }
+}
+
 impl View {
-    /// Draws the block that `compose` gives for the size of the view. Call it before the first
-    /// [`Self::poll_events`].
+    /// Draws the block that `compose` gives for the size of the view, as lines that each end with a
+    /// line break. Call it before the first [`Self::poll_events`].
     ///
     /// Not composed again on Windows: ConPTY places the cursor by row number, so rows must not
     /// move under it. [`Self::recolor_opening`] still works there.
-    pub fn open_with(&mut self, compose: impl FnMut(GridSize) -> Vec<u8> + Send + 'static) {
+    pub fn open_with(&mut self, compose: impl FnMut(Space) -> Vec<u8> + Send + 'static) {
         let mut compose: Compose = Box::new(compose);
-        let bytes = compose(self.size());
-        let drawn = self.draw_opening(&bytes);
+        let bytes = compose(self.size().into());
+        self.feed_output(&bytes);
+        let grid = self.term.grid_mut();
+        let top = -(grid.history_size() as i32);
+        for line in top..grid.cursor.point.line.0 {
+            tag(&mut grid[Line(line)]);
+        }
+        let rows = block_rows(grid);
         self.opening = Some(Opening {
             compose,
-            drawn,
-            resized: false,
+            drawn: block_text(grid, rows),
+            ran: false,
+            marks_commands: false,
+            owed: false,
             due: None,
         });
     }
@@ -53,7 +104,7 @@ impl View {
     /// Gives the fixed colours of the opening block others, where it stands: each `(from, to)`.
     /// Does nothing once a command has run.
     pub fn recolor_opening(&mut self, colors: &[(Rgb, Rgb)]) {
-        if self.opening.is_none() {
+        if !self.has_opening() {
             return;
         }
         let grid = self.term.grid_mut();
@@ -87,20 +138,23 @@ impl View {
         }
     }
 
-    /// True while no command has run since the view opened with its block.
+    /// True while no command has run since the view opened with its block, and the block is whole.
     pub fn has_opening(&self) -> bool {
-        self.opening.is_some()
+        self.opening.as_ref().is_some_and(|o| !o.ran)
     }
 
     /// Draws another block in place of the one the view opened with, at once. Does nothing once a
     /// command has run, and never on Windows.
-    pub fn reopen_with(&mut self, compose: impl FnMut(GridSize) -> Vec<u8> + Send + 'static) {
-        if cfg!(windows) {
+    pub fn reopen_with(&mut self, compose: impl FnMut(Space) -> Vec<u8> + Send + 'static) {
+        if cfg!(windows) || !self.has_opening() {
             return;
         }
         if let Some(opening) = &mut self.opening {
             opening.compose = Box::new(compose);
-            self.redraw_opening();
+            opening.owed = true;
+        }
+        if let Some(rows) = self.find_opening() {
+            self.lay_opening(rows, Reason::Reopened);
         }
     }
 
@@ -109,12 +163,45 @@ impl View {
         GridSize::new(grid.columns() as u16, grid.screen_lines() as u16)
     }
 
-    pub(crate) fn opening_resized(&mut self) {
-        if cfg!(windows) {
+    /// Changes the size of the grid, and the block with it. The shell must not have heard of the
+    /// new size yet.
+    pub(crate) fn resize_grid(&mut self, size: Size) {
+        // Blank rows do not reflow, so what the shell wrote reflows as if the block were not there.
+        let found = self.find_opening();
+        if let Some(rows) = found {
+            blank(self.term.grid_mut(), rows);
+        }
+        self.term.resize(size);
+        if cfg!(windows) || self.opening.is_none() {
             return;
         }
+        // Rows that the scrollback limit cut are gone from the count.
+        let found = match found {
+            Some(_) => Some(block_rows(self.term.grid())),
+            // The new size may have brought it back into view.
+            None => self.find_opening(),
+        };
         if let Some(opening) = &mut self.opening {
-            opening.resized = true;
+            opening.owed = true;
+        }
+        if let Some(rows) = found {
+            self.lay_opening(rows, Reason::Resized);
+        }
+        if self.has_opening() {
+            self.settle_later();
+        }
+    }
+
+    /// Call when the shell has marked a prompt. After a size change that can be the shell drawing
+    /// its prompt again, later than the block was composed, or the end of a program that held it.
+    pub(crate) fn prompt_marked(&mut self) {
+        if self.opening.as_ref().is_some_and(|o| o.owed) {
+            self.settle_later();
+        }
+    }
+
+    fn settle_later(&mut self) {
+        if let Some(opening) = &mut self.opening {
             opening.due = Some(Instant::now() + SETTLE);
             if let Ok(mut deadline) = self.pty.shared.settle_deadline.lock() {
                 *deadline = opening.due;
@@ -122,141 +209,252 @@ impl View {
         }
     }
 
-    /// Call when the shell has marked a prompt. After a size change that can be the shell drawing
-    /// its prompt again, later than the block was composed, so compose once more.
-    pub(crate) fn prompt_marked(&mut self) {
-        if self.opening.as_ref().is_some_and(|o| o.resized) {
-            self.opening_resized();
-        }
-    }
-
     /// Call at the end of a poll; `drew` says that the shell is still writing. True when the block
     /// was drawn again.
     pub(crate) fn settle_opening(&mut self, drew: bool) -> bool {
-        let Some(opening) = &mut self.opening else {
+        let Some(due) = self.opening.as_ref().and_then(|o| o.due) else {
             return false;
         };
-        let Some(due) = opening.due else {
-            return false;
-        };
-        let now = Instant::now();
         if drew {
-            opening.due = Some(now + SETTLE);
-        } else if due <= now {
-            opening.due = None;
-            return self.redraw_opening();
-        }
-        if let Ok(mut deadline) = self.pty.shared.settle_deadline.lock() {
-            *deadline = opening.due;
+            self.settle_later();
+        } else if due <= Instant::now() {
+            if let Some(opening) = &mut self.opening {
+                opening.due = None;
+            }
+            return match self.find_opening() {
+                Some(rows) => self.lay_opening(rows, Reason::Settled),
+                None => false,
+            };
+        } else if let Ok(mut deadline) = self.pty.shared.settle_deadline.lock() {
+            *deadline = Some(due);
         }
         false
     }
 
-    /// Draws at the cursor and tags the rows it took.
-    fn draw_opening(&mut self, bytes: &[u8]) -> bool {
-        self.feed_output(bytes);
-        let grid = self.term.grid_mut();
-        let top = -(grid.history_size() as i32);
-        let end = grid.cursor.point.line.0;
-        for line in top..end {
-            let tag = Hyperlink::new(Some(TAG), TAG.to_owned());
-            grid[Line(line)][Column(0)].set_hyperlink(Some(tag));
+    /// How many rows the block takes, from the top of the scrollback. `None` when it must stay as it
+    /// is for now. A block that something has written into or cut is given up for good.
+    fn find_opening(&mut self) -> Option<usize> {
+        // The other screen hides the grid that has the block.
+        if cfg!(windows) || self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return None;
         }
-        end > top
+        let opening = self.opening.as_ref()?;
+        let grid = self.term.grid();
+        let rows = block_rows(grid);
+        // With no rows there is no telling whether a command has cleared the screen since.
+        if block_text(grid, rows) != opening.drawn || (opening.ran && rows == 0) {
+            self.opening = None;
+            return None;
+        }
+        let history = grid.history_size();
+        let on_screen = rows > history || (rows == 0 && history == 0);
+        (on_screen && self.cursor_in_history().0 >= rows).then_some(rows)
     }
 
-    /// Replaces the block and keeps every line below it, with the cursor where it was among them.
-    /// The shell moves only relative to its cursor, so it does not notice.
-    fn redraw_opening(&mut self) -> bool {
-        if self.term.mode().contains(TermMode::ALT_SCREEN) || self.pty.other_program_in_front() {
-            return false;
-        }
+    /// Composes the block again in place of its `rows` rows. True when that changed the screen.
+    fn lay_opening(&mut self, rows: usize, reason: Reason) -> bool {
+        let busy = self.pty.other_program_in_front();
+        let at_prompt = self.prompt.phase == Phase::Input;
         let size = self.size();
         let Some(opening) = &mut self.opening else {
             return false;
         };
-        let bytes = (opening.compose)(size);
-        let drawn = opening.drawn;
-        // Nothing there and nothing to draw: the rows stay where they are.
-        if bytes.is_empty() && !drawn {
+        let free = !busy && (!opening.ran || (opening.marks_commands && at_prompt));
+        let mut space = Space::from(size);
+        if !free {
+            space.rows = space.rows.min(rows.try_into().unwrap_or(u16::MAX));
+        }
+        let mut block = render(&(opening.compose)(space), size);
+        // One row stays, so that the block can come back when there is room for it again.
+        if free && block.is_empty() && rows > 0 && reason != Reason::Reopened {
+            block.push(Row::new(usize::from(size.cols)));
+        }
+        if !free {
+            block.resize_with(rows, || Row::new(usize::from(size.cols)));
+        }
+        block.iter_mut().for_each(tag);
+        let text: Vec<String> = block.iter().map(row_text).collect();
+        if free && opening.ran {
+            opening.owed = false;
+        }
+        if reason == Reason::Settled
+            && (opening.ran || !free)
+            && text == opening.drawn
+            && block.len() == rows
+        {
             return false;
         }
+        opening.drawn = text;
+        let drop_copies = reason == Reason::Settled && !opening.ran;
 
-        let grid = self.term.grid();
-        let top = -(grid.history_size() as i32);
-        let bottom = grid.screen_lines() as i32;
-        let mut after = top;
-        let mut inside = false;
-        for line in top..bottom {
-            // A row that reflow wrapped carries its tag on its first line only.
-            inside = tagged(&grid[Line(line)]) || (inside && wraps(&grid[Line(line - 1)]));
-            if inside {
-                after = line + 1;
-            }
-        }
-        let cursor = grid.cursor.point;
-        // Off the screen because the user cleared it (Ctrl+L), or the shell has moved up into it:
-        // leave everything as it is.
-        if (drawn && after <= 0) || cursor.line.0 < after {
-            return false;
-        }
-        let last = (cursor.line.0..bottom)
-            .rev()
-            .find(|&line| !grid[Line(line)].is_clear())
-            .unwrap_or(cursor.line.0);
-        let mut rest: Vec<Row<Cell>> = (after..=last)
-            .map(|line| grid[Line(line)].clone())
-            .collect();
-        let marked = self.prompt.start.0.cast_signed() - grid.history_size().cast_signed();
-        if let Ok(prompt) = usize::try_from(marked - after as isize) {
-            drop_stale(&mut rest, prompt);
-        }
-        let below_cursor = last - cursor.line.0;
-        let was = self.cursor_in_history().0;
-
-        let grid = self.term.grid_mut();
-        let pen = std::mem::take(&mut grid.cursor.template);
-        let needs_wrap = std::mem::take(&mut grid.cursor.input_needs_wrap);
-        grid.clear_history();
-        grid.reset_region(..);
-        grid.cursor.point = Point::new(Line(0), Column(0));
-        let drawn = self.draw_opening(&bytes);
-        for (i, row) in rest.into_iter().enumerate() {
-            if i > 0 {
-                self.feed_output(b"\r\n");
-            }
+        if free {
+            self.replace_top(rows, block, drop_copies);
+        } else {
             let grid = self.term.grid_mut();
-            let line = grid.cursor.point.line;
-            grid[line] = row;
+            let top = -(grid.history_size() as i32);
+            for (line, row) in (top..).zip(block) {
+                grid[Line(line)] = row;
+            }
         }
-        let grid = self.term.grid_mut();
-        grid.cursor.point = Point::new(grid.cursor.point.line - below_cursor, cursor.column);
-        grid.cursor.input_needs_wrap = needs_wrap;
-        grid.cursor.template = pen;
-
-        let moved = self.cursor_in_history().0.cast_signed() - was.cast_signed();
-        self.prompt.start.0 = self.prompt.start.0.saturating_add_signed(moved);
         self.term.selection = None;
-        if let Some(opening) = &mut self.opening {
-            opening.drawn = drawn;
-        }
         true
     }
+
+    /// Puts `block` in place of the first `rows` rows. Every row below is moved as it is, with the
+    /// cursors and the start of the prompt; what no longer fits goes up into the scrollback. The
+    /// shell moves only relative to its cursor, so it does not notice.
+    fn replace_top(&mut self, rows: usize, block: Vec<Row<Cell>>, drop_copies: bool) {
+        let cursor = self.cursor_in_history().0;
+        let grid = self.term.grid_mut();
+        let (columns, lines) = (grid.columns(), grid.screen_lines());
+        let history = grid.history_size();
+        let offset = grid.display_offset();
+        let at = |row: usize, history: usize| Line(row as i32 - history as i32);
+        let last = (cursor..history + lines)
+            .rev()
+            .find(|&row| !grid[at(row, history)].is_clear())
+            .unwrap_or(cursor);
+
+        let pen = std::mem::take(&mut grid.cursor.template);
+        let mut rest: Vec<Row<Cell>> = (rows..=last)
+            .map(|row| std::mem::replace(&mut grid[at(row, history)], Row::new(columns)))
+            .collect();
+        let mut dropped = 0;
+        if drop_copies && let Some(prompt) = self.prompt.start.0.checked_sub(rows) {
+            dropped = drop_stale(&mut rest, prompt);
+        }
+        grid.clear_history();
+        grid.reset_region(..);
+
+        let taken = block.len();
+        let above = (taken + rest.len()).saturating_sub(lines);
+        let mut left = above;
+        while left > 0 {
+            let step = left.min(lines);
+            grid.scroll_up(&(Line(0)..at(lines, 0)), step);
+            left -= step;
+        }
+        // At the scrollback limit the first rows are lost. They are the block's: the rows below it
+        // were within the limit before.
+        let kept = grid.history_size();
+        let cut = above - kept;
+        for (row, content) in block.into_iter().chain(rest).skip(cut).enumerate() {
+            grid[at(row, kept)] = content;
+        }
+
+        let moved = |row: usize| (row + taken).saturating_sub(rows + dropped + cut);
+        grid.cursor.point.line = at(moved(cursor), kept);
+        grid.cursor.template = pen;
+        let saved = history as i32 + grid.saved_cursor.point.line.0;
+        if let Ok(saved) = usize::try_from(saved)
+            && saved >= rows
+        {
+            let line = at(moved(saved), kept).0;
+            grid.saved_cursor.point.line = Line(line.clamp(0, lines as i32 - 1));
+        }
+        grid.scroll_display(Scroll::Delta(offset as i32));
+        self.prompt.start.0 = moved(self.prompt.start.0);
+    }
+}
+
+/// Why the block is composed again.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reason {
+    Resized,
+    /// The shell has gone quiet after a new size.
+    Settled,
+    /// It is another block.
+    Reopened,
+}
+
+/// `bytes` as rows of a view of that size. Drawn on a screen of its own: a running program may have
+/// left the view's in any mode.
+fn render(bytes: &[u8], size: GridSize) -> Vec<Row<Cell>> {
+    let config = Config {
+        scrolling_history: TALLEST,
+        ..Config::default()
+    };
+    let mut term = Term::new(config, &Size::new(size), VoidListener);
+    Processor::<vte::ansi::StdSyncHandler>::new().advance(&mut Limited(&mut term), bytes);
+    let grid = term.grid();
+    (-(grid.history_size() as i32)..grid.cursor.point.line.0)
+        .map(|line| grid[Line(line)].clone())
+        .collect()
+}
+
+/// Empties the first `rows` rows and leaves their tags.
+fn blank(grid: &mut Grid<Cell>, rows: usize) {
+    let columns = grid.columns();
+    let top = -(grid.history_size() as i32);
+    for line in (top..).take(rows) {
+        let mut row = Row::new(columns);
+        tag(&mut row);
+        grid[Line(line)] = row;
+    }
+}
+
+/// How many rows from the top of the scrollback are the block's.
+fn block_rows(grid: &Grid<Cell>) -> usize {
+    // A row that reflow wrapped carries its tag on its first line only.
+    let mut wrapped = false;
+    (-(grid.history_size() as i32)..grid.screen_lines() as i32)
+        .take_while(|&line| {
+            let row = &grid[Line(line)];
+            let inside = wrapped || tagged(row);
+            wrapped = inside && wraps(row);
+            inside
+        })
+        .count()
+}
+
+/// The first `rows` rows as lines, those that reflow wrapped joined again.
+fn block_text(grid: &Grid<Cell>, rows: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for at in (-(grid.history_size() as i32)..).take(rows) {
+        let row = &grid[Line(at)];
+        push_text(&mut line, row);
+        if !wraps(row) {
+            lines.push(line.trim_end().to_owned());
+            line.clear();
+        }
+    }
+    lines
+}
+
+fn row_text(row: &Row<Cell>) -> String {
+    let mut text = String::new();
+    push_text(&mut text, row);
+    text.truncate(text.trim_end().len());
+    text
+}
+
+fn push_text(text: &mut String, row: &Row<Cell>) {
+    let spacer = Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER;
+    let cells = row
+        .into_iter()
+        .filter(|cell| !cell.flags.intersects(spacer));
+    text.extend(cells.map(|cell| cell.c));
 }
 
 /// A line that starts to wrap in a narrower view is redrawn by the shell further down, which
 /// leaves the first rows of the old copy above it. `rest[prompt]` is the row the shell marked as its
-/// prompt's; the rows above it that repeat what follows are that copy.
-fn drop_stale(rest: &mut Vec<Row<Cell>>, prompt: usize) {
+/// prompt's; the rows above it that repeat what follows are that copy. Returns how many it took out.
+fn drop_stale(rest: &mut Vec<Row<Cell>>, prompt: usize) -> usize {
     let text = |row: &Row<Cell>| row.into_iter().map(|cell| cell.c).collect::<String>();
+    let prompt = prompt.min(rest.len());
     let stale = (1..=prompt.min(rest.len().saturating_sub(prompt)))
         .rev()
         .find(|&k| {
             (prompt - k..prompt).all(|i| wraps(&rest[i]) && text(&rest[i]) == text(&rest[i + k]))
         });
-    if let Some(k) = stale {
-        rest.drain(prompt - k..prompt);
-    }
+    let dropped = stale.unwrap_or(0);
+    rest.drain(prompt - dropped..prompt);
+    dropped
+}
+
+fn tag(row: &mut Row<Cell>) {
+    row[Column(0)].set_hyperlink(Some(Hyperlink::new(Some(TAG), TAG.to_owned())));
 }
 
 fn tagged(row: &Row<Cell>) -> bool {
