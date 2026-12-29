@@ -7,7 +7,8 @@ use tb_core::input::{Key, Modifiers};
 use tb_plugins::{
     AvailablePlugin, Catalog, Listing, Marketplace, MarketplaceAction, Marketplaces, McpAction,
     McpCheck, McpChecks, McpListing, McpScope, McpServer, McpTarget, NewMcpServer, NewMcpTarget,
-    Plugin, PluginAction, PluginError, Tool, shown_address,
+    Plugin, PluginAction, PluginError, Tool, is_server_address, is_server_name, shown_address,
+    shown_source,
 };
 
 use super::jobs::Permit;
@@ -183,6 +184,8 @@ pub(super) struct Hit {
 pub(super) struct Busy {
     pub label: String,
     done: String,
+    /// The change in a few words, with the tool that makes it.
+    change: Option<String>,
     /// `None` for a check.
     job: Option<Job>,
     /// Answers still to come.
@@ -196,30 +199,8 @@ impl Busy {
         self.job.is_some()
     }
 
-    /// The change in a few words, with the tool that makes it.
     pub fn change(&self) -> Option<String> {
-        let (tool, does, what) = match self.job.as_ref()? {
-            Job::Plugin(tool, action) => match action {
-                PluginAction::Add(id) => (tool, "add", id),
-                PluginAction::Remove(id) => (tool, "remove", id),
-                PluginAction::Enable(id) => (tool, "turn on", id),
-                PluginAction::Disable(id) => (tool, "turn off", id),
-                PluginAction::Update(id) => (tool, "update", id),
-            },
-            Job::Marketplace(tool, action) => match action {
-                MarketplaceAction::Add(from) => (tool, "add marketplace", from),
-                MarketplaceAction::Remove(name) => (tool, "remove marketplace", name),
-                MarketplaceAction::Update(name) => (tool, "update marketplace", name),
-            },
-            Job::Mcp(tool, action) => match action {
-                McpAction::Add(new) => (tool, "add server", &new.name),
-                McpAction::Remove { name, .. } => (tool, "remove server", name),
-                McpAction::Enable(name) => (tool, "turn on server", name),
-                McpAction::Disable(name) => (tool, "turn off server", name),
-            },
-            _ => return None,
-        };
-        Some(format!("{}: {does} {what}", tool_name(*tool)))
+        self.change.clone()
     }
 }
 
@@ -282,18 +263,27 @@ impl Form {
     }
 
     /// Takes typed or pasted text. In a variable or header, what follows `=` or `:` goes to the
-    /// hidden value at once, so that a whole `NAME=value` never stands in the open.
-    pub fn type_text(&mut self, text: &str) {
+    /// hidden value at once, so that a whole `NAME=value` never stands in the open. A value with
+    /// no name before it is not taken, and the reason returned.
+    pub fn type_text(&mut self, text: &str) -> Option<&'static str> {
         let separator = if self.web { ':' } else { '=' };
         if self.step == Step::Key
             && let Some((name, value)) = text.split_once(separator)
         {
+            if self.key.0.trim().is_empty() && name.trim().is_empty() {
+                return Some(if self.web {
+                    "A header's name comes before the colon."
+                } else {
+                    "A variable's name comes before =."
+                });
+            }
             self.key.0.push_str(name);
             self.value.0 = value.to_owned();
             self.step = Step::Value;
         } else if let Some(field) = self.field() {
             field.0.push_str(text);
         }
+        None
     }
 
     /// Goes on from a typed step. The reason when what is there will not do.
@@ -301,20 +291,16 @@ impl Form {
         match self.step {
             Step::Name => {
                 let name = self.name.0.trim();
-                let plain = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
-                if !name.starts_with(|c: char| c.is_ascii_alphanumeric())
-                    || !name.chars().all(plain)
-                {
+                if !is_server_name(name) {
                     return Some("A name holds letters, numbers, - and _.");
                 }
                 self.step = Step::Kind;
             }
             Step::Target => {
                 let target = self.target.0.trim();
-                let web = target.starts_with("https://") || target.starts_with("http://");
-                if target.is_empty() || self.web && !web {
+                if target.is_empty() || self.web && !is_server_address(target) {
                     return Some(if self.web {
-                        "The address starts with https:// or http://."
+                        "The address starts with https:// or http:// and holds no spaces."
                     } else {
                         "Type the command that starts the server."
                     });
@@ -414,35 +400,66 @@ fn split_command(line: &str) -> Vec<String> {
     words
 }
 
-/// What runs, and what to say when it went well.
-fn words(job: &Job) -> (String, String) {
-    let say =
-        |doing: &str, did: &str, what: &str| (format!("{doing} {what}…"), format!("{did} {what}."));
-    match job {
-        Job::Plugin(_, action) => match action {
-            PluginAction::Add(id) => say("Adding", "Added", id),
-            PluginAction::Remove(id) => say("Removing", "Removed", id),
-            PluginAction::Enable(id) => say("Turning on", "Turned on", id),
-            PluginAction::Disable(id) => say("Turning off", "Turned off", id),
-            PluginAction::Update(id) => say("Updating", "Updated", id),
-        },
-        Job::Marketplace(_, action) => match action {
-            MarketplaceAction::Add(from) => say("Adding", "Added", &format!("marketplace {from}")),
-            MarketplaceAction::Remove(name) => {
-                say("Removing", "Removed", &format!("marketplace {name}"))
-            }
-            MarketplaceAction::Update(name) => {
-                say("Updating", "Updated", &format!("marketplace {name}"))
-            }
-        },
-        Job::Mcp(_, action) => match action {
-            McpAction::Add(new) => say("Adding", "Added", &new.name),
-            McpAction::Remove { name, .. } => say("Removing", "Removed", name),
-            McpAction::Enable(name) => say("Turning on", "Turned on", name),
-            McpAction::Disable(name) => say("Turning off", "Turned off", name),
-        },
-        _ => Default::default(),
-    }
+/// A change in words.
+#[derive(Debug, Default)]
+struct Words {
+    /// While it runs.
+    label: String,
+    /// Once it went well.
+    done: String,
+    /// For a question about it, with the tool that makes it.
+    change: String,
+}
+
+/// To do, doing and done.
+type Verb = [&'static str; 3];
+
+const ADD: Verb = ["add", "Adding", "Added"];
+const REMOVE: Verb = ["remove", "Removing", "Removed"];
+const TURN_ON: Verb = ["turn on", "Turning on", "Turned on"];
+const TURN_OFF: Verb = ["turn off", "Turning off", "Turned off"];
+const UPDATE: Verb = ["update", "Updating", "Updated"];
+
+/// `None` for a job that changes nothing. `named` says what a plugin is called.
+fn words<'a>(job: &'a Job, named: impl Fn(Tool, &'a str) -> &'a str) -> Option<Words> {
+    // The kind stands before the name: in the question, and on the screen where it says more.
+    let (tool, [does, doing, did], kind, shown_kind, what) = match job {
+        Job::Plugin(tool, action) => {
+            let (verb, id) = match action {
+                PluginAction::Add(id) => (ADD, id),
+                PluginAction::Remove(id) => (REMOVE, id),
+                PluginAction::Enable(id) => (TURN_ON, id),
+                PluginAction::Disable(id) => (TURN_OFF, id),
+                PluginAction::Update(id) => (UPDATE, id),
+            };
+            (tool, verb, "", "", named(*tool, id))
+        }
+        Job::Marketplace(tool, action) => {
+            let (verb, what) = match action {
+                MarketplaceAction::Add(from) => (ADD, from),
+                MarketplaceAction::Remove(name) => (REMOVE, name),
+                MarketplaceAction::Update(name) => (UPDATE, name),
+            };
+            (tool, verb, "marketplace ", "marketplace ", what.as_str())
+        }
+        Job::Mcp(tool, action) => {
+            let (verb, name) = match action {
+                McpAction::Add(new) => (ADD, &new.name),
+                McpAction::Remove { name, .. } => (REMOVE, name),
+                McpAction::Enable(name) => (TURN_ON, name),
+                McpAction::Disable(name) => (TURN_OFF, name),
+            };
+            (tool, verb, "server ", "", name.as_str())
+        }
+        _ => return None,
+    };
+    // A marketplace's source can hold a token; a name or an id is shown as it is.
+    let what = shown_source(what);
+    Some(Words {
+        label: format!("{doing} {shown_kind}{what}…"),
+        done: format!("{did} {shown_kind}{what}."),
+        change: format!("{}: {does} {kind}{what}", tool_name(*tool)),
+    })
 }
 
 impl Library {
@@ -469,6 +486,13 @@ impl Library {
         rows.iter().find(|s| s.name == name && s.scope == scope)
     }
 
+    /// A plugin's name, or its id when no list holds it.
+    fn plugin_name<'a>(&'a self, tool: Tool, id: &'a str) -> &'a str {
+        let installed = self.plugin(tool, id).map(|p| p.name.as_str());
+        let name = installed.or_else(|| self.offer(tool, id).map(|o| o.name.as_str()));
+        name.unwrap_or(id)
+    }
+
     fn busy_note(&self) -> Option<String> {
         let busy = self.busy.as_ref()?;
         Some(format!("Wait (ctrl+c stops it): {}", busy.label))
@@ -490,10 +514,16 @@ impl Library {
             self.note = Some("A change is still running.".into());
             return false;
         };
-        let (label, done) = words(&job);
+        let words = words(&job, |tool, id| self.plugin_name(tool, id));
+        let Words {
+            label,
+            done,
+            change,
+        } = words.unwrap_or_default();
         self.busy = Some(Busy {
             label,
             done,
+            change: Some(change),
             job: Some(job.clone()),
             left: 1,
             permit: Some(permit),
@@ -523,6 +553,7 @@ impl Library {
         self.busy = Some(Busy {
             label: "Checking the servers…".into(),
             done: "Checked.".into(),
+            change: None,
             job: None,
             left,
             permit: None,
@@ -602,13 +633,15 @@ impl Library {
             Some(Job::Mcp(tool, action)) => (tool, matches!(action, McpAction::Add(_))),
             _ => return,
         };
+        // A note to wait for it has had its day.
+        self.note = None;
         match result {
             Ok(()) => {
                 self.note = Some(busy.done);
                 if added {
                     self.form.restart(&self.sides);
                     // Only from the form: wherever else the user went, they stay.
-                    if self.stack.is_empty() && self.tab == 1 {
+                    if self.stack.is_empty() && self.on_form() {
                         self.switch_tab(0);
                     }
                 }

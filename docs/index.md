@@ -2,6 +2,7 @@
 
 | Path | Holds | Rev | Read it when |
 |---|---|---|---|
+| handoff.md | where the work stands and what is next | | taking over |
 | ledger.md | the user's own words, rule by rule | | always |
 | ../rules/index.md | what the user can rely on | 1 | before building or testing a feature |
 | architecture/overview.md | structure, decisions, risks, build slices | 1 | before writing code |

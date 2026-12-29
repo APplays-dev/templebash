@@ -65,11 +65,13 @@ pub(super) fn paste_lines(text: &str, rows: u16) -> Option<Vec<String>> {
     Some(lines)
 }
 
-/// The lines of a question that names the running plugin or MCP change.
-fn job_lines(job: &str) -> [String; 2] {
+/// The lines of a question that names the running plugin or MCP change, and what a yes does to
+/// it: a view or a tab that goes leaves it running, the window takes it along.
+fn job_lines(job: &str, closing: &str) -> [String; 3] {
     [
-        "A plugin command is still running:".to_owned(),
+        "A change is still running:".to_owned(),
         format!("  {job}"),
+        closing.to_owned(),
     ]
 }
 
@@ -146,20 +148,21 @@ impl Terminal {
         if change.is_none() || sessions.any(Session::busy) {
             lines.push(format!("A program is still running in this {place}."));
         }
-        lines.extend(change.iter().flat_map(|job| job_lines(job)));
+        let goes_on = "Closing does not stop the change.";
+        lines.extend(change.iter().flat_map(|job| job_lines(job, goes_on)));
         lines
     }
 
     /// The open question and where it stands.
     pub(super) fn question(&self) -> Option<(CellPos, Question)> {
         let (lines, yes, no) = match self.ask.as_ref()? {
-            &Ask::CloseView(id) if self.tabs.views(self.tabs.panes.active_tab()).len() > 1 => (
+            &Ask::CloseView(id, _) if self.tabs.views(self.tabs.panes.active_tab()).len() > 1 => (
                 self.close_lines(&[id], "view"),
                 "[y] close view",
                 "[n] keep",
             ),
-            &Ask::CloseView(id) => (self.close_lines(&[id], "tab"), "[y] close tab", "[n] keep"),
-            &Ask::CloseTab(tab) => (
+            &Ask::CloseView(id, _) => (self.close_lines(&[id], "tab"), "[y] close tab", "[n] keep"),
+            &Ask::CloseTab(tab, _) => (
                 self.close_lines(&self.tabs.views(tab), "tab"),
                 "[y] close tab",
                 "[n] keep",
@@ -170,7 +173,7 @@ impl Terminal {
                     lines.push("A program is still running.".to_owned());
                 }
                 if let Some(job) = &self.plugin_job {
-                    lines.extend(job_lines(job));
+                    lines.extend(job_lines(job, "Closing the window stops it."));
                 }
                 (lines, "[y] close window", "[n] keep")
             }

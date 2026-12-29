@@ -89,7 +89,7 @@ Get-FileHash .\templebash-0.4.1-windows-x86_64-setup.exe -Algorithm SHA256
 
 ## First steps
 
-1. **Open templebash.** A short setup asks for a theme and a start screen. It then offers an **Install Claude Code** box, unticked, with a link to Anthropic's policies, and on Windows without WSL an **Install WSL** box. If Git is missing, setup says so and starts the system's own way of installing it when you go on. You can skip any step, or leave setup with Esc.
+1. **Open templebash.** A short setup asks for a theme and a start screen. It then offers an **Install Claude Code** box, unticked, with a link to Anthropic's policies, and on Windows without WSL an **Install WSL** box. If Git is missing, setup says so and starts the system's own way of installing it when you go on. On Windows and Linux that install runs in a new tab, where you answer what it asks, such as winget's terms or your password. You can skip any step, or leave setup with Esc.
 2. **Type a command.** The start screen scrolls away like other output.
 3. **Type `/` on an empty prompt.** The command menu opens. Type to filter it, press Enter to run a command, or press Esc to close it.
 4. **Right-click.** The menu has copy, paste, new tab, splits, theme, plugins and Settings.

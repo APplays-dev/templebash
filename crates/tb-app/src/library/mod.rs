@@ -9,6 +9,8 @@ mod jobs;
 mod jobs_tests;
 #[cfg(test)]
 mod review_tests;
+#[cfg(test)]
+mod screen_tests;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -95,6 +97,8 @@ pub struct Library {
     changes: Changes,
     /// One line about the last thing done, until the next key or click.
     note: Option<String>,
+    /// Why what was typed into the form will not do, until the next key or click.
+    refusal: Option<&'static str>,
     jobs: Vec<Job>,
     /// What can be clicked, as last drawn.
     hits: Vec<Hit>,
@@ -119,6 +123,7 @@ impl Library {
             busy: None,
             changes: Changes::default(),
             note: None,
+            refusal: None,
             jobs: Vec::new(),
             hits: Vec::new(),
             size: GridSize::default(),
@@ -168,6 +173,11 @@ impl Library {
             Update::Done(result) => self.done(result),
         }
         self.prune();
+    }
+
+    /// The tab with the form that adds a server is chosen.
+    fn on_form(&self) -> bool {
+        self.page == Page::Mcp && self.tab == 1
     }
 
     fn list(&mut self, tool: Tool) {

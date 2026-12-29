@@ -111,6 +111,13 @@ pub fn reduced_motion() -> bool {
         .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::null());
+    no_window(&mut command)
+        .output()
+        .is_ok_and(|out| out.status.success() && reduced(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// Keeps Windows from opening a console window for a program that has nothing to show there.
+pub fn no_window(command: &mut Command) -> &mut Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -118,6 +125,32 @@ pub fn reduced_motion() -> bool {
         command.creation_flags(CREATE_NO_WINDOW);
     }
     command
-        .output()
-        .is_ok_and(|out| out.status.success() && reduced(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// Runs a program of the system with nothing shown. True when it succeeded.
+pub fn succeeds(program: &str, arguments: &[&str]) -> bool {
+    let mut command = Command::new(program);
+    command
+        .args(arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    no_window(&mut command)
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Text as a program wrote it: Windows' own tools such as `wsl` write two bytes a character
+/// (UTF-16), the rest UTF-8.
+pub fn decode(bytes: &[u8]) -> String {
+    let wide = bytes.starts_with(&[0xff, 0xfe]) || bytes.iter().skip(1).step_by(2).any(|&b| b == 0);
+    if !wide {
+        return String::from_utf8_lossy(bytes).into_owned();
+    }
+    let (pairs, _) = bytes.as_chunks::<2>();
+    let units = pairs.iter().map(|&pair| u16::from_le_bytes(pair));
+    char::decode_utf16(units)
+        .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+        .filter(|&c| c != '\u{feff}')
+        .collect()
 }
