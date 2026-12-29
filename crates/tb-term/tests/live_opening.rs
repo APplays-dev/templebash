@@ -49,7 +49,11 @@ impl Shell {
     fn start(name: &'static str, program: PathBuf, version: u32) -> Self {
         let home = tempfile::tempdir().unwrap();
         let at = |path: &str| home.path().join(path);
-        fs::write(at(".bashrc"), "PS1='$ '\n").unwrap();
+        let marks_commands = name != "bash" || version >= 5;
+        // Like the one of macOS: it cannot mark its commands and starts with a notice.
+        let old = "PS1='$ '\nPROMPT_COMMAND='PS0='\nprintf '\\nA notice.\\n%064d\\n%060d\\n' 0 0\n";
+        let bashrc = if marks_commands { "PS1='$ '\n" } else { old };
+        fs::write(at(".bashrc"), bashrc).unwrap();
         fs::write(at(".zshrc"), "PS1='$ '\n").unwrap();
         fs::create_dir(at("fish")).unwrap();
         let fish = "set -g fish_greeting\nfunction fish_prompt; echo -n '$ '; end\n";
@@ -85,7 +89,7 @@ impl Shell {
         view.open_with(block);
         let mut shell = Self {
             name,
-            marks_commands: name != "bash" || version >= 5,
+            marks_commands,
             view,
             home,
         };
@@ -210,14 +214,22 @@ impl Shell {
 
 /// The shells to try that are on this machine. Before version 4 fish marks nothing.
 fn shells() -> Vec<Shell> {
-    let found = ["bash", "fish", "zsh"].into_iter().filter_map(|name| {
+    let mut found = Vec::new();
+    for name in ["bash", "fish", "zsh"] {
         let dirs = ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"];
         let program = dirs.map(|dir| Path::new(dir).join(name));
-        let program = program.into_iter().find(|p| p.is_file())?;
+        let Some(program) = program.into_iter().find(|p| p.is_file()) else {
+            continue;
+        };
         let version = version(&program);
-        (name != "fish" || version >= 4).then(|| Shell::start(name, program, version))
-    });
-    found.collect()
+        if name == "bash" && version >= 5 {
+            found.push(Shell::start(name, program.clone(), 3));
+        }
+        if name != "fish" || version >= 4 {
+            found.push(Shell::start(name, program, version));
+        }
+    }
+    found
 }
 
 /// The first number that `--version` prints.
@@ -291,13 +303,17 @@ fn while_a_program_prints_the_block_keeps_its_rows_and_takes_more_at_the_prompt(
         let command = "sh ./print 0.03 1 12 3";
         shell.run(command);
         shell.wait("a row", |s| s.text().contains(":001>"));
+        // The command, or the notice that the shell started with.
+        let text = shell.text();
+        let mut below = text.lines().enumerate().skip(4);
+        let (at, first) = below.find(|(_, line)| !line.is_empty()).unwrap();
         for (cols, pause) in WIDTHS.into_iter().take(10).zip(pauses()) {
             shell.resize(cols);
             shell.check_block(cols, "while printing");
             shell.check_rows(1, &format!("while printing at {cols}"));
             let text = shell.text();
-            let row = text.lines().position(|line| line.contains(command));
-            assert_eq!(row, Some(4), "{} at {cols}:\n{text}", shell.name);
+            let row = text.lines().position(|line| line == first);
+            assert_eq!(row, Some(at), "{} at {cols}:\n{text}", shell.name);
             shell.poll_for(pause.min(Duration::from_millis(15)));
         }
         shell.resize(70);
