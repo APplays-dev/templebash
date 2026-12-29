@@ -26,8 +26,8 @@ pub use codex::Codex;
 pub use find::{claude_program, claude_settings, codex_config, search_dirs};
 pub use mcp::{
     MCP_REGISTRY_URL, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope, McpServer,
-    McpState, McpTarget, NewMcpServer, NewMcpTarget, installed_mcp, installed_mcp_in, mcp_login,
-    shown_address,
+    McpState, McpTarget, NewMcpServer, NewMcpTarget, installed_mcp, installed_mcp_in,
+    is_server_address, is_server_name, mcp_login, shown_address,
 };
 pub use mcp_claude::ClaudeMcp;
 pub use mcp_codex::CodexMcp;

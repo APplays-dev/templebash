@@ -122,14 +122,6 @@ fn marketplace_of(id: &str) -> Option<&str> {
     id.split_once('@').map(|(_, marketplace)| marketplace)
 }
 
-fn scope_name(scope: McpScope) -> &'static str {
-    match scope {
-        McpScope::Local => "local",
-        McpScope::User => "user",
-        McpScope::Project => "project",
-    }
-}
-
 fn scope_about(scope: McpScope) -> &'static str {
     match scope {
         McpScope::Local => "this folder, only for you",
@@ -309,7 +301,7 @@ impl Library {
                 if !server.secret_names.is_empty() {
                     about = format!("{about} · keys: {}", server.secret_names.join(", "));
                 }
-                let mut note = scope_name(server.scope).to_owned();
+                let mut note = server.scope.as_str().to_owned();
                 if let Some(on) = server.enabled {
                     note.push_str(if on { " · on" } else { " · off" });
                 }
@@ -558,7 +550,7 @@ impl Library {
             Step::Scope => {
                 page.text(Tone::Head, "Add a server: where does it apply?");
                 for (i, scope) in SCOPES.into_iter().enumerate() {
-                    let about = format!("{}: {}", scope_name(scope), scope_about(scope));
+                    let about = format!("{}: {}", scope.as_str(), scope_about(scope));
                     page.row(RowId::Choice(i), about);
                 }
             }

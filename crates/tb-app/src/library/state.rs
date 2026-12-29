@@ -7,7 +7,8 @@ use tb_core::input::{Key, Modifiers};
 use tb_plugins::{
     AvailablePlugin, Catalog, Listing, Marketplace, MarketplaceAction, Marketplaces, McpAction,
     McpCheck, McpChecks, McpListing, McpScope, McpServer, McpTarget, NewMcpServer, NewMcpTarget,
-    Plugin, PluginAction, PluginError, Tool, shown_address, shown_source,
+    Plugin, PluginAction, PluginError, Tool, is_server_address, is_server_name, shown_address,
+    shown_source,
 };
 
 use super::jobs::Permit;
@@ -303,20 +304,16 @@ impl Form {
         match self.step {
             Step::Name => {
                 let name = self.name.0.trim();
-                let plain = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
-                if !name.starts_with(|c: char| c.is_ascii_alphanumeric())
-                    || !name.chars().all(plain)
-                {
+                if !is_server_name(name) {
                     return Some("A name holds letters, numbers, - and _.");
                 }
                 self.step = Step::Kind;
             }
             Step::Target => {
                 let target = self.target.0.trim();
-                let web = target.starts_with("https://") || target.starts_with("http://");
-                if target.is_empty() || self.web && !web {
+                if target.is_empty() || self.web && !is_server_address(target) {
                     return Some(if self.web {
-                        "The address starts with https:// or http://."
+                        "The address starts with https:// or http:// and holds no spaces."
                     } else {
                         "Type the command that starts the server."
                     });

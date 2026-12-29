@@ -113,14 +113,6 @@ fn take(all: &mut Vec<Saved>, scope: McpScope, servers: BTreeMap<String, Entry>)
     Some(())
 }
 
-fn scope_word(scope: McpScope) -> &'static str {
-    match scope {
-        McpScope::Local => "local",
-        McpScope::User => "user",
-        McpScope::Project => "project",
-    }
-}
-
 /// What `claude mcp add-json` takes.
 fn definition(new: &NewMcpServer) -> String {
     let map = |pairs: &[(String, String)]| {
@@ -260,7 +252,7 @@ impl McpAdapter for ClaudeMcp {
             &self.limits.cancel,
             action,
             |scope, keys| {
-                let word = scope_word(scope);
+                let word = scope.as_str();
                 let (args, input) = match action {
                     McpAction::Add(new) => (
                         vec!["mcp", "add-json", "-s", word, &new.name, "-"],
