@@ -46,6 +46,6 @@ Recommends: libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcom
 Section: x11
 Priority: optional
 Homepage: https://github.com/imhasnainizhar/templebash
-Description: terminal with real Linux commands
+Description: A Bash-like terminal with customizable themes, split views and a start screen you can design.
 CONTROL
 dpkg-deb --root-owner-group --build "$deb" "$out/templebash_${label}_amd64.deb"

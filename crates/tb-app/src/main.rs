@@ -20,7 +20,7 @@ use std::io::Write;
 use std::process::ExitCode;
 
 const HELP: &str = "\
-A terminal drawn as text.
+A Bash-like terminal with customizable themes, split views and a start screen you can design.
 
 Usage: templebash [--help | --version]
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds templebash.exe with its icon, zips it and makes the setup program.
+# Builds templebash.exe with its icon and file properties, zips it and makes the setup program.
 # Runs in Git Bash on Windows, with Inno Setup 6.
 #   package.sh <label> <version> <licences-dir> <out-dir>
 set -euo pipefail
@@ -11,7 +11,10 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 rc=$(ls "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/x64/rc.exe | sort -V | tail -1)
-"$rc" -nologo -fo "$(cygpath -w "$work/templebash.res")" "$(cygpath -w packaging/windows/templebash.rc)"
+numbers=${version%%-*}
+printf '#define VERSION_NUMBERS %s,0\n#define VERSION_TEXT "%s"\n' "${numbers//./,}" "$version" >"$work/version.h"
+"$rc" -nologo -i "$(cygpath -w "$work")" -fo "$(cygpath -w "$work/templebash.res")" \
+    "$(cygpath -w packaging/windows/templebash.rc)"
 
 # crt-static: the exe then runs without the Visual C++ redistributable.
 # The linker takes the compiled resource, so no build script is needed.

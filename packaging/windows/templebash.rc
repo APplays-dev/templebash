@@ -1,2 +1,30 @@
-// Gives templebash.exe its icon. Compiled by package.sh.
+// Gives templebash.exe its icon and the text in its file properties. Compiled by package.sh,
+// which writes version.h.
+#include "version.h"
+
 1 ICON "../icon/templebash.ico"
+
+1 VERSIONINFO
+FILEVERSION VERSION_NUMBERS
+PRODUCTVERSION VERSION_NUMBERS
+FILEOS 0x40004L
+FILETYPE 0x1L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "templebash contributors"
+            // Windows shows this one as the program's name.
+            VALUE "FileDescription", "templebash"
+            VALUE "Comments", "A Bash-like terminal with customizable themes, split views and a start screen you can design."
+            VALUE "FileVersion", VERSION_TEXT
+            VALUE "ProductName", "templebash"
+            VALUE "ProductVersion", VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
