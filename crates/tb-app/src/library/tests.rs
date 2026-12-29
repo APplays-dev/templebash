@@ -9,7 +9,14 @@ use tb_plugins::{
     PluginAction, PluginError, Tool,
 };
 
-use super::{Job, Library, Outcome, Page, Update};
+use super::{Change, ChangeName, Job, Library, Outcome, Page, Update};
+
+fn change(tool: Tool, change: Change) -> Job {
+    Job::Change {
+        change,
+        tools: vec![tool],
+    }
+}
 
 const SIZE: GridSize = GridSize::new(70, 20);
 
@@ -119,10 +126,9 @@ fn installed(library: &mut Library, plugins: Vec<Plugin>) {
 
 /// The Installed tab of Claude with these plugins, the first highlighted.
 fn with_installed(names: &[&str]) -> Library {
-    let mut library = Library::new(Page::Plugins, vec![Tool::Claude]);
+    let mut library = Library::new(Page::Plugins, Some(Tool::Claude), vec![Tool::Claude]);
     installed(&mut library, names.iter().map(|n| plugin(n)).collect());
     library.take_jobs();
-    press(&mut library, Key::Tab);
     library
 }
 
@@ -146,7 +152,7 @@ fn servers(tool: Tool, names: &[&str]) -> Update {
 #[test]
 fn every_screen_draws_at_any_size_while_scrolled() {
     let long = "describes 世界 a plugin ".repeat(40);
-    let mut library = Library::new(Page::Plugins, vec![Tool::Claude, Tool::Codex]);
+    let mut library = Library::new(Page::Plugins, None, vec![Tool::Claude, Tool::Codex]);
     let offers = (0..60).map(|i| offer(&format!("p{i:02}"), &long)).collect();
     library.update(Update::Catalog(Tool::Claude, Ok(Catalog::Plugins(offers))));
     let sizes = [
@@ -159,6 +165,7 @@ fn every_screen_draws_at_any_size_while_scrolled() {
         (6, 5),
         (80, 30),
     ];
+    press(&mut library, Key::Tab);
     for screen in 0..3 {
         press(&mut library, Key::End);
         for (cols, rows) in sizes {
@@ -171,7 +178,7 @@ fn every_screen_draws_at_any_size_while_scrolled() {
             _ => {}
         }
     }
-    let mut form = Library::new(Page::Mcp, vec![Tool::Claude]);
+    let mut form = Library::new(Page::Mcp, Some(Tool::Claude), vec![Tool::Claude]);
     press(&mut form, Key::Tab);
     type_in(&mut form, &"n".repeat(100));
     for (cols, rows) in sizes {
@@ -218,9 +225,9 @@ fn a_new_list_keeps_the_highlight_on_the_same_plugin() {
     press(&mut library, Key::Enter);
     assert_eq!(
         library.take_jobs(),
-        vec![Job::Plugin(
+        vec![change(
             Tool::Claude,
-            PluginAction::Disable("gamma@shop".into())
+            Change::Plugin(PluginAction::Disable("gamma@shop".into()))
         )]
     );
 }
@@ -237,9 +244,12 @@ fn removing_waits_for_a_yes() {
     click(&mut library, "Remove…");
     click(&mut library, "Yes, remove");
     let remove = PluginAction::Remove("alpha@shop".into());
-    assert_eq!(library.take_jobs(), vec![Job::Plugin(Tool::Claude, remove)]);
+    assert_eq!(
+        library.take_jobs(),
+        vec![change(Tool::Claude, Change::Plugin(remove))]
+    );
 
-    let mut library = Library::new(Page::Mcp, vec![Tool::Codex]);
+    let mut library = Library::new(Page::Mcp, Some(Tool::Codex), vec![Tool::Codex]);
     library.update(servers(Tool::Codex, &["docs"]));
     library.take_jobs();
     click(&mut library, "docs");
@@ -251,7 +261,10 @@ fn removing_waits_for_a_yes() {
         name: "docs".into(),
         scope: McpScope::User,
     };
-    assert_eq!(library.take_jobs(), vec![Job::Mcp(Tool::Codex, remove)]);
+    assert_eq!(
+        library.take_jobs(),
+        vec![change(Tool::Codex, Change::Server(remove))]
+    );
 
     // Its plugins leave with a marketplace, so the question names them.
     let mut library = with_installed(&["alpha"]);
@@ -263,39 +276,51 @@ fn removing_waits_for_a_yes() {
     let shops = Ok(Marketplaces::Listed(vec![shop]));
     library.update(Update::Marketplaces(Tool::Claude, shops));
     press(&mut library, Key::Tab);
+    press(&mut library, Key::Tab);
     press(&mut library, Key::Enter);
     click(&mut library, "Remove…");
     assert!(shown(&mut library).contains("alpha."));
     assert_eq!(library.take_jobs(), vec![]);
 }
 
-// Bug: a check starts the servers without saying so, or never stops running with two tools.
+// Bug: a check starts the servers without saying so, or never stops running for an agent.
 #[test]
 fn a_check_says_it_starts_the_servers_and_ends() {
-    let mut library = Library::new(Page::Mcp, vec![Tool::Claude, Tool::Codex]);
+    let mut library = Library::new(Page::Mcp, None, vec![Tool::Claude, Tool::Codex]);
     library.update(servers(Tool::Claude, &["web"]));
     library.update(servers(Tool::Codex, &["docs"]));
     library.take_jobs();
-    click(&mut library, "Check the servers");
-    assert!(shown(&mut library).contains("starts"));
-    assert_eq!(library.take_jobs(), vec![]);
-    click(&mut library, "Start the check");
-    let checks = vec![Job::Check(Tool::Claude), Job::Check(Tool::Codex)];
-    assert_eq!(library.take_jobs(), checks);
     let answer = |tool, name: &str, state| {
         let name = name.to_owned();
         let results = vec![McpCheck { name, state }];
         Update::Checks(tool, Ok(McpChecks::Results(results)))
     };
-    library.update(answer(Tool::Claude, "web", McpState::Connected));
-    assert!(shown(&mut library).contains("Checking"));
-    library.update(answer(Tool::Codex, "docs", McpState::NeedsSignIn));
-    let screen = shown(&mut library);
-    assert!(!screen.contains("Checking"), "{screen}");
-    assert!(
-        screen.contains("connected") && screen.contains("needs sign-in"),
-        "{screen}"
-    );
+    let agents = [
+        (Tool::Claude, "web", McpState::Connected, "connected"),
+        (Tool::Codex, "docs", McpState::NeedsSignIn, "needs sign-in"),
+    ];
+    for (tool, name, state, word) in agents {
+        click(
+            &mut library,
+            if tool == Tool::Claude {
+                "Claude"
+            } else {
+                "Codex"
+            },
+        );
+        shown(&mut library);
+        click(&mut library, "Check the servers");
+        assert!(shown(&mut library).contains("starts"));
+        assert_eq!(library.take_jobs(), vec![]);
+        click(&mut library, "Start the check");
+        assert_eq!(library.take_jobs(), vec![Job::Check(tool)]);
+        assert!(shown(&mut library).contains("Checking"));
+        library.update(answer(tool, name, state));
+        let screen = shown(&mut library);
+        assert!(!screen.contains("Checking"), "{screen}");
+        assert!(screen.contains(word), "{screen}");
+        press(&mut library, Key::Escape);
+    }
 }
 
 // Bug: a second change starts while one runs, or a failure is shown as done.
@@ -308,7 +333,11 @@ fn one_change_at_a_time_and_a_failure_shows_the_tools_text() {
     assert_eq!(library.take_jobs().len(), 1);
     assert!(shown(&mut library).contains("Wait"));
     let error = PluginError::Failed("no network: try later".into());
-    library.update(Update::Done(Err(error)));
+    let results = vec![(Tool::Claude, Err(error.to_string()))];
+    library.update(Update::Done {
+        change: ChangeName::Plugin,
+        results,
+    });
     let screen = shown(&mut library);
     assert!(screen.contains("no network: try later"), "{screen}");
     assert!(!screen.contains("Turned off"), "{screen}");
@@ -319,9 +348,10 @@ fn one_change_at_a_time_and_a_failure_shows_the_tools_text() {
 #[test]
 fn a_tools_text_cannot_leave_its_cells() {
     let nasty = "\u{1b}[2J\r\u{7}\u{202e}世界世界世界世界世界世界世界世界世界世界世界世界 end";
-    let mut library = Library::new(Page::Plugins, vec![Tool::Claude]);
+    let mut library = Library::new(Page::Plugins, Some(Tool::Claude), vec![Tool::Claude]);
     let offers = vec![offer(nasty, nasty)];
     library.update(Update::Catalog(Tool::Claude, Ok(Catalog::Plugins(offers))));
+    press(&mut library, Key::Tab);
     for cols in 20..45 {
         for open in [false, true] {
             if open {
@@ -348,7 +378,7 @@ fn a_tools_text_cannot_leave_its_cells() {
 #[test]
 fn a_secret_is_never_shown() {
     for paste in [false, true] {
-        let mut library = Library::new(Page::Mcp, vec![Tool::Claude]);
+        let mut library = Library::new(Page::Mcp, Some(Tool::Claude), vec![Tool::Claude]);
         press(&mut library, Key::Tab);
         type_in(&mut library, "docs");
         press(&mut library, Key::Enter);
@@ -379,9 +409,16 @@ fn a_secret_is_never_shown() {
             assert!(!text.contains("hunter2"), "{text}");
         }
         // And what the tool gets is what was typed.
-        let [Job::Mcp(Tool::Claude, McpAction::Add(new))] = jobs.as_slice() else {
+        let [
+            Job::Change {
+                change: Change::Server(McpAction::Add(new)),
+                tools,
+            },
+        ] = jobs.as_slice()
+        else {
             panic!("{jobs:?}");
         };
+        assert_eq!(tools, &[Tool::Claude]);
         assert_eq!((new.name.as_str(), new.scope), ("docs", McpScope::User));
         assert_eq!(
             new.target,
@@ -397,13 +434,14 @@ fn a_secret_is_never_shown() {
 // Bug: search misses a description, or a plugin shows as addable when it is already installed.
 #[test]
 fn search_covers_descriptions_and_marks_installed() {
-    let mut library = Library::new(Page::Plugins, vec![Tool::Claude]);
+    let mut library = Library::new(Page::Plugins, Some(Tool::Claude), vec![Tool::Claude]);
     installed(&mut library, vec![plugin("linter")]);
     let offers = vec![
         offer("alpha", "Formats SQL files"),
         offer("beta", "Deploys"),
     ];
     library.update(Update::Catalog(Tool::Claude, Ok(Catalog::Plugins(offers))));
+    press(&mut library, Key::Tab);
     assert!(shown(&mut library).contains("✓ linter"));
     type_in(&mut library, "sql");
     let screen = shown(&mut library);
@@ -414,8 +452,10 @@ fn search_covers_descriptions_and_marks_installed() {
     );
     press(&mut library, Key::Enter);
     press(&mut library, Key::Enter);
-    assert!(library.take_jobs().contains(&Job::Plugin(
+    // The pick list, with the screen's own agent ticked.
+    press(&mut library, Key::Enter);
+    assert!(library.take_jobs().contains(&change(
         Tool::Claude,
-        PluginAction::Add("alpha@shop".into())
+        Change::Plugin(PluginAction::Add("alpha@shop".into()))
     )));
 }

@@ -40,7 +40,7 @@ impl Panel {
         for job in library.take_jobs() {
             match job {
                 Job::Open(_) | Job::SignIn | Job::McpSignIn(..) => others.push(job),
-                job @ (Job::Plugin(..) | Job::Marketplace(..) | Job::Mcp(..)) => {
+                job @ Job::Change { .. } => {
                     self.runner.push_holding(job, library.take_permit());
                 }
                 job => self.runner.push(job),
@@ -149,11 +149,6 @@ impl Terminal {
             panel.send();
             return;
         }
-        let tools = match only {
-            Some(tool) => vec![tool],
-            None if self.tools.codex() => vec![Tool::Claude, Tool::Codex],
-            None => vec![Tool::Claude],
-        };
         let folder = self.tabs.sessions.get(&view);
         let folder = folder.and_then(|s| s.view()).and_then(View::cwd);
         let folder = folder.filter(|f| views::is_local(f)).map(Path::to_owned);
@@ -161,7 +156,7 @@ impl Terminal {
         let runner = Runner::new(self.tools.clone(), folder.clone(), move || wake(view));
         match runner {
             Ok(runner) => {
-                let mut library = Library::new(page, tools);
+                let mut library = Library::new(page, only, (self.tools.agents)());
                 library.share_changes(Changes::of_app());
                 let mut panel = Panel {
                     view,

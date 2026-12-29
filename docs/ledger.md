@@ -59,3 +59,4 @@ the project uses them), constraint (scope, limits).
 | U-50 | "next time run subagents in sonnet 5.6 for simple to upper medium tasks" | working | active, refines U-31; opus only for really complex work | docs/ledger.md |
 | U-51 | "we are less on limit. so u keep focusing on streamlined release and mainly on 0.6 release" | working | active, refines U-48 and U-49: fewer, larger agent jobs, one reviewer only, 0.6.0 first | docs/ledger.md, docs/session/state.md |
 | U-52 | "now save all state bcz another agent might takeover on your limit hit" | working | active | docs/session/HANDOFF.md, docs/session/state.md |
+| U-53 | "stop things and save for takeover" | working | active: no agent runs, work continues only when the user or the next agent says so | docs/session/HANDOFF.md |

@@ -7,7 +7,14 @@ use tb_plugins::{
     McpTarget, Origin, Plugin, PluginError, Tool,
 };
 
-use super::{Library, Page, Update};
+use super::{ChangeName, Library, Page, Update};
+
+fn done(result: Result<(), String>) -> Update {
+    Update::Done {
+        change: ChangeName::Plugin,
+        results: vec![(Tool::Claude, result)],
+    }
+}
 
 const NARROW: GridSize = GridSize::new(40, 18);
 
@@ -31,7 +38,7 @@ fn shown(library: &mut Library) -> String {
 }
 
 fn with_one_plugin() -> Library {
-    let mut library = Library::new(Page::Plugins, vec![Tool::Claude]);
+    let mut library = Library::new(Page::Plugins, Some(Tool::Claude), vec![Tool::Claude]);
     let plugin = Plugin {
         tool: Tool::Claude,
         id: "alpha@shop".into(),
@@ -56,13 +63,12 @@ fn a_failed_change_takes_its_wait_note_along() {
         PluginError::TimedOut(std::time::Duration::from_secs(60)),
     ] {
         let mut library = with_one_plugin();
-        press(&mut library, Key::Tab);
         press(&mut library, Key::Enter);
         press(&mut library, Key::Enter);
         // A second change while the first runs.
         press(&mut library, Key::Enter);
         assert!(shown(&mut library).contains("Wait"));
-        library.update(Update::Done(Err(error)));
+        library.update(done(Err(error.to_string())));
         let screen = shown(&mut library);
         assert!(!screen.contains("Wait"), "{screen}");
     }
@@ -72,7 +78,7 @@ fn a_failed_change_takes_its_wait_note_along() {
 #[test]
 fn a_check_result_is_whole_at_40_columns() {
     let name = "filesystem-and-search".to_owned();
-    let mut library = Library::new(Page::Mcp, vec![Tool::Codex]);
+    let mut library = Library::new(Page::Mcp, Some(Tool::Codex), vec![Tool::Codex]);
     let server = McpServer {
         name: name.clone(),
         scope: McpScope::Project,
@@ -105,8 +111,6 @@ fn a_check_result_is_whole_at_40_columns() {
 fn every_key_is_shown_at_40_columns() {
     let mut library = with_one_plugin();
     press(&mut library, Key::Tab);
-    press(&mut library, Key::Tab);
-    press(&mut library, Key::Tab);
     let all = [
         "esc close",
         "enter open",
@@ -123,7 +127,7 @@ fn every_key_is_shown_at_40_columns() {
 // Bug: the token in a marketplace's address stands in the status line and the close question.
 #[test]
 fn a_marketplace_is_added_without_showing_its_token() {
-    let mut library = Library::new(Page::Plugins, vec![Tool::Claude]);
+    let mut library = Library::new(Page::Plugins, Some(Tool::Claude), vec![Tool::Claude]);
     library.update(Update::Marketplaces(
         Tool::Claude,
         Ok(Marketplaces::Listed(Vec::new())),
@@ -135,7 +139,7 @@ fn a_marketplace_is_added_without_showing_its_token() {
     press(&mut library, Key::Enter);
     let change = library.running().expect("the change runs");
     let running = shown(&mut library);
-    library.update(Update::Done(Ok(())));
+    library.update(done(Ok(())));
     for text in [change, running, shown(&mut library)] {
         assert!(text.contains("host.test"), "{text}");
         assert!(!text.contains("SECRET"), "{text}");
