@@ -1,8 +1,8 @@
-Rev: 1 | Updated: 2026-12-28
+Rev: 2 | Updated: 2026-12-30
 
 # Architecture
 
-Serves `rules/`. Evidence: `spikes/pty/RESULTS.md`, `spikes/commands/RESULTS.md`, `spikes/bundle/` (still running).
+Serves `rules/`. The bundled tools are checked by `packaging/bundle/commands`.
 
 ## Shape
 
@@ -40,6 +40,8 @@ Every settings change goes through one call, `Store::apply(Change)`. The termina
 | Shell on macOS | bash and GNU tools built from source, movable folder | 109 of 110 with the same tools from Homebrew |
 | Claude plugins | `claude plugin … --json`; account plugins have scope `synced` and open in the browser | they cannot be changed from the command line |
 | Codex plugins | `codex plugin …`; on and off through `~/.codex/config.toml`, edited without touching the rest | there is no command for on and off |
+| Plugin and MCP screens | drawn as cells in the view they were typed in; the shell under them stays | U-37 |
+| MCP servers | read from the tools' saved settings; changes and checks go through `claude mcp` and `codex mcp` | listing starts no server (BR-mcp-04) |
 | Plugin output | an unknown format shows the tool's raw text and changes nothing | these command lines change often |
 
 ## Risks
@@ -49,7 +51,7 @@ Every settings change goes through one call, `Store::apply(Change)`. The termina
 | Blur and transparency differ per system | plain transparency everywhere, blur only where the system offers it |
 | Real screens cannot be tested on GitHub machines | rendering is tested to an image; the user tries each build on a real computer |
 | Old Windows 10 terminals, mouse and paste untested | covered in slice 2 |
-| Bundle size and licences | bundle proof, then a legal check before release |
+| Licences of the bundled tools | built and tested, but left out of releases until `packaging/bundle/legal-questions.md` is answered |
 
 ## Slices, one small pull request each
 

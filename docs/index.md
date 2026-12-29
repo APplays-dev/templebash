@@ -2,9 +2,8 @@
 
 | Path | Holds | Rev | Read it when |
 |---|---|---|---|
-| handoff.md | where the work stands and what is next | | taking over |
 | ledger.md | the user's own words, rule by rule | | always |
 | ../rules/index.md | what the user can rely on | 1 | before building or testing a feature |
-| architecture/overview.md | structure, decisions, risks, build slices | 1 | before writing code |
-| design-system/preview/index.html | the approved look, clickable | v7 | before drawing anything |
+| architecture/overview.md | structure, decisions, risks, build slices | 2 | before writing code |
+| architecture/interface-contract.md | what each crate offers the others | | before calling or changing a crate |
 | design-system/art/README.md | text art format, tools and library | | working with text art |

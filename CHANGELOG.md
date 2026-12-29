@@ -2,6 +2,28 @@
 
 0.4.0 is the first version you can download. Versions 0.1.0 to 0.3.0 are steps on the way to it and were not released.
 
+## 0.5.0 (pre-release)
+
+### Added
+
+- `/plugins` and `/mcp` turn the view you typed them in into a screen for plugins and MCP servers of Claude Code and Codex. Leaving it gives your shell back as it was.
+- Plugins: search every marketplace by name and description, open a plugin for its details, and add, update and remove marketplaces.
+- MCP servers: list the saved ones without starting them, check them, add and remove them, sign in to them, and turn Codex servers on and off. Values of keys are never shown.
+- Setup can install Claude Code, and WSL on Windows, when you tick their boxes. It installs Git when it is missing.
+- Settings, Window picks the default shell, including WSL distributions on Windows.
+- The `/` menu, and the question before a view with a running program closes, work in Command Prompt and PowerShell.
+
+### Changed
+
+- The Plugins page of Settings is gone. The plugin screen replaces it.
+- Only one plugin or MCP change runs at a time, and closing a view, tab or window asks while one runs.
+
+### Fixed
+
+- A token or password in a marketplace address is no longer shown.
+- Turning a Codex plugin on or off keeps what another program wrote to Codex's settings at the same moment.
+- The boxes of Settings, Window fit a narrow window.
+
 ## 0.4.1 (pre-release)
 
 ### Fixed
