@@ -3,8 +3,8 @@
 use tb_core::geom::GridSize;
 use tb_core::input::{Key, KeyEvent, Modifiers};
 use tb_plugins::{
-    Listing, McpCheck, McpChecks, McpListing, McpScope, McpServer, McpState, McpTarget, Origin,
-    Plugin, PluginError, Tool,
+    Listing, Marketplaces, McpCheck, McpChecks, McpListing, McpScope, McpServer, McpState,
+    McpTarget, Origin, Plugin, PluginError, Tool,
 };
 
 use super::{Library, Page, Update};
@@ -117,5 +117,27 @@ fn every_key_is_shown_at_40_columns() {
     let screen = shown(&mut library);
     for key in all {
         assert!(screen.contains(key), "{key}:\n{screen}");
+    }
+}
+
+// Bug: the token in a marketplace's address stands in the status line and the close question.
+#[test]
+fn a_marketplace_is_added_without_showing_its_token() {
+    let mut library = Library::new(Page::Plugins, vec![Tool::Claude]);
+    library.update(Update::Marketplaces(
+        Tool::Claude,
+        Ok(Marketplaces::Listed(Vec::new())),
+    ));
+    press(&mut library, Key::Tab);
+    press(&mut library, Key::Tab);
+    press(&mut library, Key::Enter);
+    library.paste("https://user:SECRET@host.test/org/repo");
+    press(&mut library, Key::Enter);
+    let change = library.running().expect("the change runs");
+    let running = shown(&mut library);
+    library.update(Update::Done(Ok(())));
+    for text in [change, running, shown(&mut library)] {
+        assert!(text.contains("host.test"), "{text}");
+        assert!(!text.contains("SECRET"), "{text}");
     }
 }
