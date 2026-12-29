@@ -1,0 +1,309 @@
+//! The plugin and MCP screens over the views (BH-plug-09): which view shows one, what runs for it,
+//! and where its keys, paste and clicks go. The view's shell runs on below; nothing goes to it.
+
+use std::cell::RefCell;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use tb_core::id::ViewId;
+use tb_core::input::{KeyEvent, MouseEvent};
+use tb_plugins::{Tool, mcp_login};
+use tb_term::{ShellCommand, View};
+
+use super::{Effect, Report, Terminal, views};
+use crate::keys::{self, Command};
+use crate::library::{Job, Library, Outcome, Page, Runner};
+use crate::platform;
+
+/// A screen over one view, and what runs for it.
+pub(super) struct Panel {
+    view: ViewId,
+    /// Closed screens are kept while a change runs, and then show how it went when asked again.
+    shown: bool,
+    /// What was asked for: the same again shows it again.
+    asked: (Page, Option<Tool>),
+    pub(super) library: RefCell<Library>,
+    runner: Runner,
+    folder: Option<PathBuf>,
+    /// A sign-in opened in another tab: list again when the user is back.
+    away: bool,
+}
+
+impl Panel {
+    /// Hands the runner what the screen wants run. Returns what only the window can do.
+    fn send(&mut self) -> Vec<Job> {
+        let mut others = Vec::new();
+        for job in self.library.get_mut().take_jobs() {
+            match job {
+                Job::Open(_) | Job::SignIn | Job::McpSignIn(..) => others.push(job),
+                job => self.runner.push(job),
+            }
+        }
+        others
+    }
+
+    fn changing(&self) -> Option<String> {
+        self.library.borrow().running()
+    }
+
+    fn say(&mut self, line: String) {
+        self.library.get_mut().say(line);
+    }
+}
+
+impl Terminal {
+    /// The screen that `view` shows.
+    pub(super) fn screen_of(&self, view: ViewId) -> Option<usize> {
+        self.screens.iter().position(|p| p.shown && p.view == view)
+    }
+
+    /// The library over `view`, to draw it.
+    pub(super) fn library_of(&self, view: ViewId) -> Option<&RefCell<Library>> {
+        let index = self.screen_of(view)?;
+        self.screens.get(index).map(|p| &p.library)
+    }
+
+    /// Turns the focused view into the plugin or MCP screen, for one tool or both.
+    pub(super) fn open_screen(&mut self, page: Page, only: Option<Tool>) {
+        let view = self.tabs.panes.focused();
+        if let Some(index) = self.screen_of(view) {
+            self.close_screen(index);
+        }
+        self.slash = None;
+        self.preedit.clear();
+        self.dirty = true;
+        let asked = (page, only);
+        let kept = self
+            .screens
+            .iter_mut()
+            .find(|p| !p.shown && p.view == view && p.asked == asked && !p.runner.closed());
+        if let Some(panel) = kept {
+            panel.shown = true;
+            panel.library.get_mut().refresh();
+            panel.send();
+            return;
+        }
+        let tools = match only {
+            Some(tool) => vec![tool],
+            None if self.tools.codex() => vec![Tool::Claude, Tool::Codex],
+            None => vec![Tool::Claude],
+        };
+        let folder = self.tabs.sessions.get(&view);
+        let folder = folder.and_then(|s| s.view()).and_then(View::cwd);
+        let folder = folder.filter(|f| views::is_local(f)).map(Path::to_owned);
+        let wake = Arc::clone(&self.spawner.wake);
+        let runner = Runner::new(self.tools.clone(), folder.clone(), move || wake(view));
+        match runner {
+            Ok(runner) => {
+                let mut panel = Panel {
+                    view,
+                    shown: true,
+                    asked,
+                    library: RefCell::new(Library::new(page, tools)),
+                    runner,
+                    folder,
+                    away: false,
+                };
+                panel.send();
+                self.screens.push(panel);
+            }
+            Err(e) => self.set_notice(format!("Cannot run the tools: {e}.")),
+        }
+    }
+
+    /// A key for a view that shows a screen. Tab, split and window shortcuts stay the window's.
+    pub(super) fn screen_key(&mut self, index: usize, event: &KeyEvent) -> Vec<Effect> {
+        let alone = self.tabs.views(self.tabs.panes.active_tab()).len() < 2;
+        let command = keys::command(event, &self.shortcuts, false).filter(|c| {
+            !(alone && matches!(c, Command::Focus(_) | Command::Swap(_) | Command::Resize(_)))
+        });
+        match command {
+            // There is no scrollback to move: the keys page through the list.
+            None | Some(Command::Scroll(_)) => {}
+            // Nothing to copy, and the chord must not reach the screen as Ctrl+C.
+            Some(Command::Copy | Command::Commands) => return Vec::new(),
+            Some(command) => {
+                let repeats = matches!(command, Command::Zoom(_) | Command::Resize(_));
+                return if event.repeat && !repeats {
+                    Vec::new()
+                } else {
+                    self.command(command)
+                };
+            }
+        }
+        let Some(panel) = self.screens.get_mut(index) else {
+            return Vec::new();
+        };
+        let outcome = panel.library.get_mut().key(event);
+        self.after_input(index, outcome);
+        Vec::new()
+    }
+
+    pub(super) fn screen_paste(&mut self, index: usize, text: &str) {
+        if let Some(panel) = self.screens.get_mut(index) {
+            // It only fills a field: there is nothing to run.
+            panel.library.get_mut().paste(text);
+            self.dirty = true;
+        }
+    }
+
+    /// A mouse event at a cell of the view.
+    pub(super) fn screen_mouse(&mut self, index: usize, event: &MouseEvent) {
+        if let Some(panel) = self.screens.get_mut(index) {
+            let outcome = panel.library.get_mut().mouse(event);
+            self.after_input(index, outcome);
+        }
+    }
+
+    fn after_input(&mut self, index: usize, outcome: Outcome) {
+        self.dirty = true;
+        let Some(panel) = self.screens.get_mut(index) else {
+            return;
+        };
+        for job in panel.send() {
+            self.outside(index, job);
+        }
+        if outcome == Outcome::Close {
+            self.close_screen(index);
+        }
+    }
+
+    /// The jobs that need the window: the browser and the tools' own sign-ins.
+    fn outside(&mut self, index: usize, job: Job) {
+        let Some(panel) = self.screens.get_mut(index) else {
+            return;
+        };
+        let folder = panel.folder.clone().or_else(platform::home);
+        let command = match job {
+            Job::Open(url) => {
+                if let Err(e) = platform::open_url(url) {
+                    panel.say(format!("Cannot open the browser: {e}. The page is {url}"));
+                }
+                return;
+            }
+            Job::SignIn => match tb_plugins::claude_program() {
+                Some(claude) => {
+                    let args = ["auth", "login"].map(str::to_owned);
+                    sign_in_command(claude, &args, platform::home(), cfg!(windows))
+                }
+                None => return panel.say("Claude Code is not installed.".into()),
+            },
+            Job::McpSignIn(tool, name) => match mcp_login(tool, &name) {
+                Some((program, args)) => sign_in_command(program, &args, folder, cfg!(windows)),
+                None => {
+                    let line = "Cannot sign in: the tool is gone, or the name has other signs.";
+                    return panel.say(line.into());
+                }
+            },
+            _ => return,
+        };
+        self.run_in_new_tab(command, "", Report::ExitCode);
+        if let Some(panel) = self.screens.get_mut(index) {
+            panel.away = true;
+        }
+    }
+
+    /// Back at a screen after a sign-in: what it lists may have changed.
+    pub(super) fn back_to_screen(&mut self) {
+        let Some(index) = self.screen_of(self.tabs.panes.focused()) else {
+            return;
+        };
+        if let Some(panel) = self.screens.get_mut(index)
+            && std::mem::take(&mut panel.away)
+        {
+            panel.library.get_mut().refresh();
+            panel.send();
+        }
+    }
+
+    /// Shows the shell again. A running change carries on.
+    fn close_screen(&mut self, index: usize) {
+        if let Some(panel) = self.screens.get_mut(index) {
+            panel.shown = false;
+            panel.away = false;
+            if panel.changing().is_none() {
+                panel.runner.close();
+            }
+        }
+        self.dirty = true;
+    }
+
+    /// The view is gone, or its shell: so are its screens, but not a change that is being made.
+    pub(super) fn drop_screens(&mut self, view: ViewId) {
+        for index in 0..self.screens.len() {
+            if self.screens[index].view == view {
+                self.close_screen(index);
+            }
+        }
+    }
+
+    /// Hands each screen what its own jobs answered.
+    pub(super) fn take_answers(&mut self) {
+        for panel in &mut self.screens {
+            let answers = panel.runner.answers();
+            if answers.is_empty() {
+                continue;
+            }
+            for update in answers {
+                panel.library.get_mut().update(update);
+            }
+            // An answer asks for no more than lists.
+            panel.send();
+            self.dirty |= panel.shown;
+        }
+    }
+
+    /// Takes in what the jobs answered, and what is still being changed: closing the window now
+    /// would cut that off.
+    pub fn read_plugin_job(&mut self) {
+        self.take_answers();
+        let gone = |view| !self.tabs.sessions.contains_key(&view);
+        for panel in &mut self.screens {
+            if !panel.shown && gone(panel.view) && panel.changing().is_none() {
+                panel.runner.close();
+            }
+        }
+        self.screens
+            .retain(|p| !(p.runner.closed() && p.runner.finished()));
+        let job = self.screens.iter().find_map(Panel::changing);
+        self.set_plugin_job(job);
+    }
+
+    /// Ends what the screens run, all at once, so that the wait for it is one and not one each.
+    pub(super) fn end_screens(&mut self) {
+        self.screens.iter_mut().for_each(|p| p.runner.close());
+        self.screens.clear();
+    }
+}
+
+/// A tool's own sign-in in a tab, unchanged (BR-plug-05, BH-mcp-08). templebash reads nothing it
+/// writes.
+pub(super) fn sign_in_command(
+    tool: PathBuf,
+    args: &[String],
+    folder: Option<PathBuf>,
+    windows: bool,
+) -> ShellCommand {
+    let mut program = tool.clone();
+    let mut all: Vec<OsString> = Vec::new();
+    let mut cwd = folder;
+    // An npm install on Windows is a command script, which needs the command prompt to run. `cmd`
+    // reads its command line by rules of its own, so the script is named from inside its folder
+    // and its path, which may hold `&` or brackets, never goes on that line.
+    let script = windows && tool.extension().is_some_and(|e| e == "cmd");
+    if script && let (Some(folder), Some(name)) = (tool.parent(), tool.file_name()) {
+        let mut here = OsString::from(r".\");
+        here.push(name);
+        program = "cmd.exe".into();
+        all.extend(["/d".into(), "/c".into(), here]);
+        cwd = Some(folder.to_owned());
+    }
+    all.extend(args.iter().map(OsString::from));
+    ShellCommand {
+        program,
+        args: all,
+        env: Vec::new(),
+        cwd,
+    }
+}

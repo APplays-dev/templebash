@@ -23,12 +23,14 @@ impl Terminal {
     ///
     /// Until a command runs, a new size of the view lays it out again (BH-start-13).
     pub fn show_start_screen(&mut self, settings: &Settings) {
-        let program = self.spawner.command.program.clone();
+        // Right after `new`, this is what the view in front runs.
+        self.start_program.clone_from(&self.spawner.command.program);
         let Some(view) = self.tabs.active_mut().and_then(Session::view_mut) else {
             return;
         };
         let size = view.snapshot().size();
-        view.open_with(composer(settings, size, &program, &mut self.start_values));
+        let program = &self.start_program;
+        view.open_with(composer(settings, size, program, &mut self.start_values));
         self.start_theme = settings.find_theme(&settings.theme).cloned();
         self.dirty = true;
     }
@@ -64,7 +66,6 @@ impl Terminal {
     /// Lays out the start screen that the settings name now, in the view that has it and has run
     /// nothing yet: after setup.
     pub fn redraw_start_screen(&mut self, settings: &Settings) {
-        let program = self.spawner.command.program.clone();
         let mut views = self
             .tabs
             .sessions
@@ -72,7 +73,8 @@ impl Terminal {
             .filter_map(Session::view_mut);
         if let Some(view) = views.find(|v| v.has_opening()) {
             let size = view.snapshot().size();
-            view.reopen_with(composer(settings, size, &program, &mut self.start_values));
+            let program = &self.start_program;
+            view.reopen_with(composer(settings, size, program, &mut self.start_values));
             self.start_theme = settings.find_theme(&settings.theme).cloned();
             self.dirty = true;
         }

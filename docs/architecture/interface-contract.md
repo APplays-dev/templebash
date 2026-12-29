@@ -1,4 +1,4 @@
-Rev: 6 | Updated: 2026-12-30
+Rev: 7 | Updated: 2026-12-30
 
 # Interface contract
 
@@ -207,7 +207,9 @@ SettingsUi::default(): open(Section), close(), is_open(), show(&mut egui::Ui, &S
   theme_path() -> &str                          // typed for import and export
   say(message, warning: bool)                   // one line at the bottom
 Environment { file_picker, blur, reduced_motion, reserved: Vec<(KeyChord, &str)>,
-              transparency_limit: Option<fn(&ThemeColors) -> u8> }   // tb-app passes the renderer's
+              transparency_limit: Option<fn(&ThemeColors) -> u8>,   // tb-app passes the renderer's
+              offer_wsl: bool, shells: Vec<ShellEntry { name, choice: ShellChoice }> }
+  set_installs(Vec<InstallRow>)                 // how each install of setup goes
 ContextMenu::default(): open_at(egui::Pos2, has_selection), close(), is_open(), show(&mut egui::Ui) -> Option<Action>
   offer(Offer), key(&KeyEvent) -> Option<Action>, contains(egui::Pos2), take_theme() -> Option<ThemeId>
   set_own_themes(&[Theme])                  // listed under "Theme" after the built-in ones
@@ -219,13 +221,14 @@ returns some `Action` and leaves the `TabChoice`, so look for that first. The na
 top bar and `tb-app` keeps it for as long as the tab.
 
 `Request`: `Apply(Change)`, `Undo`, `Redo`, `ImportTheme`, `ExportTheme(ThemeId)`, `ImportImage`,
-`ChooseImages` (the system's file dialog; `tb-app` uses `rfd`, without GTK), `RunSetup`, `InstallClaude`, `OpenInstallPage`. `tb-app` carries them out. `tb_settings::egui` re-exports egui.
+`ChooseImages` (the system's file dialog; `tb-app` uses `rfd`, without GTK), `RunSetup`, `Install(Install)`, `OpenInstallPage`, `OpenPolicies`. `tb-app` carries them out. `tb_settings::egui` re-exports egui.
 
 First-run setup is shown by the same `SettingsUi`: `open_setup(Found { claude, git })`, where
 `claude` is `Claude::{Installed, Offer(command), Page(address)}`. While it is up `is_open` is true,
 Esc closes it, and its choices leave as `Request::Apply`. `tb-app` shows it by itself only when there
-is no settings file. `Offer` needs the `tb-app` build feature `claude-installer`, which release
-builds refuse (BR-shell-09).
+is no settings file. `Install` is `Git`, `Claude` or `Wsl`; `InstallState` is `Waiting`, `Running`, `Done`,
+`Failed` or `RestartNeeded`. `tb-app` runs them one at a time, off the event loop, and says `Done` only
+after it found the program. An install that runs is not stopped when templebash closes.
 
 ## tb-image (slice 9b)
 
@@ -273,9 +276,8 @@ had arrived is read. `tb-app` stops a running job when its window goes, waiting 
 
 `Catalog`: `Plugins(Vec<AvailablePlugin>)` or `Unknown(raw)`, holding what is not installed yet;
 add one with `PluginAction::Add(id)`. `Marketplaces`: `Listed(Vec<Marketplace>)` or `Unknown(raw)`.
-`tb-settings` does not depend on `tb-plugins`: its Plugins section takes `PluginUpdate`s and gives
-`Request::Plugins(PluginRequest)`, and `tb-app` runs the tools on a thread. `claude_program()` is
-for running `claude auth login` in a view (BR-plug-05).
+`tb-settings` does not depend on `tb-plugins`; the library screen of `tb-app` (below) runs the tools
+off the event loop. `claude_program()` is for running `claude auth login` in a view (BR-plug-05).
 
 `MarketplaceAction`: `Add(source)` or `Remove(name)`. A relative folder is read from the home
 folder; a source holding quotes or shell signs such as `&` is refused. Removing a marketplace
@@ -292,6 +294,7 @@ McpAction::{Add(NewMcpServer), Remove { name, scope }, Enable(name), Disable(nam
 McpListing::{Servers(Vec<McpServer>), Unknown}    McpChecks::{Results(Vec<McpCheck { name, state }>), Unknown}
 McpState::{Connected, NeedsSignIn, Failed, Other}
 mcp_login(tool, name) -> Option<(PathBuf, Vec<String>)>   // program and arguments to run in a view
+NewMcpServer { name, scope, target: NewMcpTarget::{Command { program, args, env }, Web { address, headers }} }
 MCP_REGISTRY_URL
 MarketplaceAction::Update(name)
 ```
@@ -300,7 +303,7 @@ MarketplaceAction::Update(name)
   the folder) and `<folder>/.mcp.json`; Codex `config.toml` in its home and `<folder>/.codex/`. `check()` runs
   `claude mcp list`; for Codex `codex mcp list --json`.
 - Secrets never leave the adapter: only names of variables and headers, the number of arguments, and web
-  addresses without user, password, query and fragment. `Unknown` holds no raw text, because it could hold a key.
+  addresses as scheme and host, with `/…` for a path, because a path can hold a key too. `Unknown` holds no raw text, because it could hold a key.
   `Debug` of `NewMcpServer` hides values. Values are never passed as program arguments, where other programs could read them:
   Claude gets `claude mcp add-json <name> -` on standard input; Codex servers are written into `config.toml`
   with the rest of the file untouched.

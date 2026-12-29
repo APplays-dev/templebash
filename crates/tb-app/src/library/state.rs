@@ -1,0 +1,701 @@
+//! What the screen knows, and how what jobs answer changes it.
+
+use std::fmt;
+use std::ops::Range;
+
+use tb_core::input::{Key, Modifiers};
+use tb_plugins::{
+    AvailablePlugin, Catalog, Listing, Marketplace, MarketplaceAction, Marketplaces, McpAction,
+    McpCheck, McpChecks, McpListing, McpScope, McpServer, McpTarget, NewMcpServer, NewMcpTarget,
+    Plugin, PluginAction, PluginError, Tool,
+};
+
+use super::{Job, Library};
+
+pub(super) fn tool_name(tool: Tool) -> &'static str {
+    match tool {
+        Tool::Claude => "Claude",
+        Tool::Codex => "Codex",
+    }
+}
+
+/// One list of a tool, as far as it is known.
+#[derive(Debug, Default)]
+pub(super) enum Load<T> {
+    #[default]
+    Waiting,
+    Listed(Vec<T>),
+    /// Output in a format this version does not know. Shown, and nothing is changed from it.
+    Unknown(String),
+    Missing,
+    /// The tool's own error.
+    Failed(String),
+}
+
+impl<T> Load<T> {
+    pub fn rows(&self) -> &[T] {
+        match self {
+            Self::Listed(rows) => rows,
+            _ => &[],
+        }
+    }
+
+    fn of<L>(result: Result<L, PluginError>, read: impl FnOnce(L) -> Self) -> Self {
+        match result {
+            Ok(list) => read(list),
+            Err(PluginError::NotInstalled(_)) => Self::Missing,
+            Err(e) => Self::Failed(e.to_string()),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Side {
+    pub tool: Tool,
+    pub installed: Load<Plugin>,
+    pub offers: Load<AvailablePlugin>,
+    pub sources: Load<Marketplace>,
+    pub servers: Load<McpServer>,
+    /// `None` until a check is asked for.
+    pub checks: Option<Load<McpCheck>>,
+}
+
+impl Side {
+    pub fn new(tool: Tool) -> Self {
+        Self {
+            tool,
+            installed: Load::Waiting,
+            offers: Load::Waiting,
+            sources: Load::Waiting,
+            servers: Load::Waiting,
+            checks: None,
+        }
+    }
+
+    /// Any list said the tool is not there.
+    pub fn missing(&self) -> bool {
+        matches!(self.installed, Load::Missing) || matches!(self.servers, Load::Missing)
+    }
+}
+
+/// Typed text. It can be a key, so [`fmt::Debug`] never shows it.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(super) struct Input(pub String);
+
+impl fmt::Debug for Input {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Input(..)")
+    }
+}
+
+/// What an action row does, on the screen it is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Act {
+    Add,
+    Remove,
+    TurnOn,
+    TurnOff,
+    Update,
+    Manage,
+    SignIn,
+    No,
+    Yes,
+}
+
+/// What a row stands for. Selection and clicks go by this, not by where the row stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum RowId {
+    Plugin(Tool, String),
+    Offer(Tool, String),
+    Source(Tool, String),
+    Server(Tool, String, McpScope),
+    AddSource(Tool),
+    ClaudeAccount,
+    AddServer,
+    Check,
+    Find,
+    /// A choice of the form.
+    Choice(usize),
+    Do(Act),
+}
+
+/// Where a list or a page was left.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Cursor {
+    /// The row chosen. `None` until one is: then `index` says which is highlighted.
+    pub id: Option<RowId>,
+    pub index: usize,
+    pub scroll: usize,
+    /// The user scrolled away: the view does not jump back to the highlighted row.
+    pub free: bool,
+}
+
+impl Cursor {
+    /// The highlighted row of `ids`.
+    pub fn among(&self, ids: &[&RowId]) -> Option<usize> {
+        let found = self
+            .id
+            .as_ref()
+            .and_then(|id| ids.iter().position(|&other| other == id));
+        found.or_else(|| Some(self.index.min(ids.len().checked_sub(1)?)))
+    }
+}
+
+/// What is open over a tab's list.
+#[derive(Debug)]
+pub(super) enum Screen {
+    Plugin(Tool, String),
+    Source(Tool, String),
+    /// The marketplace being typed.
+    AddSource(Tool, Input),
+    Server(Tool, String, McpScope),
+    /// A removal waiting for a yes (BR-plug-08, BH-mcp-07).
+    Confirm {
+        question: String,
+        job: Job,
+    },
+    /// The notice before Claude's sign-in (BR-plug-06).
+    SignIn,
+    /// The notice before a check (BH-mcp-05).
+    StartCheck,
+    /// The whole of a failed change's error (BR-plug-07).
+    Error(String),
+}
+
+#[derive(Debug)]
+pub(super) enum Target {
+    Row(RowId),
+    Tab(usize),
+    Key(Key, Modifiers),
+}
+
+/// A part of a row that can be clicked.
+#[derive(Debug)]
+pub(super) struct Hit {
+    pub row: u16,
+    pub cols: Range<u16>,
+    pub target: Target,
+}
+
+/// What is running. One change at a time.
+#[derive(Debug)]
+pub(super) struct Busy {
+    pub label: String,
+    done: String,
+    /// `None` for a check.
+    job: Option<Job>,
+    /// Answers still to come.
+    left: usize,
+}
+
+impl Busy {
+    pub fn is_change(&self) -> bool {
+        self.job.is_some()
+    }
+
+    /// The change in a few words, with the tool that makes it.
+    pub fn change(&self) -> Option<String> {
+        let (tool, does, what) = match self.job.as_ref()? {
+            Job::Plugin(tool, action) => match action {
+                PluginAction::Add(id) => (tool, "add", id),
+                PluginAction::Remove(id) => (tool, "remove", id),
+                PluginAction::Enable(id) => (tool, "turn on", id),
+                PluginAction::Disable(id) => (tool, "turn off", id),
+                PluginAction::Update(id) => (tool, "update", id),
+            },
+            Job::Marketplace(tool, action) => match action {
+                MarketplaceAction::Add(from) => (tool, "add marketplace", from),
+                MarketplaceAction::Remove(name) => (tool, "remove marketplace", name),
+                MarketplaceAction::Update(name) => (tool, "update marketplace", name),
+            },
+            Job::Mcp(tool, action) => match action {
+                McpAction::Add(new) => (tool, "add server", &new.name),
+                McpAction::Remove { name, .. } => (tool, "remove server", name),
+                McpAction::Enable(name) => (tool, "turn on server", name),
+                McpAction::Disable(name) => (tool, "turn off server", name),
+            },
+            _ => return None,
+        };
+        Some(format!("{}: {does} {what}", tool_name(*tool)))
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Step {
+    #[default]
+    Tool,
+    Name,
+    Kind,
+    Target,
+    Key,
+    Value,
+    Scope,
+    Review,
+}
+
+/// The server being added.
+#[derive(Debug, Default)]
+pub(super) struct Form {
+    pub step: Step,
+    pub tool: Option<Tool>,
+    pub name: Input,
+    pub web: bool,
+    /// The command line or the web address.
+    pub target: Input,
+    /// The variables or headers entered so far.
+    pub pairs: Vec<(String, Input)>,
+    pub key: Input,
+    pub value: Input,
+    pub scope: Option<McpScope>,
+}
+
+impl Form {
+    /// Empties the form. With one tool there is nothing to ask about it.
+    pub fn restart(&mut self, sides: &[Side]) {
+        let only = match sides {
+            [side] => Some(side.tool),
+            _ => None,
+        };
+        *self = Self {
+            step: if only.is_some() {
+                Step::Name
+            } else {
+                Step::Tool
+            },
+            tool: only,
+            ..Self::default()
+        };
+    }
+
+    /// The field the current step types into.
+    pub fn field(&mut self) -> Option<&mut Input> {
+        match self.step {
+            Step::Name => Some(&mut self.name),
+            Step::Target => Some(&mut self.target),
+            Step::Key => Some(&mut self.key),
+            Step::Value => Some(&mut self.value),
+            Step::Tool | Step::Kind | Step::Scope | Step::Review => None,
+        }
+    }
+
+    /// Takes typed or pasted text. In a variable or header, what follows `=` or `:` goes to the
+    /// hidden value at once, so that a whole `NAME=value` never stands in the open.
+    pub fn type_text(&mut self, text: &str) {
+        let separator = if self.web { ':' } else { '=' };
+        if self.step == Step::Key
+            && let Some((name, value)) = text.split_once(separator)
+        {
+            self.key.0.push_str(name);
+            self.value.0 = value.to_owned();
+            self.step = Step::Value;
+        } else if let Some(field) = self.field() {
+            field.0.push_str(text);
+        }
+    }
+
+    /// Goes on from a typed step. The reason when what is there will not do.
+    pub fn next(&mut self, tool: Tool) -> Option<&'static str> {
+        match self.step {
+            Step::Name => {
+                let name = self.name.0.trim();
+                let plain = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+                if !name.starts_with(|c: char| c.is_ascii_alphanumeric())
+                    || !name.chars().all(plain)
+                {
+                    return Some("A name holds letters, numbers, - and _.");
+                }
+                self.step = Step::Kind;
+            }
+            Step::Target => {
+                let target = self.target.0.trim();
+                let web = target.starts_with("https://") || target.starts_with("http://");
+                if target.is_empty() || self.web && !web {
+                    return Some(if self.web {
+                        "The address starts with https:// or http://."
+                    } else {
+                        "Type the command that starts the server."
+                    });
+                }
+                self.step = Step::Key;
+            }
+            Step::Key if self.key.0.trim().is_empty() => {
+                self.step = if tool == Tool::Claude {
+                    Step::Scope
+                } else {
+                    Step::Review
+                };
+            }
+            Step::Key => self.step = Step::Value,
+            Step::Value => {
+                let name = std::mem::take(&mut self.key.0).trim().to_owned();
+                self.pairs.push((name, std::mem::take(&mut self.value)));
+                self.step = Step::Key;
+            }
+            Step::Tool | Step::Kind | Step::Scope | Step::Review => {}
+        }
+        None
+    }
+
+    /// One step back. False at the first.
+    pub fn back(&mut self, tools: usize) -> bool {
+        let claude = self.tool == Some(Tool::Claude);
+        self.step = match self.step {
+            Step::Tool => return false,
+            Step::Name if tools > 1 => Step::Tool,
+            Step::Name => return false,
+            Step::Kind => Step::Name,
+            Step::Target => Step::Kind,
+            Step::Key => match self.pairs.pop() {
+                Some((name, value)) => {
+                    (self.key.0, self.value) = (name, value);
+                    Step::Value
+                }
+                None => Step::Target,
+            },
+            Step::Value => Step::Key,
+            Step::Scope => Step::Key,
+            Step::Review if claude => Step::Scope,
+            Step::Review => Step::Key,
+        };
+        true
+    }
+
+    pub fn server(&self) -> NewMcpServer {
+        let pairs = self.pairs.iter().map(|(name, value)| {
+            // `Authorization: Bearer x` is typed with a space after the colon.
+            let value = if self.web {
+                value.0.trim_start()
+            } else {
+                &value.0
+            };
+            (name.clone(), value.to_owned())
+        });
+        let target = if self.web {
+            NewMcpTarget::Web {
+                address: self.target.0.trim().to_owned(),
+                headers: pairs.collect(),
+            }
+        } else {
+            let mut words = split_command(&self.target.0).into_iter();
+            NewMcpTarget::Command {
+                program: words.next().unwrap_or_default(),
+                args: words.collect(),
+                env: pairs.collect(),
+            }
+        };
+        NewMcpServer {
+            name: self.name.0.trim().to_owned(),
+            scope: self.scope.unwrap_or(McpScope::User),
+            target,
+        }
+    }
+}
+
+/// A command line as words. Quotes keep spaces; a backslash is itself, as in Windows paths.
+fn split_command(line: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word: Option<String> = None;
+    let mut quote = None;
+    for c in line.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            None if c == '"' || c == '\'' => {
+                quote = Some(c);
+                word.get_or_insert_default();
+            }
+            None if c.is_whitespace() => words.extend(word.take()),
+            _ => word.get_or_insert_default().push(c),
+        }
+    }
+    words.extend(word);
+    words
+}
+
+/// What runs, and what to say when it went well.
+fn words(job: &Job) -> (String, String) {
+    let say =
+        |doing: &str, did: &str, what: &str| (format!("{doing} {what}…"), format!("{did} {what}."));
+    match job {
+        Job::Plugin(_, action) => match action {
+            PluginAction::Add(id) => say("Adding", "Added", id),
+            PluginAction::Remove(id) => say("Removing", "Removed", id),
+            PluginAction::Enable(id) => say("Turning on", "Turned on", id),
+            PluginAction::Disable(id) => say("Turning off", "Turned off", id),
+            PluginAction::Update(id) => say("Updating", "Updated", id),
+        },
+        Job::Marketplace(_, action) => match action {
+            MarketplaceAction::Add(from) => say("Adding", "Added", &format!("marketplace {from}")),
+            MarketplaceAction::Remove(name) => {
+                say("Removing", "Removed", &format!("marketplace {name}"))
+            }
+            MarketplaceAction::Update(name) => {
+                say("Updating", "Updated", &format!("marketplace {name}"))
+            }
+        },
+        Job::Mcp(_, action) => match action {
+            McpAction::Add(new) => say("Adding", "Added", &new.name),
+            McpAction::Remove { name, .. } => say("Removing", "Removed", name),
+            McpAction::Enable(name) => say("Turning on", "Turned on", name),
+            McpAction::Disable(name) => say("Turning off", "Turned off", name),
+        },
+        _ => Default::default(),
+    }
+}
+
+impl Library {
+    pub(super) fn side(&self, tool: Tool) -> Option<&Side> {
+        self.sides.iter().find(|side| side.tool == tool)
+    }
+
+    fn side_mut(&mut self, tool: Tool) -> Option<&mut Side> {
+        self.sides.iter_mut().find(|side| side.tool == tool)
+    }
+
+    pub(super) fn plugin(&self, tool: Tool, id: &str) -> Option<&Plugin> {
+        let rows = self.side(tool)?.installed.rows();
+        rows.iter().find(|p| p.id == id)
+    }
+
+    pub(super) fn offer(&self, tool: Tool, id: &str) -> Option<&AvailablePlugin> {
+        let rows = self.side(tool)?.offers.rows();
+        rows.iter().find(|p| p.id == id)
+    }
+
+    pub(super) fn server(&self, tool: Tool, name: &str, scope: McpScope) -> Option<&McpServer> {
+        let rows = self.side(tool)?.servers.rows();
+        rows.iter().find(|s| s.name == name && s.scope == scope)
+    }
+
+    fn busy_note(&self) -> Option<String> {
+        let busy = self.busy.as_ref()?;
+        Some(format!("Wait (ctrl+c stops it): {}", busy.label))
+    }
+
+    /// Starts a change, unless something is running. True when it started.
+    pub(super) fn start(&mut self, job: Job) -> bool {
+        if let Some(note) = self.busy_note() {
+            self.note = Some(note);
+            return false;
+        }
+        let (label, done) = words(&job);
+        self.busy = Some(Busy {
+            label,
+            done,
+            job: Some(job.clone()),
+            left: 1,
+        });
+        self.note = None;
+        self.jobs.push(job);
+        true
+    }
+
+    pub(super) fn start_check(&mut self) {
+        if let Some(note) = self.busy_note() {
+            self.note = Some(note);
+            return;
+        }
+        let mut left = 0;
+        for side in &mut self.sides {
+            if !side.servers.rows().is_empty() {
+                side.checks = Some(Load::Waiting);
+                self.jobs.push(Job::Check(side.tool));
+                left += 1;
+            }
+        }
+        if left == 0 {
+            self.note = Some("There is no server to check.".into());
+            return;
+        }
+        self.busy = Some(Busy {
+            label: "Checking the servers…".into(),
+            done: "Checked.".into(),
+            job: None,
+            left,
+        });
+    }
+
+    pub(super) fn installed(&mut self, tool: Tool, result: Result<Listing, PluginError>) {
+        let load = Load::of(result, |list| match list {
+            Listing::Plugins(mut all) => {
+                all.sort_by_key(|p| (p.name.to_lowercase(), p.id.clone()));
+                // One row for a plugin that is installed for more than one place.
+                all.dedup_by(|a, b| a.id == b.id);
+                Load::Listed(all)
+            }
+            Listing::Unknown(raw) => Load::Unknown(raw),
+        });
+        if let Some(side) = self.side_mut(tool) {
+            side.installed = load;
+        }
+    }
+
+    pub(super) fn catalog(&mut self, tool: Tool, result: Result<Catalog, PluginError>) {
+        let load = Load::of(result, |list| match list {
+            Catalog::Plugins(mut all) => {
+                all.sort_by_key(|p| (p.name.to_lowercase(), p.id.clone()));
+                Load::Listed(all)
+            }
+            Catalog::Unknown(raw) => Load::Unknown(raw),
+        });
+        if let Some(side) = self.side_mut(tool) {
+            side.offers = load;
+        }
+    }
+
+    pub(super) fn marketplaces(&mut self, tool: Tool, result: Result<Marketplaces, PluginError>) {
+        let load = Load::of(result, |list| match list {
+            Marketplaces::Listed(all) => Load::Listed(all),
+            Marketplaces::Unknown(raw) => Load::Unknown(raw),
+        });
+        if let Some(side) = self.side_mut(tool) {
+            side.sources = load;
+        }
+    }
+
+    pub(super) fn servers(&mut self, tool: Tool, result: Result<McpListing, PluginError>) {
+        let load = Load::of(result, |list| match list {
+            McpListing::Servers(all) => Load::Listed(all),
+            McpListing::Unknown => Load::Unknown(String::new()),
+        });
+        if let Some(side) = self.side_mut(tool) {
+            side.servers = load;
+        }
+    }
+
+    pub(super) fn checked(&mut self, tool: Tool, result: Result<McpChecks, PluginError>) {
+        let load = Load::of(result, |list| match list {
+            McpChecks::Results(all) => Load::Listed(all),
+            McpChecks::Unknown => Load::Unknown(String::new()),
+        });
+        if let Some(side) = self.side_mut(tool) {
+            side.checks = Some(load);
+        }
+        if let Some(busy) = self.busy.as_mut().filter(|busy| !busy.is_change()) {
+            busy.left = busy.left.saturating_sub(1);
+            if busy.left == 0 {
+                self.note = self.busy.take().map(|busy| busy.done);
+            }
+        }
+    }
+
+    pub(super) fn done(&mut self, result: Result<(), PluginError>) {
+        let Some(busy) = self.busy.take_if(|busy| busy.is_change()) else {
+            return;
+        };
+        let (tool, added) = match busy.job {
+            Some(Job::Plugin(tool, _) | Job::Marketplace(tool, _)) => (tool, false),
+            Some(Job::Mcp(tool, action)) => (tool, matches!(action, McpAction::Add(_))),
+            _ => return,
+        };
+        match result {
+            Ok(()) => {
+                self.note = Some(busy.done);
+                if added {
+                    self.form.restart(&self.sides);
+                    // Only from the form: wherever else the user went, they stay.
+                    if self.stack.is_empty() && self.tab == 1 {
+                        self.switch_tab(0);
+                    }
+                }
+            }
+            Err(PluginError::Cancelled) => {
+                self.note = Some("Cancelled. The change may be partly made.".into());
+            }
+            Err(PluginError::TimedOut(after)) => self.push(Screen::Error(format!(
+                "{} did not answer within {} seconds. The change may be partly made.",
+                tool_name(tool),
+                after.as_secs()
+            ))),
+            Err(e) => self.push(Screen::Error(e.to_string())),
+        }
+        if let Some(side) = self.side_mut(tool) {
+            side.checks = None;
+        }
+        self.list(tool);
+    }
+
+    /// Closes what is open about something that is gone from its list.
+    pub(super) fn prune(&mut self) {
+        // Only a list that was read can say that a thing is gone.
+        fn gone<T>(load: &Load<T>, is: impl Fn(&T) -> bool) -> bool {
+            matches!(load, Load::Listed(rows) if !rows.iter().any(is))
+        }
+        let stale = self.stack.iter().position(|(screen, _)| match screen {
+            // What can still be added has its page too.
+            Screen::Plugin(tool, id) => self.side(*tool).is_some_and(|side| {
+                gone(&side.installed, |p| p.id == *id)
+                    && !matches!(side.offers, Load::Waiting)
+                    && !side.offers.rows().iter().any(|p| p.id == *id)
+            }),
+            Screen::Source(tool, name) => self
+                .side(*tool)
+                .is_some_and(|side| gone(&side.sources, |s| s.name == *name)),
+            Screen::Server(tool, name, scope) => self
+                .side(*tool)
+                .is_some_and(|side| gone(&side.servers, |s| s.name == *name && s.scope == *scope)),
+            _ => false,
+        });
+        if let Some(stale) = stale {
+            let mut at = 0;
+            self.stack.retain(|(screen, _)| {
+                at += 1;
+                at <= stale || matches!(screen, Screen::Error(_))
+            });
+            self.hits.clear();
+        }
+    }
+}
+
+/// How a server is reached, in one line.
+pub(super) fn target_line(target: &McpTarget) -> String {
+    match target {
+        McpTarget::Command {
+            program,
+            argument_count: 0,
+        } => program.clone(),
+        McpTarget::Command {
+            program,
+            argument_count,
+        } => format!("{program} (+{argument_count} arguments)"),
+        McpTarget::Web { address } => address.clone(),
+    }
+}
+
+/// How the server being added is shown before it is added: never an argument, and of an address
+/// only the scheme and host, because a key can stand anywhere else (BR-mcp-06).
+pub(super) fn new_target_line(target: &NewMcpTarget) -> String {
+    match target {
+        NewMcpTarget::Command { program, args, .. } => target_line(&McpTarget::Command {
+            program: program.clone(),
+            argument_count: args.len(),
+        }),
+        NewMcpTarget::Web { address, .. } => host_of(address),
+    }
+}
+
+/// An address's scheme, host and port, and whether it has a path, as the saved servers show it.
+fn host_of(url: &str) -> String {
+    let (scheme, rest) = match url.split_once("://") {
+        Some((scheme, rest)) => (format!("{scheme}://"), rest),
+        None => (String::new(), url),
+    };
+    let end = rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(end);
+    let path = tail.split(['?', '#']).next().unwrap_or_default();
+    let path = if path.len() > 1 { "/…" } else { path };
+    let host = match authority.rsplit_once('@') {
+        Some((_, host)) => host,
+        None => {
+            // A password holding `/`, `?` or `#` ends the host early. What then stands where
+            // the port should be is part of it.
+            let after = authority.rsplit(']').next().unwrap_or_default();
+            if let Some((_, port)) = after.split_once(':')
+                && !port.bytes().all(|b| b.is_ascii_digit())
+            {
+                return format!("{scheme}[hidden]");
+            }
+            authority
+        }
+    };
+    format!("{scheme}{host}{path}")
+}

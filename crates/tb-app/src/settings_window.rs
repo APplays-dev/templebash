@@ -11,7 +11,7 @@ use tb_core::action::{Action, KeyChord};
 use tb_core::change::Change;
 use tb_core::id::ThemeId;
 use tb_core::input::{KeyEvent, Modifiers};
-use tb_core::settings::Settings;
+use tb_core::settings::{Settings, ShellChoice};
 use tb_render::Overlay;
 use tb_settings::{Environment, History, Request, Section, SettingsUi, egui};
 use tb_store::{Store, StoreError};
@@ -20,9 +20,10 @@ use winit::window::{CursorIcon, Window};
 
 use crate::egui_layer::EguiLayer;
 use crate::keys;
+use crate::setup;
 
 mod art_import;
-pub mod plugins;
+mod system;
 
 /// The largest theme file that is read; the store refuses anything over 64 KiB.
 const READ_AT_MOST: u64 = 64 * 1024 + 1;
@@ -58,19 +59,23 @@ pub struct SettingsWindow {
     gui: Option<Gui>,
     requests: Vec<Request>,
     art: art_import::Importer,
-    pub plugins: plugins::Plugins,
+    environment: Environment,
+    /// A look at the system that has not answered yet.
+    looking: Option<system::Look>,
 }
 
 impl SettingsWindow {
     pub fn new(settings: Arc<Settings>, blur: bool, reduced_motion: bool) -> Self {
         let mut ui = SettingsUi::default();
-        ui.set_environment(Environment {
+        let environment = Environment {
             file_picker: art_import::picker_available(),
             blur,
             reduced_motion,
             reserved: reserved(),
             transparency_limit: Some(tb_render::transparency_limit),
-        });
+            ..Environment::default()
+        };
+        ui.set_environment(environment.clone());
         Self {
             ui,
             settings,
@@ -78,7 +83,8 @@ impl SettingsWindow {
             gui: None,
             requests: Vec::new(),
             art: art_import::Importer::default(),
-            plugins: plugins::Plugins::default(),
+            environment,
+            looking: None,
         }
     }
 
@@ -219,6 +225,19 @@ impl SettingsWindow {
             }
             return false;
         }
+        // Anew at each opening: programs come and go.
+        if self.gui.is_none() {
+            self.looking = Some(system::look());
+        }
+        if let Some(seen) = self.looking.as_ref().and_then(|l| l.try_recv().ok()) {
+            self.looking = None;
+            self.environment.offer_wsl = seen.offer_wsl;
+            self.environment.shells = seen.shells;
+            self.ui.set_environment(self.environment.clone());
+        }
+        if self.ui.installing() {
+            self.ui.set_installs(setup::rows());
+        }
         let gui = self.gui.get_or_insert_with(|| {
             let context = egui::Context::default();
             let mut state = egui_winit::State::new(
@@ -266,9 +285,12 @@ impl SettingsWindow {
         if let Some(at) = wait.and_then(|w| Instant::now().checked_add(w)) {
             *again = Some(again.map_or(at, |a| a.min(at)));
         }
+        // Threads do the work; this is when to look again.
+        if self.looking.is_some() || self.ui.installing() {
+            let at = Instant::now() + Duration::from_millis(200);
+            *again = Some(again.map_or(at, |a| a.min(at)));
+        }
         self.art.poll(&mut self.ui, again);
-        self.plugins.take(&mut self.ui, &mut self.requests);
-        self.plugins.poll(&mut self.ui, again);
         true
     }
 
@@ -370,6 +392,14 @@ pub fn carry_out(
 ) {
     for request in requests {
         let done = match request {
+            Request::Apply(Change::SetShell(ShellChoice::Program(path)))
+                if !(path.is_absolute() && path.is_file()) =>
+            {
+                Err(format!(
+                    "{} is not a program here. Type its full path.",
+                    path.display()
+                ))
+            }
             Request::Apply(change) => {
                 let copy = matches!(change, Change::AddTheme(_));
                 store.apply(change).map_err(say).and_then(|applied| {
@@ -385,10 +415,11 @@ pub fn carry_out(
             Request::ImportTheme => import(store, ui.theme_path(), home).map(Some),
             Request::ExportTheme(id) => export(store, &id, ui.theme_path(), home).map(Some),
             Request::ImportImage => art_import::add(ui, home).map(|()| None),
-            // Done by `plugins`, which takes them out first.
-            Request::Plugins(_) => Ok(None),
             // Setup's own, done before this.
-            Request::RunSetup | Request::InstallClaude | Request::OpenInstallPage => Ok(None),
+            Request::RunSetup
+            | Request::Install(_)
+            | Request::OpenInstallPage
+            | Request::OpenPolicies => Ok(None),
             // Done by the window, which has the dialog's parent.
             Request::ChooseImages => Ok(None),
         };
