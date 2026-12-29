@@ -99,6 +99,9 @@ pub struct PluginSupport {
     pub update: Support,
     pub on_off: Support,
     pub marketplaces: Support,
+    /// Adding from a git address or a folder, with
+    /// [`PluginAdapter::add_from`](crate::PluginAdapter::add_from).
+    pub address: Support,
     /// Some plugins belong to an account that is signed in to.
     pub account: bool,
 }
@@ -148,18 +151,28 @@ macro_rules! user_mcp {
     };
 }
 
-/// An agent added in 0.6.0 whose plugins can be added, and no more.
-macro_rules! add_only {
+/// The plugins of an agent added in 0.6.0, changed with its own command. None of their
+/// marketplace commands is known.
+macro_rules! own_plugins {
     ($name:literal) => {
         PluginSupport {
             add: YES,
-            remove: Support::Elsewhere(concat!("in ", $name)),
-            update: Support::Elsewhere(concat!("in ", $name)),
-            on_off: Support::Elsewhere(concat!("in ", $name)),
+            remove: YES,
+            update: YES,
+            on_off: YES,
             marketplaces: Support::Elsewhere(concat!("in ", $name)),
+            address: YES,
             account: false,
         }
     };
+}
+
+/// The skills of an agent added in 0.6.0: its folder under home. Each reads the shared folder.
+const fn own_skills(folder: &'static str) -> Support<SkillSupport> {
+    Support::Here(SkillSupport {
+        folder: Some(folder),
+        reads_shared: true,
+    })
 }
 
 macro_rules! missing {
@@ -171,7 +184,8 @@ macro_rules! missing {
     };
 }
 
-// Checked on the real programs on 2026-12-30: `grok` 2.0.15 and `cursor-agent` 2026.12.04.
+// MCP checked on the real programs on 2026-12-30: `grok` 2.0.15 and `cursor-agent` 2026.12.04.
+// Plugins and skills of the agents added in 0.6.0 follow docs/session/agent-facts.md.
 static AGENTS: [Agent; 8] = [
     Agent {
         tool: Tool::Claude,
@@ -185,6 +199,7 @@ static AGENTS: [Agent; 8] = [
             update: YES,
             on_off: YES,
             marketplaces: YES,
+            address: Support::Elsewhere("as a marketplace"),
             account: true,
         }),
         mcp: Support::Here(McpSupport {
@@ -212,6 +227,7 @@ static AGENTS: [Agent; 8] = [
             update: Support::Elsewhere("in Codex"),
             on_off: YES,
             marketplaces: YES,
+            address: Support::Elsewhere("as a marketplace"),
             account: false,
         }),
         mcp: Support::Here(McpSupport {
@@ -236,7 +252,7 @@ static AGENTS: [Agent; 8] = [
             &[McpKind::Command, McpKind::Http, McpKind::Sse],
             headers: true
         ),
-        skills: Support::Elsewhere("in Grok"),
+        skills: own_skills(".grok/skills"),
     },
     Agent {
         tool: Tool::Gemini,
@@ -244,12 +260,12 @@ static AGENTS: [Agent; 8] = [
         word: "gemini",
         programs: &["gemini"],
         missing: missing!("Gemini CLI"),
-        plugins: Support::Here(add_only!("Gemini CLI")),
+        plugins: Support::Here(own_plugins!("Gemini CLI")),
         mcp: user_mcp!(
             "Gemini CLI",
             &[McpKind::Command, McpKind::Http, McpKind::Sse]
         ),
-        skills: Support::Elsewhere("in Gemini CLI"),
+        skills: own_skills(".gemini/skills"),
     },
     Agent {
         tool: Tool::Antigravity,
@@ -257,9 +273,12 @@ static AGENTS: [Agent; 8] = [
         word: "antigravity",
         programs: &["agy"],
         missing: missing!("Antigravity"),
-        plugins: Support::Here(add_only!("Antigravity")),
+        plugins: Support::Here(PluginSupport {
+            update: Support::Elsewhere("in Antigravity"),
+            ..own_plugins!("Antigravity")
+        }),
         mcp: user_mcp!("Antigravity", &[McpKind::Command, McpKind::Http]),
-        skills: Support::Elsewhere("in Antigravity"),
+        skills: own_skills(".gemini/config/skills"),
     },
     Agent {
         tool: Tool::Copilot,
@@ -267,19 +286,12 @@ static AGENTS: [Agent; 8] = [
         word: "copilot",
         programs: &["copilot"],
         missing: missing!("Copilot CLI"),
-        plugins: Support::Here(PluginSupport {
-            add: YES,
-            remove: YES,
-            update: YES,
-            on_off: YES,
-            marketplaces: YES,
-            account: false,
-        }),
+        plugins: Support::Here(own_plugins!("Copilot CLI")),
         mcp: user_mcp!(
             "Copilot CLI",
             &[McpKind::Command, McpKind::Http, McpKind::Sse]
         ),
-        skills: Support::Elsewhere("in Copilot CLI"),
+        skills: own_skills(".copilot/skills"),
     },
     Agent {
         tool: Tool::Devin,
@@ -287,12 +299,10 @@ static AGENTS: [Agent; 8] = [
         word: "devin",
         programs: &["devin"],
         missing: missing!("Devin"),
-        plugins: Support::Here(PluginSupport {
-            update: YES,
-            ..add_only!("Devin")
-        }),
+        // Its list of plugins has no format that can be read, so what is installed is unknown.
+        plugins: Support::Elsewhere("in Devin"),
         mcp: user_mcp!("Devin", &[McpKind::Command]),
-        skills: Support::Elsewhere("in Devin"),
+        skills: own_skills(".config/devin/skills"),
     },
     Agent {
         tool: Tool::Cursor,

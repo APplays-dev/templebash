@@ -21,7 +21,7 @@ pub fn stage_git(address: &str, limits: &Limits) -> Result<Staged, SkillError> {
 
 /// Refuses what is not an https or ssh address, and one with a password: arguments can be read by
 /// other programs. No reason quotes the address.
-fn check(address: &str) -> Result<(), SkillError> {
+pub(crate) fn check(address: &str) -> Result<(), SkillError> {
     let refused = |why: &str| Err(SkillError::Refused(why.to_owned()));
     if address.starts_with('-') || address.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return refused("this is not a git address");
@@ -34,7 +34,9 @@ fn check(address: &str) -> Result<(), SkillError> {
             Some((host, path))
                 if host.len() > 1 && !host.contains(['/', '\\']) && !path.starts_with(':') =>
             {
-                if path.split('/').next().is_some_and(|p| p.contains('@')) {
+                if path.contains(['?', '#'])
+                    || path.split('/').next().is_some_and(|p| p.contains('@'))
+                {
                     return refused(password);
                 }
                 Ok(())

@@ -199,6 +199,15 @@ pub trait PluginAdapter: Send {
     fn list(&self) -> Result<Listing, PluginError>;
     /// `Ok` only when a new listing shows the change (BR-plug-07).
     fn run(&self, action: &PluginAction) -> Result<(), PluginError>;
+    /// Adds a plugin from a git address or a folder's full path, where
+    /// [`PluginSupport::address`] says so. An address with a password or key is refused. `Ok` only
+    /// when a new listing shows a plugin that was not there before (BR-plug-07).
+    ///
+    /// The caller has already shown `source` to the user and got a yes: Gemini CLI is run with
+    /// `--consent`, which skips the agent's own question.
+    fn add_from(&self, _source: &str) -> Result<(), PluginError> {
+        Err(PluginError::Unsupported(self.tool()))
+    }
     /// The plugins that can be added with [`PluginAction::Add`].
     fn available(&self) -> Result<Catalog, PluginError>;
     fn marketplaces(&self) -> Result<Marketplaces, PluginError>;
