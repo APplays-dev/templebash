@@ -42,21 +42,28 @@ struct Shell {
     /// It says when a command starts. The bash of macOS, version 3, cannot.
     marks_commands: bool,
     view: View,
-    _home: tempfile::TempDir,
+    home: tempfile::TempDir,
 }
 
 impl Shell {
     fn start(name: &'static str, program: PathBuf, version: u32) -> Self {
         let home = tempfile::tempdir().unwrap();
         let at = |path: &str| home.path().join(path);
-        fs::write(at(".bashrc"), "PS1='$ '\n").unwrap();
+        let marks_commands = name != "bash" || version >= 5;
+        // Like the one of macOS: it cannot mark its commands and starts with a notice.
+        let old = "PS1='$ '\nPROMPT_COMMAND='PS0='\nprintf '\\nA notice.\\n%064d\\n%060d\\n' 0 0\n";
+        let bashrc = if marks_commands { "PS1='$ '\n" } else { old };
+        fs::write(at(".bashrc"), bashrc).unwrap();
         fs::write(at(".zshrc"), "PS1='$ '\n").unwrap();
         fs::create_dir(at("fish")).unwrap();
         let fish = "set -g fish_greeting\nfunction fish_prompt; echo -n '$ '; end\n";
         fs::write(at("fish/config.fish"), fish).unwrap();
-        // Rows wider than the narrow sizes, each with its number at both ends.
+        // Rows wider than the narrow sizes, each with its number at both ends. After row `$4` it
+        // waits for the file `go`.
         let print = "i=$2; while [ $i -le $3 ]; do\n\
-                     printf '<%03d:%050d:%03d>\\n' $i 0 $i; sleep $1; i=$((i + 1)); done\n";
+                     printf '<%03d:%050d:%03d>\\n' $i 0 $i; sleep $1\n\
+                     if [ $i = \"$4\" ]; then until [ -e go ]; do sleep 0.01; done; fi\n\
+                     i=$((i + 1)); done\n";
         fs::write(at("print"), print).unwrap();
         let full = "printf '\\033[?1049hfull'; read -r line; printf '\\033[?1049l'\n";
         fs::write(at("full"), full).unwrap();
@@ -82,9 +89,9 @@ impl Shell {
         view.open_with(block);
         let mut shell = Self {
             name,
-            marks_commands: name != "bash" || version >= 5,
+            marks_commands,
             view,
-            _home: home,
+            home,
         };
         shell.wait("prompt", |s| s.view.at_empty_prompt());
         shell
@@ -207,14 +214,22 @@ impl Shell {
 
 /// The shells to try that are on this machine. Before version 4 fish marks nothing.
 fn shells() -> Vec<Shell> {
-    let found = ["bash", "fish", "zsh"].into_iter().filter_map(|name| {
+    let mut found = Vec::new();
+    for name in ["bash", "fish", "zsh"] {
         let dirs = ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"];
         let program = dirs.map(|dir| Path::new(dir).join(name));
-        let program = program.into_iter().find(|p| p.is_file())?;
+        let Some(program) = program.into_iter().find(|p| p.is_file()) else {
+            continue;
+        };
         let version = version(&program);
-        (name != "fish" || version >= 4).then(|| Shell::start(name, program, version))
-    });
-    found.collect()
+        if name == "bash" && version >= 5 {
+            found.push(Shell::start(name, program.clone(), 3));
+        }
+        if name != "fish" || version >= 4 {
+            found.push(Shell::start(name, program, version));
+        }
+    }
+    found
 }
 
 /// The first number that `--version` prints.
@@ -283,19 +298,26 @@ fn while_typing_the_line_and_the_output_stay() {
 #[test]
 fn while_a_program_prints_the_block_keeps_its_rows_and_takes_more_at_the_prompt() {
     for mut shell in shells() {
-        let command = "sh ./print 0.03 1 12";
+        // Three rows at most while the size changes: when they wrap, more of them would push the
+        // whole block out of view, and then it rightly stays as it is.
+        let command = "sh ./print 0.03 1 12 3";
         shell.run(command);
         shell.wait("a row", |s| s.text().contains(":001>"));
+        // The command, or the notice that the shell started with.
+        let text = shell.text();
+        let mut below = text.lines().enumerate().skip(4);
+        let (at, first) = below.find(|(_, line)| !line.is_empty()).unwrap();
         for (cols, pause) in WIDTHS.into_iter().take(10).zip(pauses()) {
             shell.resize(cols);
             shell.check_block(cols, "while printing");
             shell.check_rows(1, &format!("while printing at {cols}"));
             let text = shell.text();
-            let row = text.lines().position(|line| line.contains(command));
-            assert_eq!(row, Some(4), "{} at {cols}:\n{text}", shell.name);
+            let row = text.lines().position(|line| line == first);
+            assert_eq!(row, Some(at), "{} at {cols}:\n{text}", shell.name);
             shell.poll_for(pause.min(Duration::from_millis(15)));
         }
         shell.resize(70);
+        fs::write(shell.home.path().join("go"), "").unwrap();
         shell.wait_done(12);
         if shell.marks_commands {
             shell.wait("the whole block", |s| s.text().contains("[7]"));

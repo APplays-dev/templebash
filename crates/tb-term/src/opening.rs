@@ -171,10 +171,12 @@ impl View {
         if let Some(rows) = found {
             blank(self.term.grid_mut(), rows);
         }
+        let history = self.term.grid().history_size();
         self.term.resize(size);
         if cfg!(windows) || self.opening.is_none() {
             return;
         }
+        self.undo_scroll(history);
         // Rows that the scrollback limit cut are gone from the count.
         let found = match found {
             Some(_) => Some(block_rows(self.term.grid())),
@@ -190,6 +192,26 @@ impl View {
         if self.has_opening() {
             self.settle_later();
         }
+    }
+
+    /// Lines that wrap in a narrower view scroll the screen up, even when there are blank rows below
+    /// the output. Takes those rows back from the scrollback, down to the `history` rows of before.
+    fn undo_scroll(&mut self, history: usize) {
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return;
+        }
+        let grid = self.term.grid();
+        let (cols, lines) = (grid.columns(), grid.screen_lines());
+        let cursor = grid.cursor.point.line.0;
+        let blank = (cursor + 1..lines as i32)
+            .rev()
+            .take_while(|&line| grid[Line(line)].is_clear())
+            .count();
+        let back = blank.min(grid.history_size().saturating_sub(history));
+        // More lines come from the scrollback, and fewer lines cut the blank ones at the bottom.
+        let size = |lines: usize| Size::new(GridSize::new(cols as u16, lines as u16));
+        self.term.resize(size(lines + back));
+        self.term.resize(size(lines));
     }
 
     /// Call when the shell has marked a prompt. After a size change that can be the shell drawing
