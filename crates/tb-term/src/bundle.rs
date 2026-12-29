@@ -219,7 +219,7 @@ mod tests {
             .path()
             .canonicalize()
             .unwrap()
-            .join("with space/Temple Bash");
+            .join("with space/Temple Bash.app");
         let (exe, root, files) = match layout {
             Layout::Windows => (app.join("templebash.exe"), app.join("sh"), WINDOWS),
             Layout::MacOs => (
