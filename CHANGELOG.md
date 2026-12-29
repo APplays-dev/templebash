@@ -2,6 +2,18 @@
 
 0.4.0 is the first version you can download. Versions 0.1.0 to 0.3.0 are steps on the way to it and were not released.
 
+## Unreleased
+
+### Fixed
+
+- Windows shows the templebash icon in the title bar, the taskbar and Alt-Tab, not a blank program icon.
+- X11 desktops get the window icon from the program itself, installed or not.
+- The Linux install script refreshes the icon cache, so an old cache no longer hides the new icon.
+
+### Changed
+
+- The Linux package and desktop entry, the Windows setup program and shortcut, the file properties of `templebash.exe` and `templebash --help` describe templebash as "A Bash-like terminal with customizable themes, split views and a start screen you can design."
+
 ## 0.4.0 (pre-release)
 
 ### Added
