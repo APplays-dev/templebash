@@ -62,6 +62,12 @@ impl Terminal {
         self.screens.iter().position(|p| p.shown && p.view == view)
     }
 
+    /// A change started from `view` is running, its screen shown or not.
+    pub(super) fn changes_in(&self, view: ViewId) -> bool {
+        let mut screens = self.screens.iter();
+        screens.any(|p| p.view == view && p.changing().is_some())
+    }
+
     /// The library over `view`, to draw it.
     pub(super) fn library_of(&self, view: ViewId) -> Option<&RefCell<Library>> {
         let index = self.screen_of(view)?;

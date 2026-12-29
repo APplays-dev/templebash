@@ -305,3 +305,42 @@ fn one_change_runs_at_a_time_in_the_whole_app() {
     second.press(Key::Enter, Modifiers::empty(), None);
     assert_eq!(changes_running(&second), 1);
 }
+
+// Bug: a view or a tab that is not the last closes over its running change without a question,
+// also once its screen is closed.
+#[test]
+fn closing_a_view_or_tab_asks_while_its_change_runs() {
+    let (mut window, _go) = open(false, &[(Tool::Claude, "notes")]);
+    let other = window.terminal.tabs.panes.focused();
+    window.act(Action::SplitRight);
+    let changing = window.terminal.tabs.panes.focused();
+    add_from_screen(&mut window);
+    window.terminal.read_plugin_job();
+
+    let asks = |window: &mut Window, question: &str| {
+        let seen = window.screen();
+        assert!(seen.contains(question), "{seen}");
+        window.press(Key::Char('n'), Modifiers::empty(), Some("n"));
+        assert!(window.terminal.owns(changing));
+        assert!(window.effects.is_empty(), "{:?}", window.effects);
+    };
+    window.act(Action::CloseView);
+    asks(&mut window, "[y] close view");
+    leave_screen(&mut window);
+    window.act(Action::CloseView);
+    asks(&mut window, "[y] close view");
+
+    window.act(Action::NewTab);
+    assert!(window.terminal.close_tab(0).is_empty());
+    asks(&mut window, "[y] close tab");
+
+    // A view without a change of its own closes at once.
+    window.terminal.focus(other);
+    window.act(Action::CloseView);
+    assert!(!window.terminal.owns(other), "{}", window.screen());
+
+    window.terminal.focus(changing);
+    window.act(Action::CloseView);
+    window.press(Key::Char('y'), Modifiers::empty(), Some("y"));
+    assert!(!window.terminal.owns(changing));
+}
