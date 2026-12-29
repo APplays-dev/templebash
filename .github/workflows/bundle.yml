@@ -1,0 +1,165 @@
+name: bundle
+
+# Builds the bundled bash and GNU tools on their own systems, moves the folder to a path with
+# spaces and checks it there. The bundle itself is never uploaded: it is not handed to anybody
+# before the licence check (packaging/bundle/legal-questions.md).
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/bundle.yml"
+      - "packaging/bundle/**"
+      - "crates/tb-term/src/bundle.rs"
+      - "crates/tb-term/src/integration.rs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bundle-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CHECKS: packaging/bundle/commands
+  PYTHONUTF8: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  expected:
+    name: what Linux says
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: A missing licence fails the build
+        run: packaging/bundle/licences-test.sh
+      - name: Expected output of the command checks
+        run: python3 "$CHECKS/harness.py" gen --cases "$CHECKS/cases" --out expected
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: expected
+          path: expected
+          if-no-files-found: error
+
+  windows:
+    needs: expected
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: expected
+          path: expected
+
+      # --open: what is still unanswered for a release. It may be missing here only.
+      - name: Build
+        timeout-minutes: 15
+        run: |
+          open=()
+          for name in bash coreutils findutils sed grep gawk tar gzip diffutils less msys2-runtime; do
+            open+=(--open "$name")
+          done
+          packaging/bundle/build-windows.sh "$RUNNER_TEMP/bundle-work" "$RUNNER_TEMP/built/sh" "${open[@]}"
+      - name: Move to a path with spaces
+        run: |
+          mkdir -p "$RUNNER_TEMP/with space/Temple Bash"
+          mv "$RUNNER_TEMP/built/sh" "$RUNNER_TEMP/with space/Temple Bash/sh"
+
+      - name: Command checks, only the moved folder on PATH
+        shell: pwsh # Git Bash would rewrite the /usr/bin arguments as its own paths.
+        run: |
+          $b = "$env:RUNNER_TEMP\with space\Temple Bash\sh"
+          python "$env:CHECKS/harness.py" run --candidate windows-bundle --shell "$b\usr\bin\bash.exe" `
+            --path "$b\usr\bin" --path "$b\ucrt64\bin" --allow "$b\usr\bin" --allow "$b\ucrt64\bin" `
+            --allow /usr/bin --allow /ucrt64/bin `
+            --expected expected --cases "$env:CHECKS/cases" --out results
+          python "$env:CHECKS/check.py" results/results.json "$env:CHECKS/accepted-windows.txt"
+      - name: Git from the moved folder
+        shell: pwsh
+        run: |
+          $b = "$env:RUNNER_TEMP\with space\Temple Bash\sh"
+          $env:PATH = "$b\usr\bin;$b\ucrt64\bin"
+          $env:HOME = "$env:RUNNER_TEMP\home"
+          New-Item -ItemType Directory $env:HOME -Force | Out-Null
+          & "$b\usr\bin\bash.exe" packaging/bundle/smoke-git.sh
+          exit $LASTEXITCODE
+
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: A view of the bundle
+        env:
+          TB_BUNDLE_DIR: ${{ runner.temp }}\with space\Temple Bash\sh
+        run: cargo test -p tb-term --locked -- --ignored a_view_of_the_built_bundle
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: results-windows
+          path: results
+
+  macos:
+    needs: expected
+    runs-on: macos-15
+    timeout-minutes: 240 # the x86_64 build runs under Rosetta, about ten times slower
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: expected
+          path: expected
+
+      # A finished package is not built again, also after a run that stopped half way.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/bundle-work
+          key: bundle-mac-${{ hashFiles('packaging/bundle/pins.txt', 'packaging/bundle/build-macos.sh', 'packaging/bundle/fetch.py', 'packaging/bundle/licences.sh') }}
+          restore-keys: bundle-mac-part-${{ hashFiles('packaging/bundle/pins.txt', 'packaging/bundle/build-macos.sh', 'packaging/bundle/fetch.py', 'packaging/bundle/licences.sh') }}-
+      - name: Build
+        id: build
+        run: |
+          arch -x86_64 /usr/bin/true || sudo softwareupdate --install-rosetta --agree-to-license
+          packaging/bundle/build-macos.sh "$RUNNER_TEMP/bundle-work" "$RUNNER_TEMP/built/sh"
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: always()
+        with:
+          path: ${{ runner.temp }}/bundle-work
+          key: bundle-mac-${{ steps.build.outcome != 'success' && 'part-' || '' }}${{ hashFiles('packaging/bundle/pins.txt', 'packaging/bundle/build-macos.sh', 'packaging/bundle/fetch.py', 'packaging/bundle/licences.sh') }}${{ steps.build.outcome != 'success' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}
+
+      - name: Move to a path with spaces
+        run: |
+          dst="$RUNNER_TEMP/with space/Temple Bash/templebash.app/Contents/Resources"
+          mkdir -p "$dst"
+          mv "$RUNNER_TEMP/built/sh" "$dst/sh"
+          rm -rf "$RUNNER_TEMP/bundle-work"
+      - name: Command checks on both processors, only the moved folder on PATH
+        run: |
+          b="$RUNNER_TEMP/with space/Temple Bash/templebash.app/Contents/Resources/sh"
+          for arch in arm64 x86_64; do
+            arch "-$arch" /usr/bin/python3 "$CHECKS/harness.py" run --candidate "macos-$arch-bundle" \
+              --shell "$b/bin/bash" --path "$b/bin" --allow "$b/bin" \
+              --expected expected --cases "$CHECKS/cases" --out "results/$arch"
+            python3 "$CHECKS/check.py" "results/$arch/results.json" "$CHECKS/accepted-macos.txt"
+          done
+
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: A view of the bundle
+        env:
+          TB_BUNDLE_DIR: ${{ runner.temp }}/with space/Temple Bash/templebash.app/Contents/Resources/sh
+        run: cargo test -p tb-term --locked -- --ignored a_view_of_the_built_bundle
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: results-macos
+          path: results

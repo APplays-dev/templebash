@@ -1,0 +1,7 @@
+# The "Known differences" of rules/shell.md, by case (BR-shell-03).
+fs-chmod-octal          # file permission bits
+fs-chmod-symbolic       # file permission bits
+fs-symlink              # ln -s copies instead of linking
+sh-exit-126-127         # "not executable" exit code
+env-clean               # env -i with some programs
+text-unicode-roundtrip  # width of an emoji

@@ -1,0 +1,15 @@
+# name  program-asked-for-its-version  source-address  licence-text-from
+# OPEN: the proof did not establish where the exact source of this build is (legal-questions.md).
+# licence-text-from: a pinned tarball, "git" (the release's LICENSE.txt) or "-" (the folder licenses/<name>).
+bash          usr/bin/bash.exe      OPEN bash-5.3.tar.gz
+coreutils     usr/bin/ls.exe        OPEN coreutils-9.12.tar.xz
+findutils     usr/bin/find.exe      OPEN findutils-4.11.0.tar.xz
+sed           usr/bin/sed.exe       OPEN sed-4.10.tar.xz
+grep          usr/bin/grep.exe      OPEN grep-3.12.tar.xz
+gawk          usr/bin/gawk.exe      OPEN gawk-5.4.2.tar.xz
+tar           usr/bin/tar.exe       OPEN tar-1.35.tar.xz
+gzip          usr/bin/gzip.exe      OPEN gzip-1.15.tar.xz
+diffutils     usr/bin/diff.exe      OPEN diffutils-3.12.tar.xz
+less          usr/bin/less.exe      OPEN less-710.tar.gz
+git           ucrt64/bin/git.exe    https://github.com/git-for-windows/git/tree/v2.56.1.windows.2 git
+msys2-runtime usr/bin/uname.exe     OPEN -

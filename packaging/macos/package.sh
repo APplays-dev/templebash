@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Builds both architectures, joins them into templebash.app, signs it ad hoc,
 # zips it and makes a disk image. Runs on macOS.
-#   package.sh <label> <version> <licences-dir> <out-dir>
+#   package.sh <label> <version> <licences-dir> <out-dir> [bundle-dir]
+# bundle-dir is what packaging/bundle/build-macos.sh made; without it there is no bundle.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-label=$1 version=$2 licenses=$3
+label=$1 version=$2 licenses=$3 bundle=${5:-}
+# Before the slow build: a bundle that lacks a licence or a source address is not packaged.
+[[ -z $bundle ]] || packaging/bundle/licences.sh check "$bundle" packaging/bundle/macos-licences.txt
 mkdir -p "$4"
 out=$(cd "$4" && pwd)
 work=$(mktemp -d)
@@ -27,11 +30,16 @@ plutil -lint "$app/Contents/Info.plist"
 cp packaging/icon/templebash.icns "$app/Contents/Resources/"
 cp LICENSE "$app/Contents/Resources/"
 cp -R "$licenses" "$app/Contents/Resources/licenses"
+# Before signing, so that the app's signature seals it. ditto keeps the links.
+[[ -z $bundle ]] || ditto "$bundle" "$app/Contents/Resources/sh"
 codesign --force --sign - "$app"
 
 cp LICENSE "$work/stage/"
 cp -R "$licenses" "$work/stage/licenses"
 sed "s/@LABEL@/$label/" packaging/macos/README.txt >"$work/stage/README.txt"
+[[ -z $bundle ]] ||
+    echo 'Licences and sources of the bundled tools: Contents/Resources/sh/licenses in the app.' \
+        >>"$work/stage/README.txt"
 # ditto, not zip: it keeps the bundle's permissions and signature intact.
 ditto -c -k --sequesterRsrc "$work/stage" "$out/templebash-$label-macos-universal.zip"
 

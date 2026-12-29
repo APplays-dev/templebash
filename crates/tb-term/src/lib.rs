@@ -14,6 +14,8 @@
 //! processes are looked for, when [`View::is_busy`] or [`View::at_empty_prompt`] needs it. A shell
 //! whose programs Windows does not list, such as WSL, is always busy and never at a prompt.
 
+#[cfg(any(windows, target_os = "macos", test))]
+mod bundle;
 #[cfg(any(windows, test))]
 mod children;
 mod input;
@@ -67,13 +69,14 @@ pub struct ShellCommand {
 }
 
 impl ShellCommand {
-    /// The user's own shell (BR-shell-01).
+    /// The user's own shell (BR-shell-01). On Windows and macOS the bundled bash, when a whole
+    /// bundle is installed with the program (BR-shell-02).
     pub fn system_default() -> Self {
         integration::system_default()
     }
 
-    /// True on Windows without Git for Windows: [`Self::system_default`] is then the command
-    /// prompt, which has no Linux commands.
+    /// True on Windows without a bundle and without Git for Windows: [`Self::system_default`] is
+    /// then the command prompt, which has no Linux commands.
     pub fn system_default_is_command_prompt() -> bool {
         integration::is_command_prompt()
     }
@@ -192,7 +195,8 @@ pub struct View {
     term: Term<Listener>,
     events: Receiver<Event>,
     parser: Processor,
-    /// For `feed_output`, so that it cannot land inside a sequence from the program.
+    /// For what templebash writes to the screen itself, so that it cannot land inside a sequence
+    /// that `parser` is reading from the program.
     local_parser: Processor,
     scanner: Scanner,
     osc_limit: OscLimit,
@@ -353,11 +357,9 @@ impl View {
                 }
                 Some(Mark::BracketedPaste) => self.paste_owner = self.pty.front(),
                 Some(mark) => {
-                    // Windows cannot tell that the program which turned bracketed paste on is gone,
-                    // and no system can for a built-in. A new prompt says so; a shell that wants
-                    // bracketed paste turns it on after its prompt mark.
-                    if matches!(mark, Mark::Prompt) && (cfg!(windows) || self.enter_runs) {
-                        // Not `parser`, which may be inside the mark's own terminator.
+                    // Unseen when the paste's owner ends: on Windows, and anywhere for a built-in.
+                    let owner_unknowable = cfg!(windows) || self.enter_runs;
+                    if matches!(mark, Mark::Prompt) && owner_unknowable {
                         self.local_parser
                             .advance(&mut Limited(&mut self.term), b"\x1b[?2004l");
                     }

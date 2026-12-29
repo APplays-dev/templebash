@@ -1,5 +1,5 @@
 ; The per-user setup program. package.sh compiles it with Inno Setup 6:
-;   ISCC /DLabel=.. /DVersion=.. /DStage=<folder of the zip> /O<out> templebash.iss
+;   ISCC /DLabel=.. /DVersion=.. /DStage=<folder of the zip> [/DBundle] /O<out> templebash.iss
 [Setup]
 AppId={{6F1C3B9A-2D4E-4E7B-9C55-7A0E3F8D21B4}
 AppName=templebash
@@ -29,6 +29,15 @@ Name: addtopath; Description: "Add templebash to PATH (for your user)"; Flags: u
 Source: "{#Stage}\templebash.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs
+#ifdef Bundle
+; The bundled bash and tools, with the empty folders its runtime expects.
+Source: "{#Stage}\sh\*"; DestDir: "{app}\sh"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[UninstallDelete]
+; Shared memory and lock files that the bundled runtime writes there.
+Type: filesandordirs; Name: "{app}\sh\dev"
+Type: filesandordirs; Name: "{app}\sh\tmp"
+#endif
 
 [Icons]
 Name: "{autoprograms}\templebash"; Filename: "{app}\templebash.exe"; Comment: "A Bash-like terminal with customizable themes, split views and a start screen you can design."

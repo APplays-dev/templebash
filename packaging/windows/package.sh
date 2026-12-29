@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Builds templebash.exe with its icon and file properties, zips it and makes the setup program.
 # Runs in Git Bash on Windows, with Inno Setup 6.
-#   package.sh <label> <version> <licences-dir> <out-dir>
+#   package.sh <label> <version> <licences-dir> <out-dir> [bundle-dir]
+# bundle-dir is what packaging/bundle/build-windows.sh made; without it there is no bundle.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-label=$1 version=$2 licenses=$3
+label=$1 version=$2 licenses=$3 bundle=${5:-}
+# Before the slow build: a bundle that lacks a licence or a source address is not packaged.
+[[ -z $bundle ]] || packaging/bundle/licences.sh check "$bundle" packaging/bundle/windows-licences.txt
 mkdir -p "$4"
 out=$(cd "$4" && pwd)
 work=$(mktemp -d)
@@ -29,9 +32,13 @@ cp target/x86_64-pc-windows-msvc/release/templebash.exe "$stage/"
 cp LICENSE "$stage/LICENSE.txt"
 cp -R "$licenses" "$stage/licenses"
 sed "s/@LABEL@/$label/" packaging/windows/README.txt >"$stage/README.txt"
+if [[ -n $bundle ]]; then
+    cp -R "$bundle" "$stage/sh"
+    echo 'Licences and sources of the bundled tools: the sh\licenses folder.' >>"$stage/README.txt"
+fi
 (cd "$work" && 7z a -tzip -bso0 "$(cygpath -w "$out/$name.zip")" "$name")
 
 # Without MSYS_NO_PATHCONV, Git Bash rewrites the /D and /O switches as paths.
 MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp \
-    "/DLabel=$label" "/DVersion=${version%%-*}" "/DStage=$(cygpath -w "$stage")" \
+    "/DLabel=$label" "/DVersion=${version%%-*}" "/DStage=$(cygpath -w "$stage")" ${bundle:+/DBundle} \
     "/O$(cygpath -w "$out")" "$(cygpath -w packaging/windows/templebash.iss)"

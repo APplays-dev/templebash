@@ -210,7 +210,7 @@ Change settings in the Settings window. They are saved to `settings.json`.
 
 - The files are unsigned, so Windows and macOS warn you.
 - Windows and macOS have not been tried by hand. Only the automatic tests run there.
-- A built-in Bash and GNU tools are not in this version.
+- The released files do not include a built-in Bash or GNU tools yet: their licence check is not done.
 - The installs that the setup starts have been tested only with stand-in programs, not with the real installers.
 - The `/` menu works in bash, zsh, Command Prompt and PowerShell, not in other shells.
 - On Windows, the `/` menu stays closed while a background job runs.
