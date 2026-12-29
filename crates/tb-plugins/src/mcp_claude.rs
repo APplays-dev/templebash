@@ -1,0 +1,287 @@
+//! `claude mcp`, and the files where Claude Code keeps its servers.
+
+use std::collections::BTreeMap;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use serde_json::json;
+
+use crate::mcp::{Raw, Read, Saved, change, checked, listing, read};
+use crate::process::{Call, run_with};
+use crate::{
+    Cancel, Limits, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope, McpState,
+    NewMcpServer, NewMcpTarget, PluginError, Tool, safe_name,
+};
+
+pub struct ClaudeMcp {
+    /// An empty path, or one with no file, answers [`PluginError::NotInstalled`].
+    pub program: PathBuf,
+    /// `~/.claude.json`: the user's servers, and each folder's local ones.
+    pub settings: PathBuf,
+    /// The view's folder: where its local and project servers belong.
+    pub folder: Option<PathBuf>,
+    pub limits: Limits,
+}
+
+#[derive(Deserialize)]
+struct File {
+    #[serde(default, rename = "mcpServers")]
+    servers: BTreeMap<String, Entry>,
+    #[serde(default)]
+    projects: BTreeMap<String, Project>,
+}
+
+#[derive(Deserialize)]
+struct Project {
+    #[serde(default, rename = "mcpServers")]
+    servers: BTreeMap<String, Entry>,
+}
+
+/// One server. Fields this version does not know are ignored.
+#[derive(Deserialize)]
+struct Entry {
+    command: Option<String>,
+    #[serde(default)]
+    args: Vec<String>,
+    url: Option<String>,
+    #[serde(default)]
+    env: BTreeMap<String, String>,
+    #[serde(default)]
+    headers: BTreeMap<String, String>,
+}
+
+/// `None` when the file is there and cannot be understood.
+fn parse(path: &Path) -> Result<Option<File>, PluginError> {
+    let text = match read(path) {
+        Ok(Some(text)) => text,
+        Ok(None) => "{}".to_owned(),
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    // serde would also take a list for this struct, and find no servers in it.
+    if !text.trim_start().starts_with('{') {
+        return Ok(None);
+    }
+    Ok(serde_json::from_str(&text).ok())
+}
+
+/// The names Claude Code may have saved this folder's local servers under: the folder, and the
+/// top of its git checkout.
+fn project_keys(folder: &Path) -> Vec<String> {
+    let mut folders = vec![folder.to_owned()];
+    // On Windows this would give a `\\?\` path, which Claude Code does not use.
+    if cfg!(unix) {
+        folders.extend(folder.canonicalize());
+    }
+    folders.extend(
+        folder
+            .ancestors()
+            .find(|a| a.join(".git").exists())
+            .map(Path::to_owned),
+    );
+    let mut keys = Vec::new();
+    for folder in folders {
+        let text = folder.to_string_lossy().into_owned();
+        if cfg!(windows) {
+            keys.push(text.replace('\\', "/"));
+        }
+        keys.push(text);
+    }
+    keys
+}
+
+/// Adds the servers not already listed for this scope. `None` when one cannot be understood.
+fn take(all: &mut Vec<Saved>, scope: McpScope, servers: BTreeMap<String, Entry>) -> Option<()> {
+    for (name, entry) in servers {
+        if all
+            .iter()
+            .any(|s| s.server.scope == scope && s.server.name == name)
+        {
+            continue;
+        }
+        let raw = Raw {
+            command: entry.command,
+            args: entry.args,
+            url: entry.url,
+            values: entry.env.into_iter().chain(entry.headers).collect(),
+            names: Vec::new(),
+        };
+        all.push(Saved::new(&name, scope, None, raw)?);
+    }
+    Some(())
+}
+
+fn scope_word(scope: McpScope) -> &'static str {
+    match scope {
+        McpScope::Local => "local",
+        McpScope::User => "user",
+        McpScope::Project => "project",
+    }
+}
+
+/// What `claude mcp add-json` takes.
+fn definition(new: &NewMcpServer) -> String {
+    let map = |pairs: &[(String, String)]| {
+        pairs
+            .iter()
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect::<BTreeMap<_, _>>()
+    };
+    match &new.target {
+        NewMcpTarget::Command { program, args, env } => {
+            json!({"type": "stdio", "command": program, "args": args, "env": map(env)})
+        }
+        NewMcpTarget::Web { address, headers } => {
+            json!({"type": "http", "url": address, "headers": map(headers)})
+        }
+    }
+    .to_string()
+}
+
+/// The lines of `claude mcp list`: `name: target - mark status`. The target is dropped, as it
+/// can hold a key.
+fn parse_checks(text: &str) -> McpChecks {
+    let results: Vec<McpCheck> = text
+        .lines()
+        .filter_map(|line| {
+            let (server, status) = line.trim().rsplit_once(" - ")?;
+            let status = status.strip_prefix(['✔', '✓', '✘', '✗', '!', '⚠', '⏸'])?;
+            let status = status.trim_start_matches('\u{fe0f}').trim();
+            let (name, _) = server.split_once(": ")?;
+            let state = if status.starts_with("Connected") {
+                McpState::Connected
+            } else if status.starts_with("Needs authentication") {
+                McpState::NeedsSignIn
+            } else if status.starts_with("Failed") {
+                McpState::Failed
+            } else {
+                McpState::Other
+            };
+            Some(McpCheck {
+                name: name.to_owned(),
+                state,
+            })
+        })
+        .collect();
+    if results.is_empty() && !text.contains("No MCP servers configured") {
+        McpChecks::Unknown
+    } else {
+        McpChecks::Results(results)
+    }
+}
+
+impl ClaudeMcp {
+    fn saved(&self) -> Read {
+        let Some(mut file) = parse(&self.settings)? else {
+            return Ok(None);
+        };
+        let mut all = Vec::new();
+        if take(&mut all, McpScope::User, file.servers).is_none() {
+            return Ok(None);
+        }
+        if let Some(folder) = &self.folder {
+            for key in project_keys(folder) {
+                if let Some(project) = file.projects.remove(&key)
+                    && take(&mut all, McpScope::Local, project.servers).is_none()
+                {
+                    return Ok(None);
+                }
+            }
+            let Some(shared) = parse(&folder.join(".mcp.json"))? else {
+                return Ok(None);
+            };
+            if take(&mut all, McpScope::Project, shared.servers).is_none() {
+                return Ok(None);
+            }
+        }
+        Ok(Some(all))
+    }
+
+    fn installed(&self) -> Result<(), PluginError> {
+        if self.program.is_file() {
+            Ok(())
+        } else {
+            Err(PluginError::NotInstalled(Tool::Claude))
+        }
+    }
+
+    /// The folder a change in `scope` is made from: `None` is the home folder.
+    fn folder_of(&self, scope: McpScope) -> Result<Option<&Path>, PluginError> {
+        match (scope, &self.folder) {
+            (McpScope::User, _) => Ok(None),
+            (_, Some(folder)) => Ok(Some(folder)),
+            (_, None) => Err(PluginError::Failed(
+                "the folder of this view is not known".to_owned(),
+            )),
+        }
+    }
+}
+
+impl McpAdapter for ClaudeMcp {
+    fn tool(&self) -> Tool {
+        Tool::Claude
+    }
+
+    fn canceller(&self) -> Cancel {
+        self.limits.cancel.clone()
+    }
+
+    fn servers(&self) -> Result<McpListing, PluginError> {
+        self.installed()?;
+        listing(self.saved())
+    }
+
+    fn check(&self) -> Result<McpChecks, PluginError> {
+        checked(self.saved(), |keys| {
+            let call = Call {
+                folder: self.folder.as_deref(),
+                hide: keys,
+                private_output: true,
+                ..Call::default()
+            };
+            let args = &["mcp", "list"];
+            run_with(Tool::Claude, &self.program, args, &self.limits, call)
+        })
+        .map(|text| parse_checks(&text))
+    }
+
+    fn run(&self, action: &McpAction) -> Result<(), PluginError> {
+        if matches!(action, McpAction::Enable(_) | McpAction::Disable(_)) {
+            return Err(PluginError::Unsupported(Tool::Claude));
+        }
+        self.installed()?;
+        change(
+            || self.saved(),
+            &self.limits.cancel,
+            action,
+            |scope, keys| {
+                let word = scope_word(scope);
+                let (args, input) = match action {
+                    McpAction::Add(new) => (
+                        vec!["mcp", "add-json", "-s", word, &new.name, "-"],
+                        Some(definition(new)),
+                    ),
+                    McpAction::Remove { name, .. } if safe_name(name) => {
+                        (vec!["mcp", "remove", name, "-s", word], None)
+                    }
+                    McpAction::Remove { name, .. } => {
+                        return Err(PluginError::Failed(format!(
+                            "{name:?} is not a server name"
+                        )));
+                    }
+                    McpAction::Enable(_) | McpAction::Disable(_) => {
+                        return Err(PluginError::Unsupported(Tool::Claude));
+                    }
+                };
+                let call = Call {
+                    folder: self.folder_of(scope)?,
+                    input,
+                    hide: keys,
+                    private_output: false,
+                };
+                run_with(Tool::Claude, &self.program, &args, &self.limits, call).map(drop)
+            },
+        )
+    }
+}

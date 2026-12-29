@@ -288,6 +288,7 @@ McpAction::{Add(NewMcpServer), Remove { name, scope }, Enable(name), Disable(nam
 McpListing::{Servers(Vec<McpServer>), Unknown}    McpChecks::{Results(Vec<McpCheck { name, state }>), Unknown}
 McpState::{Connected, NeedsSignIn, Failed, Other}
 mcp_login(tool, name) -> Option<(PathBuf, Vec<String>)>   // program and arguments to run in a view
+NewMcpServer { name, scope, target: NewMcpTarget::{Command { program, args, env }, Web { address, headers }} }
 MCP_REGISTRY_URL
 MarketplaceAction::Update(name)
 ```
@@ -296,7 +297,7 @@ MarketplaceAction::Update(name)
   the folder) and `<folder>/.mcp.json`; Codex `config.toml` in its home and `<folder>/.codex/`. `check()` runs
   `claude mcp list`; for Codex `codex mcp list --json`.
 - Secrets never leave the adapter: only names of variables and headers, the number of arguments, and web
-  addresses without user, password, query and fragment. `Unknown` holds no raw text, because it could hold a key.
+  addresses as scheme and host, with `/…` for a path, because a path can hold a key too. `Unknown` holds no raw text, because it could hold a key.
   `Debug` of `NewMcpServer` hides values. Values are never passed as program arguments, where other programs could read them:
   Claude gets `claude mcp add-json <name> -` on standard input; Codex servers are written into `config.toml`
   with the rest of the file untouched.

@@ -1,5 +1,6 @@
 //! Runs a tool's command: no shell, a time limit, and a way to cancel.
 
+use std::io::Write;
 #[cfg(unix)]
 use std::io::{ErrorKind, Read};
 use std::path::Path;
@@ -19,12 +20,35 @@ const LEFTOVER: Duration = Duration::from_secs(1);
 /// The error text kept from a failing tool.
 const ERROR_CHARS: usize = 2000;
 
+/// What a command needs beyond its arguments.
+#[derive(Default)]
+pub(crate) struct Call<'a> {
+    /// The working folder. The home folder when `None`.
+    pub folder: Option<&'a Path>,
+    /// Written to the tool's standard input.
+    pub input: Option<String>,
+    /// Keys that must not show in an error text.
+    pub hide: &'a [String],
+    /// What the tool printed can hold keys, so only its error stream is quoted.
+    pub private_output: bool,
+}
+
 /// Runs `program` and returns what it printed.
 pub(crate) fn run(
     tool: Tool,
     program: &Path,
     args: &[&str],
     limits: &Limits,
+) -> Result<String, PluginError> {
+    run_with(tool, program, args, limits, Call::default())
+}
+
+pub(crate) fn run_with(
+    tool: Tool,
+    program: &Path,
+    args: &[&str],
+    limits: &Limits,
+    call: Call,
 ) -> Result<String, PluginError> {
     if limits.cancel.stops() {
         return Err(PluginError::Cancelled);
@@ -33,9 +57,15 @@ pub(crate) fn run(
         return Err(PluginError::NotInstalled(tool));
     }
     let mut command = Command::new(program);
-    command.args(args).stdin(Stdio::null());
-    // A project's own settings must not decide what is listed or changed.
-    if let Some(home) = std::env::home_dir().filter(|h| h.is_dir()) {
+    command.args(args).stdin(if call.input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    });
+    // A project's own settings must not decide what is listed or changed, unless it was asked for.
+    if let Some(folder) = call.folder {
+        command.current_dir(folder);
+    } else if let Some(home) = std::env::home_dir().filter(|h| h.is_dir()) {
         command.current_dir(home);
     }
     #[cfg(unix)]
@@ -46,6 +76,11 @@ pub(crate) fn run(
 
     let deadline = Instant::now() + limits.timeout;
     let (mut child, [stdout, stderr]) = start(&mut command)?;
+    if let (Some(input), Some(mut stdin)) = (call.input, child.stdin.take()) {
+        // On its own thread: a tool that does not read must still meet the time limit. A tool
+        // that ends without reading says why itself.
+        thread::spawn(move || stdin.write_all(input.as_bytes()));
+    }
 
     let status = loop {
         if let Some(status) = child.try_wait()? {
@@ -78,13 +113,34 @@ pub(crate) fn run(
     if status.success() {
         return Ok(out);
     }
-    let said = [err.trim(), out.trim()]
+    let quoted = if call.private_output { "" } else { out.trim() };
+    let said = [err.trim(), quoted]
         .into_iter()
         .find(|text| !text.is_empty())
         .map_or_else(|| status.to_string(), str::to_owned);
+    // Hidden before it is cut short, or the cut could leave half of a key.
     Err(PluginError::Failed(
-        said.chars().take(ERROR_CHARS).collect(),
+        hidden(said, call.hide).chars().take(ERROR_CHARS).collect(),
     ))
+}
+
+/// `text` without any of `keys`, as written or as JSON writes them.
+fn hidden(mut text: String, keys: &[String]) -> String {
+    let mut forms: Vec<String> = keys
+        .iter()
+        .flat_map(|key| {
+            let json = serde_json::Value::from(key.as_str()).to_string();
+            [key.clone(), json[1..json.len() - 1].to_owned()]
+        })
+        // Nothing this short is a key, and hiding it would garble the text.
+        .filter(|form| form.len() >= 4)
+        .collect();
+    // Longest first, so that no key is left in halves.
+    forms.sort_by_key(|form| std::cmp::Reverse(form.len()));
+    for form in forms {
+        text = text.replace(&form, "[hidden]");
+    }
+    text
 }
 
 #[cfg(unix)]

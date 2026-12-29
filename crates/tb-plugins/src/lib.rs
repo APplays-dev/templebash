@@ -1,4 +1,4 @@
-//! Claude and Codex plugins, through each tool's command line.
+//! Claude and Codex plugins and MCP servers, through each tool's command line and saved files.
 //!
 //! Every call blocks until the tool answers, so run it off the event loop. Keep the
 //! adapter's [`Cancel`] to stop it from the UI thread.
@@ -7,6 +7,8 @@ mod catalog;
 mod claude;
 mod codex;
 mod find;
+mod mcp;
+mod mcp_claude;
 mod process;
 
 use std::io;
@@ -18,7 +20,12 @@ use std::time::Duration;
 pub use catalog::{AvailablePlugin, Catalog, Marketplace, MarketplaceAction, Marketplaces};
 pub use claude::Claude;
 pub use codex::Codex;
-pub use find::{claude_program, codex_config, search_dirs};
+pub use find::{claude_program, claude_settings, codex_config, search_dirs};
+pub use mcp::{
+    MCP_REGISTRY_URL, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope, McpServer,
+    McpState, McpTarget, NewMcpServer, NewMcpTarget, installed_mcp, installed_mcp_in, mcp_login,
+};
+pub use mcp_claude::ClaudeMcp;
 
 /// Where account plugins are changed (BH-plug-04).
 pub const ACCOUNT_PLUGINS_URL: &str = "https://claude.ai/customize/plugins/yours";
