@@ -1,9 +1,9 @@
-Rev: 4 | Updated: 2026-12-30
+Rev: 5 | Updated: 2026-12-30
 
-# Plugins (U-05, U-06, U-08 to U-12, U-32, U-33, U-37)
+# Plugins (U-05, U-06, U-08 to U-12, U-32, U-33, U-37, U-43, U-45, U-47)
 
-- BH-plug-01 `/plugins claude` and `/plugins codex` list that tool's plugins and the actions for them; `/plugins` shows both.
-- BR-plug-02 Codex appears only when the user has installed Codex.
+- BH-plug-01 `/plugins <agent>` lists that agent's plugins and the actions for them; `/plugins` shows every installed agent that has plugins.
+- BR-plug-02 An agent other than Claude Code appears only when the user has installed it (rules/agents.md).
 - BH-plug-03 On this computer the user can add, remove, turn on, turn off and update Claude plugins, and add, remove, turn on and turn off Codex plugins.
 - BH-plug-04 Plugins that belong to the Claude account are listed and marked as such. "Manage" opens Anthropic's page for them in the browser, because they can only be changed there.
 - BR-plug-05 Signing in runs Claude Code's own sign-in. templebash never sees, stores or sends the user's password or token.
@@ -19,3 +19,6 @@ Rev: 4 | Updated: 2026-12-30
 - BR-plug-15 Settings has no plugin page; the plugin screen is the one place. ASSUMED 2026-12-30
 - BR-plug-16 Only one plugin or MCP change runs at a time in the whole app. Starting a second one, from any screen, says that a change is still running and starts nothing. ASSUMED 2026-12-30
 - BR-plug-17 Closing a view, tab or window while its change is running asks first, and the question names the change. If the shell in that view ends by itself meanwhile, the view stays until the change is done and the user leaves the screen. ASSUMED 2026-12-30
+- BH-plug-18 The tabs are Installed, Discover, Marketplaces, in that order. The screen opens on Installed. (U-43)
+- BH-plug-19 Adding a plugin first shows the agents it can be added to. The user moves through them and ticks one or more; nothing is added until at least one is ticked and confirmed. (U-45)
+- BR-plug-20 When a change covers several agents, each agent's own result is shown. One failing does not stop or hide the others. ASSUMED 2026-12-30
