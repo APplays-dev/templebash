@@ -1,5 +1,6 @@
-//! First-run setup (BH-shell-08): theme, start screen and Claude Code. Every step can be skipped,
-//! and Esc leaves setup. It looks like Settings and draws its previews the same way.
+//! First-run setup (BH-shell-08): theme, start screen and the programs to install, then how those
+//! installs go. Every step can be skipped, and Esc leaves setup. It looks like Settings and draws
+//! its previews the same way.
 
 use egui::{
     Align, Layout, Order, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
@@ -62,7 +63,8 @@ pub enum Claude {
 enum Step {
     Theme,
     Start,
-    Claude,
+    Programs,
+    Installs,
 }
 
 /// What was picked and not yet applied.
@@ -74,6 +76,8 @@ pub(crate) struct State {
     /// `Some(None)` is no start screen.
     start: Option<Option<TemplateId>>,
     install: bool,
+    wsl: bool,
+    rows: Vec<InstallRow>,
     /// The step is new: its main button takes the keyboard.
     fresh: bool,
 }
@@ -84,8 +88,27 @@ impl State {
         self.fresh = true;
     }
 
+    /// What leaving the programs step starts. Git is required, so it is not asked about
+    /// (BR-shell-13); the others only when ticked (BR-shell-09, BR-shell-12).
+    fn installs(&self, offer_wsl: bool) -> impl Iterator<Item = Install> {
+        let claude = self.install && matches!(self.found.claude, Claude::Offer(_));
+        [
+            (self.found.git.is_some(), Install::Git),
+            (claude, Install::Claude),
+            (self.wsl && offer_wsl, Install::Wsl),
+        ]
+        .into_iter()
+        .filter_map(|(wanted, what)| wanted.then_some(what))
+    }
+
     /// Leaves the step, keeping its choice (`apply`) or not. False after the last one.
-    fn leave(&mut self, settings: &Settings, apply: bool, out: &mut Vec<Request>) -> bool {
+    fn leave(
+        &mut self,
+        settings: &Settings,
+        offer_wsl: bool,
+        apply: bool,
+        out: &mut Vec<Request>,
+    ) -> bool {
         match self.step {
             Step::Theme => {
                 if apply && let Some(id) = self.theme.take().filter(|id| *id != settings.theme) {
@@ -108,14 +131,21 @@ impl State {
                     }
                     _ => {}
                 }
-                self.go(Step::Claude);
+                self.go(Step::Programs);
             }
-            Step::Claude => {
-                if apply && self.install && matches!(self.found.claude, Claude::Offer(_)) {
-                    out.push(Request::InstallClaude);
+            Step::Programs => {
+                // Skipping the step leaves the boxes out of it.
+                if !apply {
+                    (self.install, self.wsl) = (false, false);
                 }
-                return false;
+                let before = out.len();
+                out.extend(self.installs(offer_wsl).map(Request::Install));
+                if out.len() == before {
+                    return false;
+                }
+                self.go(Step::Installs);
             }
+            Step::Installs => return false,
         }
         true
     }
@@ -133,8 +163,23 @@ impl SettingsUi {
             theme: None,
             start: None,
             install: false,
+            wsl: false,
+            rows: Vec::new(),
             fresh: true,
         });
+    }
+
+    /// Setup shows how its installs go.
+    pub fn installing(&self) -> bool {
+        self.setup
+            .as_ref()
+            .is_some_and(|s| s.step == Step::Installs)
+    }
+
+    pub fn set_installs(&mut self, rows: Vec<InstallRow>) {
+        if let Some(state) = &mut self.setup {
+            state.rows = rows;
+        }
     }
 
     /// Esc leaves setup; every other key is for the control that has the focus.
@@ -151,6 +196,7 @@ impl SettingsUi {
         kit::apply_style(&ctx);
         let warning = self.message.as_ref().filter(|(_, warning)| *warning);
         let warning = warning.map(|(text, _)| text.clone());
+        let offer_wsl = self.environment.offer_wsl;
         let Some(state) = &mut self.setup else {
             return out;
         };
@@ -189,7 +235,9 @@ impl SettingsUi {
                     ui.painter()
                         .hline(rect.x_range(), y, Stroke::new(1.0, kit::LINE));
                 }
-                stays &= !header(&mut bar(ui, head), state.step);
+                let last = state.step == Step::Installs;
+                let more = last || state.installs(offer_wsl).next().is_some();
+                stays &= !header(&mut bar(ui, head), state.step, more);
                 let mut content = ui.new_child(UiBuilder::new().max_rect(body.shrink(1.0)));
                 content.set_clip_rect(body.shrink(1.0));
                 egui::ScrollArea::vertical()
@@ -198,8 +246,8 @@ impl SettingsUi {
                     .show(&mut content, |ui| {
                         egui::Frame::new().inner_margin(14).show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            step(ui, state, settings, &mut out);
-                            if let Some(how) = state.found.git {
+                            step(ui, state, settings, offer_wsl, &mut out);
+                            if let Some(how) = state.found.git.filter(|_| !last) {
                                 kit::warning(ui, how);
                             }
                             if let Some(text) = &warning {
@@ -207,7 +255,8 @@ impl SettingsUi {
                             }
                         });
                     });
-                stays &= footer(&mut bar(ui, foot), state, settings, &mut out);
+                let foot = &mut bar(ui, foot);
+                stays &= footer(foot, state, settings, offer_wsl, &mut out);
             });
         if !stays {
             self.close();
@@ -224,44 +273,64 @@ fn bar(ui: &mut Ui, rect: Rect) -> Ui {
     )
 }
 
-/// The title and the way out. True when setup was skipped.
-fn header(ui: &mut Ui, step: Step) -> bool {
+/// The title and the way out. True when setup was skipped. `installs` is whether the step that
+/// shows them will come.
+fn header(ui: &mut Ui, step: Step, installs: bool) -> bool {
     ui.label(egui::RichText::new("Welcome to templebash").size(14.0));
-    let at = format!("Step {} of 3", step as u8 + 1);
+    let at = format!("Step {} of {}", step as u8 + 1, 3 + u8::from(installs));
     ui.label(egui::RichText::new(at).small().color(kit::DIM));
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        kit::button(ui, "Skip setup").on_hover_text("Esc").clicked()
+        let out = if step == Step::Installs {
+            "Close"
+        } else {
+            "Skip setup"
+        };
+        kit::button(ui, out).on_hover_text("Esc").clicked()
     })
     .inner
 }
 
 /// Back, skip and go on. False when setup is finished.
-fn footer(ui: &mut Ui, state: &mut State, settings: &Settings, out: &mut Vec<Request>) -> bool {
+fn footer(
+    ui: &mut Ui,
+    state: &mut State,
+    settings: &Settings,
+    offer_wsl: bool,
+    out: &mut Vec<Request>,
+) -> bool {
     let back = match state.step {
-        Step::Theme => None,
+        // What was started cannot be taken back.
+        Step::Theme | Step::Installs => None,
         Step::Start => Some(Step::Theme),
-        Step::Claude => Some(Step::Start),
+        Step::Programs => Some(Step::Start),
     };
     if let Some(back) = back
         && kit::button(ui, "Back").clicked()
     {
         state.go(back);
     }
-    let next = if state.step == Step::Claude {
-        "Finish"
-    } else {
-        "Next"
+    let done = match state.step {
+        Step::Installs => true,
+        Step::Programs => state.installs(offer_wsl).next().is_none(),
+        Step::Theme | Step::Start => false,
     };
-    kit::push_right(ui, &["Skip this step", next]);
-    let skip = kit::button(ui, "Skip this step");
+    let next = if done { "Finish" } else { "Next" };
+    let skips = state.step != Step::Installs;
+    let labels: &[&str] = if skips {
+        &["Skip this step", next]
+    } else {
+        &[next]
+    };
+    kit::push_right(ui, labels);
+    let skip = skips.then(|| kit::button(ui, "Skip this step"));
     let response = kit::button(ui, next);
     if std::mem::take(&mut state.fresh) {
         response.request_focus();
     }
     if response.clicked() {
-        state.leave(settings, true, out)
-    } else if skip.clicked() {
-        state.leave(settings, false, out)
+        state.leave(settings, offer_wsl, true, out)
+    } else if skip.is_some_and(|skip| skip.clicked()) {
+        state.leave(settings, offer_wsl, false, out)
     } else {
         true
     }
@@ -275,11 +344,23 @@ fn all_templates(settings: &Settings) -> impl Iterator<Item = &Template> {
     builtin::templates().iter().chain(&settings.own_templates)
 }
 
-fn step(ui: &mut Ui, state: &mut State, settings: &Settings, out: &mut Vec<Request>) {
+fn step(
+    ui: &mut Ui,
+    state: &mut State,
+    settings: &Settings,
+    offer_wsl: bool,
+    out: &mut Vec<Request>,
+) {
     match state.step {
         Step::Theme => theme_step(ui, state, settings),
         Step::Start => start_step(ui, state, settings),
-        Step::Claude => claude_step(ui, state, out),
+        Step::Programs => {
+            claude_box(ui, state, out);
+            if offer_wsl {
+                wsl_box(ui, state);
+            }
+        }
+        Step::Installs => installs_step(ui, state),
     }
 }
 
@@ -330,34 +411,21 @@ fn start_step(ui: &mut Ui, state: &mut State, settings: &Settings) {
     });
 }
 
-fn claude_step(ui: &mut Ui, state: &mut State, out: &mut Vec<Request>) {
+fn claude_box(ui: &mut Ui, state: &mut State, out: &mut Vec<Request>) {
     kit::group(ui, "Claude Code", |ui| match state.found.claude {
         Claude::Installed => {
             ui.label("Claude Code is already installed on this computer.");
         }
         Claude::Offer(command) => {
-            ui.scope(|ui| {
-                // The kit fills a slider's rail grey, which in a box reads as ticked.
-                let widgets = &mut ui.visuals_mut().widgets;
-                for each in [
-                    &mut widgets.inactive,
-                    &mut widgets.hovered,
-                    &mut widgets.active,
-                ] {
-                    each.bg_fill = egui::Color32::from_gray(0x0e);
+            ui.horizontal_wrapped(|ui| {
+                tick_box(ui, &mut state.install, "Install Claude Code");
+                if kit::button(ui, "Anthropic's policies").clicked() {
+                    out.push(Request::OpenPolicies);
                 }
-                ui.horizontal_wrapped(|ui| {
-                    let response = ui.checkbox(&mut state.install, "Install Claude Code");
-                    kit::ring(ui, &response);
-                    if kit::button(ui, "Anthropic's policies").clicked() {
-                        out.push(Request::OpenPolicies);
-                    }
-                });
             });
             kit::hint(
                 ui,
-                "Finish then runs Anthropic's own installer in a new tab, where you can watch it. \
-                 It needs the internet. The command:",
+                "Going on then runs Anthropic's own installer. It needs the internet. The command:",
             );
             ui.label(egui::RichText::new(command).monospace());
         }
@@ -368,6 +436,65 @@ fn claude_step(ui: &mut Ui, state: &mut State, out: &mut Vec<Request>) {
             }
             ui.add(egui::Label::new(egui::RichText::new(address).monospace()).selectable(true));
         }
+    });
+}
+
+fn tick_box(ui: &mut Ui, on: &mut bool, label: &str) {
+    ui.scope(|ui| {
+        // The kit fills a slider's rail grey, which in a box reads as ticked.
+        let widgets = &mut ui.visuals_mut().widgets;
+        for each in [
+            &mut widgets.inactive,
+            &mut widgets.hovered,
+            &mut widgets.active,
+        ] {
+            each.bg_fill = egui::Color32::from_gray(0x0e);
+        }
+        let response = ui.checkbox(on, label);
+        kit::ring(ui, &response);
+    });
+}
+
+fn wsl_box(ui: &mut Ui, state: &mut State) {
+    kit::group(ui, "Windows Subsystem for Linux", |ui| {
+        tick_box(ui, &mut state.wsl, "Install WSL");
+        kit::hint(
+            ui,
+            "Windows asks for administrator rights and may need a restart. The command: \
+             wsl --install",
+        );
+    });
+}
+
+fn installs_step(ui: &mut Ui, state: &State) {
+    kit::group(ui, "Installing", |ui| {
+        if state.rows.is_empty() {
+            kit::hint(ui, "Starting.");
+        }
+        for row in &state.rows {
+            let name = match row.what {
+                Install::Git => "Git",
+                Install::Claude => "Claude Code",
+                Install::Wsl => "WSL",
+            };
+            let how = match row.state {
+                InstallState::Waiting => "waiting",
+                InstallState::Running => "running",
+                InstallState::Done => "done",
+                InstallState::Failed => "failed",
+                InstallState::RestartNeeded => "restart needed",
+            };
+            ui.label(format!("{name}: {how}"));
+            if row.state == InstallState::Failed {
+                kit::warning(ui, &row.text);
+            } else if !row.text.is_empty() {
+                kit::hint(ui, &row.text);
+            }
+        }
+        kit::hint(
+            ui,
+            "You can finish now; installs go on. What failed is offered again with /setup.",
+        );
     });
 }
 

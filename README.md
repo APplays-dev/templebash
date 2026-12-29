@@ -216,7 +216,7 @@ If the file already exists, change its `"shell"` line only.
 - The files are unsigned, so Windows and macOS warn you.
 - Windows and macOS have not been tried by hand. Only the automatic tests run there.
 - A built-in Bash and GNU tools are not in this version.
-- The setup does not install Claude Code. It links to Anthropic's install page.
+- The installs that the setup starts have been tested only with stand-in programs, not with the real installers.
 - The `/` menu works in bash and zsh, not in other shells.
 - On Windows, the `/` menu stays closed while a background job runs.
 - In Command Prompt and PowerShell, templebash does not see built-in commands as running, so it can close without asking.

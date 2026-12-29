@@ -87,8 +87,8 @@ pub enum Request {
     Plugins(PluginRequest),
     /// Show first-run setup.
     RunSetup,
-    /// Run Anthropic's installer of Claude Code.
-    InstallClaude,
+    /// Start an install that setup asked for.
+    Install(Install),
     /// Open Anthropic's page on installing Claude Code.
     OpenInstallPage,
     /// Open Anthropic's page on the policies of Claude Code.
@@ -108,6 +108,8 @@ pub struct Environment {
     pub reserved: Vec<(KeyChord, &'static str)>,
     /// The most transparency, in percent, that the renderer draws with "keep text readable" on.
     pub transparency_limit: Option<fn(&ThemeColors) -> u8>,
+    /// This is Windows and WSL is not installed (BH-shell-08).
+    pub offer_wsl: bool,
 }
 
 /// The Settings window. Owns which section is open and unfinished input.

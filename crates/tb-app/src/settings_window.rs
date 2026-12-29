@@ -20,9 +20,11 @@ use winit::window::{CursorIcon, Window};
 
 use crate::egui_layer::EguiLayer;
 use crate::keys;
+use crate::setup;
 
 mod art_import;
 pub mod plugins;
+mod system;
 
 /// The largest theme file that is read; the store refuses anything over 64 KiB.
 const READ_AT_MOST: u64 = 64 * 1024 + 1;
@@ -59,18 +61,23 @@ pub struct SettingsWindow {
     requests: Vec<Request>,
     art: art_import::Importer,
     pub plugins: plugins::Plugins,
+    environment: Environment,
+    /// A look at the system that has not answered yet.
+    looking: Option<system::Look>,
 }
 
 impl SettingsWindow {
     pub fn new(settings: Arc<Settings>, blur: bool, reduced_motion: bool) -> Self {
         let mut ui = SettingsUi::default();
-        ui.set_environment(Environment {
+        let environment = Environment {
             file_picker: art_import::picker_available(),
             blur,
             reduced_motion,
             reserved: reserved(),
             transparency_limit: Some(tb_render::transparency_limit),
-        });
+            ..Environment::default()
+        };
+        ui.set_environment(environment.clone());
         Self {
             ui,
             settings,
@@ -79,6 +86,8 @@ impl SettingsWindow {
             requests: Vec::new(),
             art: art_import::Importer::default(),
             plugins: plugins::Plugins::default(),
+            environment,
+            looking: None,
         }
     }
 
@@ -219,6 +228,18 @@ impl SettingsWindow {
             }
             return false;
         }
+        // Anew at each opening: programs come and go.
+        if self.gui.is_none() {
+            self.looking = Some(system::look());
+        }
+        if let Some(seen) = self.looking.as_ref().and_then(|l| l.try_recv().ok()) {
+            self.looking = None;
+            self.environment.offer_wsl = seen.offer_wsl;
+            self.ui.set_environment(self.environment.clone());
+        }
+        if self.ui.installing() {
+            self.ui.set_installs(setup::rows());
+        }
         let gui = self.gui.get_or_insert_with(|| {
             let context = egui::Context::default();
             let mut state = egui_winit::State::new(
@@ -264,6 +285,11 @@ impl SettingsWindow {
             Some(Duration::ZERO)
         };
         if let Some(at) = wait.and_then(|w| Instant::now().checked_add(w)) {
+            *again = Some(again.map_or(at, |a| a.min(at)));
+        }
+        // Threads do the work; this is when to look again.
+        if self.looking.is_some() || self.ui.installing() {
+            let at = Instant::now() + Duration::from_millis(200);
             *again = Some(again.map_or(at, |a| a.min(at)));
         }
         self.art.poll(&mut self.ui, again);
@@ -389,7 +415,7 @@ pub fn carry_out(
             Request::Plugins(_) => Ok(None),
             // Setup's own, done before this.
             Request::RunSetup
-            | Request::InstallClaude
+            | Request::Install(_)
             | Request::OpenInstallPage
             | Request::OpenPolicies => Ok(None),
             // Done by the window, which has the dialog's parent.

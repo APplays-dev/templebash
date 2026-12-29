@@ -281,7 +281,7 @@ fn tail(log: Option<&Path>) -> String {
 
 /// Text as a program wrote it: Windows' own tools such as `wsl` write two bytes a character
 /// (UTF-16), the rest UTF-8.
-pub fn decode(bytes: &[u8]) -> String {
+fn decode(bytes: &[u8]) -> String {
     let wide = bytes.starts_with(&[0xff, 0xfe]) || bytes.iter().skip(1).step_by(2).any(|&b| b == 0);
     if !wide {
         return String::from_utf8_lossy(bytes).into_owned();
@@ -308,4 +308,92 @@ fn plain(text: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("tb-app-{}-{name}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn sh(script: &str) -> ShellCommand {
+        ShellCommand {
+            program: "/bin/sh".into(),
+            args: vec!["-c".into(), script.into()],
+            env: Vec::new(),
+            cwd: None,
+        }
+    }
+
+    fn ended(installs: &Installs) -> InstallRow {
+        let started = Instant::now();
+        loop {
+            let row = installs.rows().pop().unwrap();
+            if !matches!(row.state, InstallState::Waiting | InstallState::Running) {
+                return row;
+            }
+            assert!(started.elapsed() < Duration::from_secs(20), "{row:?}");
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn run(command: ShellCommand, there: bool, then: Then, name: &str) -> InstallRow {
+        let installs = Installs::default();
+        installs.start(Task {
+            what: Install::Claude,
+            command,
+            log: Some(folder(name).join("log")),
+            there: Box::new(move || there),
+            then,
+        });
+        ended(&installs)
+    }
+
+    // Bug: a failed install is shown as done.
+    #[test]
+    fn done_needs_a_successful_command_and_the_program() {
+        use InstallState::{Done, Failed, RestartNeeded};
+        let failed = run(sh("echo no network >&2; exit 6"), true, Then::Ends, "exit");
+        assert_eq!(failed.state, Failed);
+        assert!(failed.text.contains("no network"), "{}", failed.text);
+        assert_eq!(run(sh("true"), false, Then::Ends, "gone").state, Failed);
+        assert_eq!(run(sh("true"), true, Then::Ends, "there").state, Done);
+        let wsl = run(sh("true"), false, Then::Restarts, "restart");
+        assert_eq!(wsl.state, RestartNeeded);
+        assert_eq!(run(sh("exit 1"), false, Then::Restarts, "no").state, Failed);
+    }
+
+    // Bug: offline, `curl | bash` runs an empty script and reports success.
+    #[test]
+    fn a_download_that_fails_is_a_failed_install() {
+        let dir = folder("no-curl");
+        let curl = dir.join("curl");
+        fs::write(&curl, "#!/bin/sh\necho no network >&2; exit 6\n").unwrap();
+        fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();
+        let mut installer = super::super::installer();
+        let path = format!("{}:/usr/bin:/bin", dir.display());
+        installer.env.push(("PATH".into(), path.into()));
+        installer.cwd = Some(dir);
+        let row = run(installer, true, Then::Ends, "offline");
+        assert_eq!(row.state, InstallState::Failed);
+        assert!(row.text.contains("no network"), "{}", row.text);
+    }
+
+    // Bug: the package manager fails in its tab and setup says Git is installed.
+    #[test]
+    fn a_failure_in_a_tab_is_a_failed_install() {
+        let status = folder("tab").join("status");
+        let shell = super::super::reporting(&["false"], Some(&status));
+        let done = Command::new(&shell.program).args(&shell.args).status();
+        assert_eq!(done.unwrap().code(), Some(1));
+        let installs = Installs::default();
+        installs.watch(Install::Git, Some(status), Box::new(|| true));
+        assert_eq!(ended(&installs).state, InstallState::Failed);
+    }
 }
