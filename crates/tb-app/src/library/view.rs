@@ -79,7 +79,7 @@ impl Content {
     }
 
     /// The help of a form's step, or why what was typed will not do.
-    fn help(&mut self, refusal: Option<&str>, help: impl Into<String>) {
+    pub fn help(&mut self, refusal: Option<&str>, help: impl Into<String>) {
         match refusal {
             Some(why) => self.text(Tone::Bad, why),
             None => self.text(Tone::Dim, help),
@@ -304,6 +304,7 @@ impl Library {
 
     fn server_list(&self, page: &mut Content) {
         page.row(RowId::AddServer, "+ Add a server");
+        page.row(RowId::PasteJson, "+ Add from pasted JSON");
         let mcp = self.picked.and_then(|tool| agent(tool).mcp.here());
         if mcp.is_some_and(|m| m.check.here().is_some()) {
             page.row(RowId::Check, "Check the servers…");
@@ -541,6 +542,9 @@ impl Library {
             let label = format!("Reached by {now}: change to {other}");
             page.row(RowId::Choice(REVIEW_SSE), label);
         }
+        if form.pasted.more() {
+            page.row(RowId::Choice(REVIEW_SKIP), "Skip this server");
+        }
         let server = form.server();
         for tool in form.targets.ticked() {
             let name = tool_name(tool);
@@ -561,6 +565,10 @@ impl Library {
             let dots = if value.is_empty() { "" } else { MASK };
             page.text(Tone::Dim, format!("{pair} {name}: {dots}"));
         }
+        let ignored = form.pasted.server.as_ref().map(|s| s.ignored.join(", "));
+        if let Some(ignored) = ignored.filter(|names| !names.is_empty()) {
+            page.text(Tone::Dim, format!("Left out of the JSON: {ignored}"));
+        }
     }
 
     fn form_page(&self, page: &mut Content) {
@@ -578,6 +586,11 @@ impl Library {
             page.missing(tool);
         }
         let refusal = self.refusal.as_deref();
+        if let Some(at) = form.pasted.place()
+            && form.pasted.server.is_some()
+        {
+            page.text(Tone::Dim, at);
+        }
         match form.step {
             Step::Agents => {
                 page.text(Tone::Head, "Add a server: to which agents?");
@@ -586,6 +599,7 @@ impl Library {
                     page.text(Tone::Dim, "No agent that can hold a server is installed.");
                 }
             }
+            Step::Json => self.json_page(page),
             Step::Name => {
                 page.field = Some(("Name: ", form.name.0.clone()));
                 page.help(refusal, "The new server's name: letters, numbers, - and _.");
@@ -594,6 +608,7 @@ impl Library {
                 page.text(Tone::Head, "Add a server: how is it reached?");
                 page.row(RowId::Choice(0), "By a command on this computer");
                 page.row(RowId::Choice(1), "By a web address");
+                page.row(RowId::Choice(2), "As its JSON says: paste it");
             }
             Step::Target => {
                 let (field, help) = if form.web {
@@ -643,6 +658,7 @@ impl Library {
 /// What the choices of the review do.
 pub(super) const REVIEW_ADD: usize = 0;
 pub(super) const REVIEW_SSE: usize = 1;
+pub(super) const REVIEW_SKIP: usize = 2;
 
 /// The order of the form's scope choices.
 pub(super) const SCOPES: [McpScope; 3] = [McpScope::Local, McpScope::User, McpScope::Project];

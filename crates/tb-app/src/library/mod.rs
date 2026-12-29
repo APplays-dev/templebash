@@ -6,12 +6,13 @@ mod agents;
 #[cfg(test)]
 mod agents_tests;
 mod draw;
-#[cfg(test)]
-mod form_tests;
 mod input;
 mod jobs;
 #[cfg(all(test, unix))]
 mod jobs_tests;
+mod json_step;
+#[cfg(test)]
+mod json_tests;
 #[cfg(test)]
 mod review_tests;
 #[cfg(test)]

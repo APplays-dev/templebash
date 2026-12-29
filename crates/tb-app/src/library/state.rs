@@ -12,6 +12,7 @@ use tb_plugins::{
 };
 
 use super::jobs::Permit;
+use super::json_step::Pasted;
 use super::targets::Targets;
 use super::{CANCELLED, Change, ChangeName, Job, Library};
 
@@ -154,6 +155,8 @@ pub(super) enum RowId {
     AddSource(Tool),
     ClaudeAccount,
     AddServer,
+    /// Adding a server from pasted JSON.
+    PasteJson,
     /// An agent of the list `/mcp` opens on.
     Agent(Tool),
     /// An agent of the pick list.
@@ -255,6 +258,8 @@ impl Busy {
 pub(super) enum Step {
     /// Which agents get the server (BH-mcp-12).
     Agents,
+    /// Waiting for pasted JSON (BH-mcp-13).
+    Json,
     #[default]
     Name,
     Kind,
@@ -283,6 +288,7 @@ pub(super) struct Form {
     pub key: Input,
     pub value: Input,
     pub scope: Option<McpScope>,
+    pub pasted: Pasted,
     /// The agents that already got this server, when another one failed.
     pub added: Vec<Tool>,
     /// The server on review is being added.
@@ -309,8 +315,26 @@ impl Form {
         if self.asks_agents() {
             Step::Agents
         } else {
+            self.after_agents()
+        }
+    }
+
+    pub fn after_agents(&self) -> Step {
+        if self.pasted.wanted {
+            Step::Json
+        } else {
             Step::Name
         }
+    }
+
+    /// Asks for JSON and not for each part.
+    pub fn ask_json(&mut self) {
+        self.pasted.wanted = true;
+        self.step = if self.step == Step::Agents {
+            Step::Agents
+        } else {
+            Step::Json
+        };
     }
 
     pub fn asks_scope(&self) -> bool {
@@ -338,9 +362,41 @@ impl Form {
             .collect()
     }
 
+    /// Goes to the next pasted server. False when there is none.
+    pub fn next_pasted(&mut self) -> bool {
+        let Some(server) = self.pasted.rest.pop_front() else {
+            return false;
+        };
+        self.pasted.at += 1;
+        self.added.clear();
+        self.sent = false;
+        self.scope = None;
+        self.web = matches!(server.target, NewMcpTarget::Web { .. });
+        self.sse = matches!(
+            server.target,
+            NewMcpTarget::Web {
+                transport: WebTransport::Sse,
+                ..
+            }
+        );
+        // The name typed before stays for a server that has none.
+        let named = server.name.is_some();
+        if let Some(name) = &server.name {
+            self.name = Input(name.clone());
+        }
+        self.pasted.server = Some(server);
+        self.step = if named {
+            self.scope_or_review()
+        } else {
+            Step::Name
+        };
+        true
+    }
+
     /// The field the current step types into.
     pub fn field(&mut self) -> Option<&mut Input> {
         match self.step {
+            Step::Json => Some(&mut self.pasted.typed),
             Step::Name => Some(&mut self.name),
             Step::Target => Some(&mut self.target),
             Step::Key => Some(&mut self.key),
@@ -381,7 +437,11 @@ impl Form {
                 if !is_server_name(name) {
                     return Some("A name holds letters, numbers, - and _.");
                 }
-                self.step = Step::Kind;
+                self.step = if self.pasted.server.is_some() {
+                    self.scope_or_review()
+                } else {
+                    Step::Kind
+                };
             }
             Step::Target => {
                 let target = self.target.0.trim();
@@ -403,17 +463,24 @@ impl Form {
                 self.pairs.push((name, std::mem::take(&mut self.value)));
                 self.step = Step::Key;
             }
-            Step::Agents | Step::Kind | Step::Scope | Step::Review => {}
+            Step::Agents | Step::Json | Step::Kind | Step::Scope | Step::Review => {}
         }
         None
     }
 
     /// One step back. False at the first.
     pub fn back(&mut self) -> bool {
+        let pasted = self.pasted.server.is_some();
         self.step = match self.step {
+            Step::Name if pasted => {
+                self.pasted.forget();
+                Step::Json
+            }
             Step::Agents => return false,
-            Step::Name if self.asks_agents() => Step::Agents,
-            Step::Name => return false,
+            Step::Name | Step::Json if self.asks_agents() => Step::Agents,
+            Step::Name | Step::Json => return false,
+            Step::Scope if pasted => Step::Name,
+            Step::Review if pasted && !self.asks_scope() => Step::Name,
             Step::Kind => Step::Name,
             Step::Target => Step::Kind,
             Step::Key => match self.pairs.pop() {
@@ -437,6 +504,18 @@ impl Form {
         } else {
             WebTransport::Http
         };
+        let new = |target| NewMcpServer {
+            name: self.name.0.trim().to_owned(),
+            scope: self.scope.unwrap_or(McpScope::User),
+            target,
+        };
+        if let Some(pasted) = &self.pasted.server {
+            let mut target = pasted.target.clone();
+            if let NewMcpTarget::Web { transport: old, .. } = &mut target {
+                *old = transport;
+            }
+            return new(target);
+        }
         let pairs = self.pairs.iter().map(|(name, value)| {
             // `Authorization: Bearer x` is typed with a space after the colon.
             let value = if self.web {
@@ -460,11 +539,7 @@ impl Form {
                 env: pairs.collect(),
             }
         };
-        NewMcpServer {
-            name: self.name.0.trim().to_owned(),
-            scope: self.scope.unwrap_or(McpScope::User),
-            target,
-        }
+        new(target)
     }
 }
 
@@ -745,7 +820,7 @@ impl Library {
         }
         if change == ChangeName::Server && std::mem::take(&mut self.form.sent) {
             self.form.added.extend(added);
-            if all_done {
+            if all_done && !self.form.next_pasted() {
                 let own = self.form.own;
                 self.restart_form(own);
                 // Only from the form: wherever else the user went, they stay.

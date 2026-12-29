@@ -198,7 +198,7 @@ impl Library {
         let rows = content.ids().len();
         let typed = matches!(
             self.form.step,
-            Step::Agents | Step::Name | Step::Target | Step::Key | Step::Value
+            Step::Agents | Step::Json | Step::Name | Step::Target | Step::Key | Step::Value
         );
         let enter = match self.stack.last() {
             Some((Screen::Error(_) | Screen::Results { .. }, _)) => None,

@@ -6,7 +6,7 @@ use tb_plugins::{
 };
 
 use super::state::{Act, Cursor, Input, Load, RowId, Screen, Step, Tab, Target};
-use super::view::{REVIEW_ADD, REVIEW_SSE, SCOPES};
+use super::view::{REVIEW_ADD, REVIEW_SKIP, REVIEW_SSE, SCOPES};
 use super::{Change, Job, Library, Outcome};
 
 /// The text a key press types. Ctrl with Alt is AltGr, which types too.
@@ -82,6 +82,9 @@ impl Library {
     /// Text from the clipboard goes into the field in front, as one line.
     pub fn paste(&mut self, text: &str) {
         (self.note, self.refusal) = (None, None);
+        if self.on_json() {
+            return self.paste_json(text);
+        }
         let line: String = text.chars().filter(|c| !c.is_control()).collect();
         self.type_text(&line);
     }
@@ -156,7 +159,7 @@ impl Library {
     }
 
     /// Something else is on show now: what was drawn can no longer be clicked.
-    fn fresh(&mut self) {
+    pub(super) fn fresh(&mut self) {
         self.hits.clear();
         self.hidden = false;
         self.refusal = None;
@@ -292,12 +295,15 @@ impl Library {
                     self.note = Some("Tick an agent first, with space.".into());
                     return;
                 }
-                self.form.step = Step::Name;
+                self.form.step = self.form.after_agents();
                 self.tabs[Tab::Add as usize] = Cursor::default();
                 self.fresh();
                 return;
             }
             None if self.on_form() && self.form.field().is_some() => {
+                if self.on_json() {
+                    return self.paste_json("");
+                }
                 self.refusal = self.form.next().map(Into::into);
                 self.tabs[Tab::Add as usize] = Cursor::default();
                 return;
@@ -323,6 +329,11 @@ impl Library {
             RowId::AddSource(tool) => self.push(Screen::AddSource(tool, Input::default())),
             RowId::ClaudeAccount => self.push(Screen::SignIn),
             RowId::AddServer => self.switch_tab(Tab::Add),
+            RowId::PasteJson => {
+                self.restart_form(self.form.own);
+                self.form.ask_json();
+                self.switch_tab(Tab::Add);
+            }
             RowId::Agent(tool) => self.open_agent(tool),
             RowId::Target(tool) => self.tick(tool),
             RowId::Check => self.push(Screen::StartCheck),
@@ -337,6 +348,7 @@ impl Library {
 
     fn choose(&mut self, choice: usize) {
         match self.form.step {
+            Step::Kind if choice == 2 => self.form.ask_json(),
             Step::Kind => {
                 self.form.web = choice == 1;
                 self.form.step = Step::Target;
@@ -349,11 +361,16 @@ impl Library {
                 match choice {
                     REVIEW_ADD => self.add_server(),
                     REVIEW_SSE => self.form.sse = !self.form.sse,
+                    REVIEW_SKIP => {
+                        self.form.next_pasted();
+                        self.tabs[Tab::Add as usize] = Cursor::default();
+                        self.fresh();
+                    }
                     _ => {}
                 }
                 return;
             }
-            Step::Agents | Step::Name | Step::Target | Step::Key | Step::Value => {
+            Step::Agents | Step::Json | Step::Name | Step::Target | Step::Key | Step::Value => {
                 return;
             }
         }
