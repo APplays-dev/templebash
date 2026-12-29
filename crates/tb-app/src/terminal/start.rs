@@ -1,6 +1,8 @@
 //! The start screen (BR-start-01): ordinary output in the first view of a new window, so that it
 //! scrolls away and can be selected. Splits and new tabs never call this.
 
+#[cfg(test)]
+mod sized_tests;
 mod system;
 
 use std::collections::HashMap;
@@ -11,7 +13,7 @@ use tb_core::geom::{CELL_ADVANCE, GridSize};
 use tb_core::layout;
 use tb_core::settings::Settings;
 use tb_core::start::{self, Canvas, Cell, Screen, WIDE_REST, char_width};
-use tb_core::template::{DESIGN_COLUMNS, Field, Fill, LineValue, Piece, PieceKind, Template};
+use tb_core::template::{Field, Fill, LineValue, Piece, PieceKind, SizeClass, Template};
 use tb_core::theme::ThemeColors;
 
 use super::{Session, Terminal};
@@ -121,7 +123,8 @@ fn composer(
         if too_tall(&canvas) {
             let mut bare = without_art(template);
             canvas = compose(&bare);
-            let stacked = layout::area(&bare.layout, size.cols, cell_width).stacked;
+            let arranged = bare.at(SizeClass::of(size.cols));
+            let stacked = layout::area(arranged.layout, size.cols, cell_width).stacked;
             while too_tall(&canvas) && drop_lowest(&mut bare, stacked) {
                 canvas = compose(&bare);
             }
@@ -130,32 +133,50 @@ fn composer(
     }
 }
 
+/// The pieces of the wide size and of each own size, with the columns their positions count in.
+fn sizes(template: &mut Template) -> impl Iterator<Item = (&mut Vec<Piece>, u16)> {
+    let wide = (&mut template.pieces, SizeClass::Wide.design_columns());
+    let medium = template.medium.as_mut().map(|a| (a, SizeClass::Medium));
+    let small = template.small.as_mut().map(|a| (a, SizeClass::Small));
+    let own = medium.into_iter().chain(small);
+    let own = own.map(|(a, size)| (&mut a.pieces, size.design_columns()));
+    std::iter::once(wide).chain(own)
+}
+
 /// `template` without its art, the boxes moved up into its place and across the whole width: for a
 /// view too low for both (BR-start-09).
 fn without_art(template: &Template) -> Template {
     let mut bare = template.clone();
     let art = |p: &Piece| p.visible && matches!(p.kind, PieceKind::Art { .. });
-    let had_art = bare.pieces.iter().any(art);
-    bare.pieces
-        .retain(|p| p.visible && !matches!(p.kind, PieceKind::Art { .. }));
-    let top = bare.pieces.iter().map(|p| p.y).min().unwrap_or(0);
-    for piece in &mut bare.pieces {
-        piece.y -= top;
-        // As `layout::place` does when it is the one that leaves the art out.
-        if had_art {
-            (piece.x, piece.width) = (0, DESIGN_COLUMNS);
+    for (pieces, design_columns) in sizes(&mut bare) {
+        let had_art = pieces.iter().any(art);
+        pieces.retain(|p| p.visible && !matches!(p.kind, PieceKind::Art { .. }));
+        let top = pieces.iter().map(|p| p.y).min().unwrap_or(0);
+        for piece in pieces {
+            piece.y -= top;
+            // As `layout::place` does when it is the one that leaves the art out.
+            if had_art {
+                (piece.x, piece.width) = (0, design_columns);
+            }
         }
     }
     bare
 }
 
-/// Takes the lowest box out of a template [`without_art`]: for a view too low for all of them.
-/// Stacked boxes follow the template's order, the others their row. `false` when none is left.
+/// Takes the lowest box out of every size of a template [`without_art`]: for a view too low for all
+/// of them. `stacked` is that of the size the view takes: stacked boxes follow the template's order,
+/// the others their row. `false` when none is left.
 fn drop_lowest(template: &mut Template, stacked: bool) -> bool {
-    let pieces = template.pieces.iter().enumerate();
-    let lowest = pieces.max_by_key(|(at, p)| if stacked { (0, *at) } else { (p.y, *at) });
-    let lowest = lowest.map(|(at, _)| at);
-    lowest.map(|at| template.pieces.remove(at)).is_some()
+    let mut dropped = false;
+    for (pieces, _) in sizes(template) {
+        let each = pieces.iter().enumerate();
+        let lowest = each.max_by_key(|(at, p)| if stacked { (0, *at) } else { (p.y, *at) });
+        if let Some(at) = lowest.map(|(at, _)| at) {
+            pieces.remove(at);
+            dropped = true;
+        }
+    }
+    dropped
 }
 
 /// What the fields of `template` say. A value that the system does not give in time is left out.
@@ -166,9 +187,12 @@ fn values(
     shell: &std::path::Path,
     known: &mut HashMap<Field, String>,
 ) -> HashMap<Field, String> {
+    // Of every size: a new width may take another one, and the values are read only once.
+    let own = [&template.medium, &template.small];
     let fields = template
         .pieces
         .iter()
+        .chain(own.into_iter().flatten().flat_map(|a| &a.pieces))
         .filter_map(|p| match &p.kind {
             PieceKind::Text(text) if p.visible => Some(&text.lines),
             _ => None,

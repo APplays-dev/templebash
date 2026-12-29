@@ -1,36 +1,53 @@
 //! Layout: the pieces of the start screen, where they are and what they hold (BH-set-03, 04).
 
 use egui::{DragValue, Ui};
-use tb_core::change::{Change, TemplateEdit};
+use tb_core::change::{Change, SizeEdit, TemplateEdit};
 use tb_core::id::PieceId;
 use tb_core::settings::Settings;
 use tb_core::template::{
     ArtColor, ArtSource, BoxLine, Charset, LayoutMode, LineStyle, LineValue, MAX_LAYOUT_WIDTH_PX,
     MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_X, MAX_PIECE_Y, MAX_PIECES, MIN_LAYOUT_WIDTH_PX,
-    Piece, PieceKind, STACK_COLUMNS, StackAlign, Template, TextBox,
+    Piece, PieceKind, STACK_COLUMNS, SizeClass, StackAlign, Template, TextBox,
 };
 
 use crate::layout_canvas::{self, name};
 use crate::{Request, SettingsUi, kit, layout_art, layout_box, layout_screen as screen, window};
 
-/// The window widths the layout can be previewed at.
-const PREVIEWS: [(u16, &str); 3] = [(112, "Wide"), (76, "Medium"), (44, "Small")];
+/// The sizes of a template, each edited by itself (BR-start-13).
+const SIZES: [(SizeClass, &str); 3] = [
+    (SizeClass::Wide, "Wide"),
+    (SizeClass::Medium, "Medium"),
+    (SizeClass::Small, "Small"),
+];
 
 /// What the section keeps between frames.
 #[derive(Debug, Default)]
 pub struct State {
     selected: Option<PieceId>,
-    /// Which of [`PREVIEWS`].
-    preview: usize,
+    /// Which of [`SIZES`].
+    size: usize,
     drag: Option<layout_canvas::Drag>,
+}
+
+impl State {
+    /// The size that is edited.
+    pub(crate) fn size(&self) -> SizeClass {
+        SIZES[self.size].0
+    }
 }
 
 /// Said when a built-in template is edited (BR-set-05).
 pub const COPIED: &str = "Built-in templates never change: your change was made to a copy.";
 
+/// Asks for one edit of the size of `template` that is shown.
+fn edit(page: &mut SettingsUi, template: &Template, edit: SizeEdit, out: &mut Vec<Request>) {
+    let edit = TemplateEdit::At(page.layout.size(), edit);
+    apply(page, template, edit, out);
+}
+
 /// Asks for one edit of `template`. Only one in a frame: a second edit of a built-in would make a
 /// second copy.
-fn edit(page: &mut SettingsUi, template: &Template, edit: TemplateEdit, out: &mut Vec<Request>) {
+fn apply(page: &mut SettingsUi, template: &Template, edit: TemplateEdit, out: &mut Vec<Request>) {
     let asked = |r: &Request| matches!(r, Request::Apply(Change::EditTemplate(..)));
     if out.iter().any(asked) {
         return;
@@ -43,13 +60,16 @@ fn edit(page: &mut SettingsUi, template: &Template, edit: TemplateEdit, out: &mu
 }
 
 pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut Vec<Request>) {
-    let template = screen::current(settings);
+    let whole = screen::current(settings);
+    top(ui, page, settings, whole, out);
+    let size = page.layout.size();
+    let shown = screen::sized(whole, size);
+    let template = &shown;
     let there = |id: &PieceId| template.pieces.iter().any(|p| &p.id == id);
     if !page.layout.selected.as_ref().is_some_and(there) {
         page.layout.selected = template.pieces.first().map(|p| p.id.clone());
     }
-    top(ui, page, settings, template, out);
-    let columns = PREVIEWS[page.layout.preview].0;
+    let columns = size.design_columns();
     kit::group(ui, "Layout", |ui| {
         let state = &mut page.layout;
         let change = layout_canvas::show(
@@ -67,8 +87,7 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
         kit::hint(
             ui,
             if stacked {
-                "On a window this small the pieces stack in the order of the list below, so \
-                 dragging is off. Preview as Wide or Medium to drag."
+                "The pieces are in one column, in the order of the list below, so dragging is off."
             } else {
                 "Drag a piece to move it, drag its right or bottom edge to resize it. With the \
                  keyboard: Tab to a piece, arrows move it, Shift and arrows resize it, Delete \
@@ -103,7 +122,7 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
                 kind: PieceKind::Text(next),
                 ..piece.clone()
             };
-            edit(page, template, TemplateEdit::UpdatePiece(piece), out);
+            edit(page, template, SizeEdit::UpdatePiece(piece), out);
         }
     }
     small_windows(ui, page, template, out);
@@ -134,28 +153,51 @@ fn top(
             out.push(Request::Apply(Change::SetStartScreen(on)));
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label("Preview as");
-            for (i, (columns, size)) in PREVIEWS.iter().enumerate() {
-                let label = format!("{size} ({columns})");
-                if kit::choice(ui, page.layout.preview == i, &label).clicked() {
-                    page.layout.preview = i;
+            ui.label("Size");
+            for (i, (size, label)) in SIZES.iter().enumerate() {
+                let label = format!("{label} ({})", size.design_columns());
+                if kit::choice(ui, page.layout.size == i, &label).clicked() {
+                    page.layout.size = i;
                     page.layout.drag = None;
+                }
+            }
+        });
+        let size = page.layout.size();
+        if size == SizeClass::Wide {
+            kit::hint(ui, "Medium and Small follow this size until you edit them.");
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            if template.at(size).automatic {
+                ui.strong("Automatic");
+                ui.label(egui::RichText::new("follows the Wide size").color(kit::DIM));
+            } else {
+                ui.strong("Edited");
+                if kit::button_if(ui, true, "Reset this size").clicked() {
+                    page.layout.drag = None;
+                    apply(page, template, TemplateEdit::ResetSize(size), out);
                 }
             }
         });
     });
 }
 
+/// An id that no size of `template` has.
 fn new_id(template: &Template) -> PieceId {
+    let own = template.medium.iter().chain(&template.small);
+    let taken: Vec<&Piece> = own
+        .flat_map(|own| &own.pieces)
+        .chain(&template.pieces)
+        .collect();
     (1..)
         .map(|n| PieceId::new(format!("piece-{n}")))
-        .find(|id| !template.pieces.iter().any(|p| &p.id == id))
+        .find(|id| !taken.iter().any(|p| &p.id == id))
         .unwrap_or_else(|| PieceId::new("piece"))
 }
 
-/// The first free row under every piece of the wide window.
-fn below(settings: &Settings, template: &Template) -> u16 {
-    screen::placements(template, settings, PREVIEWS[0].0)
+/// The first free row under every piece, in a window `columns` wide.
+fn below(settings: &Settings, template: &Template, columns: u16) -> u16 {
+    screen::placements(template, settings, columns)
         .iter()
         .map(|p| p.rect.origin.row + p.rect.size.rows)
         .max()
@@ -182,6 +224,8 @@ fn pieces(
     out: &mut Vec<Request>,
 ) {
     let count = template.pieces.len();
+    let columns = page.layout.size().design_columns();
+    let whole = screen::current(settings);
     let room = count < MAX_PIECES;
     let mut change = None;
     for (i, piece) in template.pieces.iter().enumerate() {
@@ -211,7 +255,7 @@ fn pieces(
                 response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, &label));
                 response.on_hover_text(label.clone()).clicked()
             };
-            let order = |to| Some(TemplateEdit::ReorderPiece(piece.id.clone(), to));
+            let order = |to| Some(SizeEdit::ReorderPiece(piece.id.clone(), to));
             if small(ui, i > 0, "↑", "Move up") {
                 change = order(i - 1);
             }
@@ -220,16 +264,16 @@ fn pieces(
             }
             if small(ui, room, "Copy", "Copy") {
                 let copy = Piece {
-                    id: new_id(template),
+                    id: new_id(whole),
                     x: (piece.x + 2).min(MAX_PIECE_X),
-                    y: below(settings, template),
+                    y: below(settings, template, columns),
                     ..piece.clone()
                 };
                 page.layout.selected = Some(copy.id.clone());
-                change = Some(TemplateEdit::AddPiece(copy));
+                change = Some(SizeEdit::AddPiece(copy));
             }
             if small(ui, true, "×", "Remove") {
-                change = Some(TemplateEdit::RemovePiece(piece.id.clone()));
+                change = Some(SizeEdit::RemovePiece(piece.id.clone()));
             }
         });
     }
@@ -242,16 +286,16 @@ fn pieces(
         for (label, kind, width) in [("Add a text box", new_box(), 46), ("Add art", art, 36)] {
             if kit::button_if(ui, room, label).clicked() {
                 let piece = Piece {
-                    id: new_id(template),
+                    id: new_id(whole),
                     visible: true,
                     x: 2,
-                    y: below(settings, template),
-                    width,
+                    y: below(settings, template, columns),
+                    width: width.min(columns - 4),
                     height: 0,
                     kind,
                 };
                 page.layout.selected = Some(piece.id.clone());
-                change = Some(TemplateEdit::AddPiece(piece));
+                change = Some(SizeEdit::AddPiece(piece));
             }
         }
     });
@@ -269,7 +313,11 @@ fn number(
     on: bool,
 ) {
     let name = ui.label(label);
-    let field = DragValue::new(value).range(range).speed(0.2);
+    // A hidden piece of a narrow size can be under the range: looking at it must not edit it.
+    let field = DragValue::new(value)
+        .range(range)
+        .clamp_existing_to_range(false)
+        .speed(0.2);
     let response = ui.add_enabled(on, field).labelled_by(name.id);
     kit::ring(ui, &response);
 }
@@ -344,7 +392,7 @@ fn selected_piece(
         (next.width, next.height) = (art.columns, art.rows);
     }
     if &next != piece {
-        edit(page, template, TemplateEdit::UpdatePiece(next), out);
+        edit(page, template, SizeEdit::UpdatePiece(next), out);
     }
 }
 
@@ -362,16 +410,20 @@ fn art_color(ui: &mut Ui, color: &mut ArtColor) {
 
 fn small_windows(ui: &mut Ui, page: &mut SettingsUi, template: &Template, out: &mut Vec<Request>) {
     let mut next = template.layout;
+    let own_size = page.layout.size() != SizeClass::Wide;
     page.pair(
         ui,
         out,
         |ui, _, _| {
             kit::group(ui, "Window width", |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    for (mode, label) in [
+                    let modes = [
                         (LayoutMode::Responsive, "Fill the window"),
                         (LayoutMode::MaxWidth, "Maximum width"),
-                    ] {
+                        (LayoutMode::Stacked, "One column"),
+                    ];
+                    // The wide size stacks by the switch under "Small windows".
+                    for (mode, label) in modes.into_iter().take(2 + usize::from(own_size)) {
                         if kit::choice(ui, next.mode == mode, label).clicked() {
                             next.mode = mode;
                         }
@@ -394,12 +446,19 @@ fn small_windows(ui: &mut Ui, page: &mut SettingsUi, template: &Template, out: &
             });
         },
         |ui, _, _| {
-            kit::group(ui, "Small windows", |ui| {
-                kit::switch(
-                    ui,
-                    &mut next.stack_when_small,
-                    "Stack art and text in one column",
-                );
+            let title = if own_size {
+                "One column"
+            } else {
+                "Small windows"
+            };
+            kit::group(ui, title, |ui| {
+                if !own_size {
+                    kit::switch(
+                        ui,
+                        &mut next.stack_when_small,
+                        "Stack art and text in one column",
+                    );
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Align");
                     for (align, label) in
@@ -410,17 +469,19 @@ fn small_windows(ui: &mut Ui, page: &mut SettingsUi, template: &Template, out: &
                         }
                     }
                 });
-                kit::hint(
-                    ui,
-                    &format!(
+                let when = if own_size {
+                    "In one column, pieces follow the order of the list.".to_owned()
+                } else {
+                    format!(
                         "A small window is narrower than {STACK_COLUMNS} columns. Pieces then \
                          follow the order of the list, one under the other."
-                    ),
-                );
+                    )
+                };
+                kit::hint(ui, &when);
             });
         },
     );
     if next != template.layout {
-        edit(page, template, TemplateEdit::Layout(next), out);
+        edit(page, template, SizeEdit::Layout(next), out);
     }
 }

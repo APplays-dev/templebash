@@ -5,12 +5,12 @@ use egui::{
     CursorIcon, Id, Key, Modifiers, Pos2, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui,
     Vec2, WidgetInfo, pos2, style::ScrollAnimation, vec2,
 };
-use tb_core::change::TemplateEdit;
+use tb_core::change::SizeEdit;
 use tb_core::geom::CellRect;
 use tb_core::id::PieceId;
 use tb_core::settings::Settings;
 use tb_core::template::{
-    ArtSource, DESIGN_COLUMNS, MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_Y, Piece, PieceKind,
+    ArtSource, MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_Y, Piece, PieceKind, SizeClass,
     Template,
 };
 
@@ -71,7 +71,8 @@ fn changed(
         PieceKind::Text(_) => {
             if wide {
                 let cols = plus(from.size.cols, dcol, 1, u16::MAX);
-                let design = f32::from(cols) * f32::from(DESIGN_COLUMNS) / f32::from(area.width);
+                let of = SizeClass::of(columns).design_columns();
+                let design = f32::from(cols) * f32::from(of) / f32::from(area.width);
                 next.width = (design.round() as u16).clamp(10, MAX_PIECE_WIDTH);
             }
             if tall {
@@ -145,7 +146,7 @@ pub fn show(
     settings: &Settings,
     template: &Template,
     columns: u16,
-) -> Option<TemplateEdit> {
+) -> Option<SizeEdit> {
     // An undo can take away what is being dragged.
     if drag
         .as_ref()
@@ -342,7 +343,7 @@ pub fn show(
             }
             if gone || !ui.input(|i| i.pointer.primary_down()) {
                 if d.now != *piece {
-                    edit = Some(TemplateEdit::UpdatePiece(d.now.clone()));
+                    edit = Some(SizeEdit::UpdatePiece(d.now.clone()));
                 }
                 *drag = None;
             }
@@ -401,7 +402,7 @@ fn keys(
     columns: u16,
     piece: &Piece,
     from: CellRect,
-) -> Option<TemplateEdit> {
+) -> Option<SizeEdit> {
     // Without this the arrows would move the focus instead.
     ui.memory_mut(|m| {
         m.set_focus_lock_filter(
@@ -418,7 +419,7 @@ fn keys(
             || i.consume_key(Modifiers::NONE, Key::Backspace)
     });
     if delete {
-        return Some(TemplateEdit::RemovePiece(piece.id.clone()));
+        return Some(SizeEdit::RemovePiece(piece.id.clone()));
     }
     for (shift, dcol, drow) in arrows(ui) {
         if (dcol, drow) == (0, 0) {
@@ -436,7 +437,7 @@ fn keys(
         };
         let next = changed(template, settings, columns, piece, from, handle, dcol, drow);
         if &next != piece {
-            return Some(TemplateEdit::UpdatePiece(next));
+            return Some(SizeEdit::UpdatePiece(next));
         }
     }
     None

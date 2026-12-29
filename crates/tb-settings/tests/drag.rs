@@ -1,9 +1,11 @@
 //! A drag on the Layout canvas that the pointer or another window interrupts.
 
-use tb_core::change::{Change, TemplateEdit};
+use tb_core::change::{Change, SizeEdit, TemplateEdit};
 use tb_core::id::{PieceId, TemplateId};
 use tb_core::settings::Settings;
-use tb_core::template::{BoxLine, Layout, LineValue, Piece, PieceKind, Template, TextBox};
+use tb_core::template::{
+    BoxLine, Layout, LineValue, Piece, PieceKind, SizeClass, Template, TextBox,
+};
 use tb_settings::egui::{self, Event, PointerButton, Pos2, RawInput, Rect, vec2};
 use tb_settings::{History, Request, Section, SettingsUi};
 
@@ -38,6 +40,8 @@ impl Window {
             name: "Mine".into(),
             layout: Layout::default(),
             pieces: vec![piece],
+            medium: None,
+            small: None,
         };
         let context = egui::Context::default();
         context.enable_accesskit();
@@ -84,9 +88,10 @@ impl Window {
         let saved = requests
             .into_iter()
             .filter_map(|request| match request {
-                Request::Apply(Change::EditTemplate(_, TemplateEdit::UpdatePiece(piece))) => {
-                    Some(piece)
-                }
+                Request::Apply(Change::EditTemplate(
+                    _,
+                    TemplateEdit::At(SizeClass::Wide, SizeEdit::UpdatePiece(piece)),
+                )) => Some(piece),
                 _ => None,
             })
             .collect();

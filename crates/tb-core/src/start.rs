@@ -9,8 +9,8 @@ use crate::geom::GridSize;
 use crate::id::ArtId;
 use crate::layout::{self, Placed};
 use crate::template::{
-    ArtColor, ArtSource, Field, Fill, LineStyle, LineValue, Piece, PieceKind, StackAlign, Template,
-    TextAlign, TextBox,
+    ArtColor, ArtSource, Field, Fill, LineStyle, LineValue, Piece, PieceKind, SizeClass,
+    StackAlign, Template, TextAlign, TextBox,
 };
 
 /// The second cell of a wide character.
@@ -193,7 +193,8 @@ pub fn compose(screen: &Screen<'_>) -> Canvas {
 /// One pass, with some pieces of art replaced. Also returns the art it drew.
 fn draw(screen: &Screen<'_>, smaller: &HashMap<ArtId, ArtId>) -> (Canvas, Vec<ArtId>) {
     let template = screen.template;
-    let area = layout::area(&template.layout, screen.columns, screen.cell_width);
+    let arranged = template.at(SizeClass::of(screen.columns));
+    let area = layout::area(arranged.layout, screen.columns, screen.cell_width);
     let mut blocks: HashMap<_, Canvas> = HashMap::new();
     let mut used = Vec::new();
     let placed = layout::place(
@@ -216,7 +217,7 @@ fn draw(screen: &Screen<'_>, smaller: &HashMap<ArtId, ArtId>) -> (Canvas, Vec<Ar
                 }
                 PieceKind::Text(text) => {
                     let centred = area.stacked
-                        && template.layout.stack_align == StackAlign::Center
+                        && arranged.layout.stack_align == StackAlign::Center
                         && text.border == LineStyle::None;
                     let align = if centred {
                         TextAlign::Center

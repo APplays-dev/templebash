@@ -3,17 +3,17 @@
 
 use std::sync::LazyLock;
 
-use crate::color::{ColorRole, Rgb};
-use crate::id::{ArtId, PieceId, TemplateId, ThemeId};
-use crate::template::{
-    ArtColor, ArtSource, BoxLine, Charset, Field, Layout, LineStyle, LineValue, Piece, PieceKind,
-    Template, TextAlign, TextBox,
-};
+use crate::color::Rgb;
+use crate::id::{ArtId, TemplateId, ThemeId};
+use crate::template::Template;
 use crate::theme::{CursorShape, CursorStyle, Theme, ThemeColors};
+
+#[path = "builtin_templates.rs"]
+mod builtin_templates;
 
 /// The theme and the template of new settings, which also stand in for one that is gone.
 pub const DEFAULT_THEME: &str = "midnight";
-pub const DEFAULT_TEMPLATE: &str = "center-top";
+pub const DEFAULT_TEMPLATE: &str = "columns";
 
 pub fn default_theme() -> &'static Theme {
     let found = themes().iter().find(|t| t.id.as_str() == DEFAULT_THEME);
@@ -33,9 +33,10 @@ pub fn themes() -> &'static [Theme] {
     &THEMES
 }
 
-/// Art left, Art right, Above centred, Rounded box, Wide banner, Symbols and 3 boxes.
+/// The six of 0.5.0 (Art left, Art right, Above centred, Rounded box, Wide banner, Symbols and
+/// 3 boxes), then Three columns, Side note, Small card, Twin cards, Art below and Dashboard.
 pub fn templates() -> &'static [Template] {
-    static TEMPLATES: LazyLock<Vec<Template>> = LazyLock::new(build_templates);
+    static TEMPLATES: LazyLock<Vec<Template>> = LazyLock::new(builtin_templates::build);
     &TEMPLATES
 }
 
@@ -76,7 +77,7 @@ fn build_themes() -> Vec<Theme> {
                     Rgb::hex(0x000000),
                 ],
             },
-            template: TemplateId::new("side-left"),
+            template: TemplateId::new("note"),
             art: ArtId::new("daylight-sun"),
             cursor: CursorStyle {
                 shape: CursorShape::Bar,
@@ -120,7 +121,7 @@ fn build_themes() -> Vec<Theme> {
                     Rgb::hex(0xffffff),
                 ],
             },
-            template: TemplateId::new("center-top"),
+            template: TemplateId::new("columns"),
             art: ArtId::new("midnight-moon"),
             cursor: CursorStyle {
                 shape: CursorShape::Block,
@@ -164,7 +165,7 @@ fn build_themes() -> Vec<Theme> {
                     Rgb::hex(0x000000),
                 ],
             },
-            template: TemplateId::new("boxed"),
+            template: TemplateId::new("card"),
             art: ArtId::new("organic-leaf"),
             cursor: CursorStyle {
                 shape: CursorShape::Underline,
@@ -208,7 +209,7 @@ fn build_themes() -> Vec<Theme> {
                     Rgb::hex(0xffffff),
                 ],
             },
-            template: TemplateId::new("wide-banner"),
+            template: TemplateId::new("twin-cards"),
             art: ArtId::new("mars-planet"),
             cursor: CursorStyle {
                 shape: CursorShape::Block,
@@ -252,7 +253,7 @@ fn build_themes() -> Vec<Theme> {
                     Rgb::hex(0xffffff),
                 ],
             },
-            template: TemplateId::new("side-right"),
+            template: TemplateId::new("art-below"),
             art: ArtId::new("forest-pine"),
             cursor: CursorStyle {
                 shape: CursorShape::Slanted,
@@ -261,199 +262,5 @@ fn build_themes() -> Vec<Theme> {
                 trail: true,
             },
         },
-    ]
-}
-
-/// The theme's own art.
-fn theme_art() -> Piece {
-    art_piece(ArtSource::Theme, ArtColor::Theme, (0, 0), (36, 14))
-}
-
-fn art_piece(source: ArtSource, color: ArtColor, at: (u16, u16), size: (u16, u16)) -> Piece {
-    Piece {
-        id: PieceId::new("art"),
-        visible: true,
-        x: at.0,
-        y: at.1,
-        width: size.0,
-        height: size.1,
-        kind: PieceKind::Art {
-            source,
-            charset: Charset::Ascii,
-            color,
-        },
-    }
-}
-
-fn box_piece(id: &str, at: (u16, u16), width: u16, text: TextBox) -> Piece {
-    Piece {
-        id: PieceId::new(id),
-        visible: true,
-        x: at.0,
-        y: at.1,
-        width,
-        height: 0,
-        kind: PieceKind::Text(text),
-    }
-}
-
-fn line(label: &str, field: Field) -> BoxLine {
-    BoxLine {
-        label: label.into(),
-        value: LineValue::Field(field),
-    }
-}
-
-/// App name, then OS, shell and window size.
-fn info() -> TextBox {
-    TextBox {
-        lines: vec![
-            line("", Field::App),
-            line("OS", Field::Os),
-            line("Shell", Field::Shell),
-            line("Window", Field::TerminalSize),
-        ],
-        ..TextBox::default()
-    }
-}
-
-fn titled(title: &str, color: ColorRole, lines: Vec<BoxLine>) -> TextBox {
-    TextBox {
-        title: title.into(),
-        border: LineStyle::Thin,
-        border_color: color,
-        title_color: color,
-        label_color: color,
-        lines,
-        ..TextBox::default()
-    }
-}
-
-fn template(id: &str, name: &str, pieces: Vec<Piece>) -> Template {
-    Template {
-        id: TemplateId::new(id),
-        name: name.into(),
-        layout: Layout::default(),
-        pieces,
-    }
-}
-
-fn build_templates() -> Vec<Template> {
-    vec![
-        template(
-            "side-left",
-            "Art left",
-            vec![theme_art(), box_piece("info", (40, 3), 60, info())],
-        ),
-        template(
-            "side-right",
-            "Art right",
-            vec![
-                box_piece("info", (0, 3), 50, info()),
-                Piece {
-                    x: 54,
-                    ..theme_art()
-                },
-            ],
-        ),
-        template(
-            "center-top",
-            "Above, centred",
-            vec![
-                art_piece(ArtSource::Theme, ArtColor::Theme, (34, 0), (44, 13)),
-                box_piece(
-                    "info",
-                    (28, 14),
-                    56,
-                    TextBox {
-                        align: TextAlign::Center,
-                        ..info()
-                    },
-                ),
-            ],
-        ),
-        template(
-            "boxed",
-            "Rounded box",
-            vec![
-                art_piece(ArtSource::Theme, ArtColor::Theme, (0, 0), (28, 15)),
-                box_piece(
-                    "info",
-                    (32, 0),
-                    60,
-                    TextBox {
-                        border: LineStyle::Rounded,
-                        ..info()
-                    },
-                ),
-            ],
-        ),
-        template(
-            "wide-banner",
-            "Wide banner",
-            vec![
-                art_piece(ArtSource::Theme, ArtColor::Theme, (0, 0), (64, 14)),
-                box_piece("info", (0, 15), 112, info()),
-            ],
-        ),
-        template(
-            "sym-boxes",
-            "Symbols and 3 boxes",
-            vec![
-                art_piece(
-                    ArtSource::Piece(ArtId::new("temple-small")),
-                    ArtColor::Role(ColorRole::Accent),
-                    (0, 0),
-                    (38, 17),
-                ),
-                box_piece(
-                    "hardware",
-                    (42, 0),
-                    46,
-                    titled(
-                        "Hardware",
-                        ColorRole::Blue,
-                        vec![
-                            line("Host", Field::Host),
-                            line("CPU", Field::Cpu),
-                            line("GPU", Field::Gpu),
-                            line("Memory", Field::Memory),
-                            line("Disk", Field::Disk),
-                        ],
-                    ),
-                ),
-                box_piece(
-                    "software",
-                    (42, 7),
-                    46,
-                    titled(
-                        "Software",
-                        ColorRole::Magenta,
-                        vec![
-                            line("OS", Field::Os),
-                            line("Kernel", Field::Kernel),
-                            line("Shell", Field::Shell),
-                            line("Theme", Field::ThemeName),
-                        ],
-                    ),
-                ),
-                box_piece(
-                    "session",
-                    (42, 13),
-                    46,
-                    titled(
-                        "Session",
-                        ColorRole::Green,
-                        vec![
-                            line("Uptime", Field::Uptime),
-                            line("Load", Field::Load),
-                            line("Processes", Field::Processes),
-                            line("Terminal", Field::TerminalSize),
-                            line("", Field::ColorDots),
-                        ],
-                    ),
-                ),
-            ],
-        ),
     ]
 }

@@ -60,6 +60,8 @@ impl Window {
             name: "Mine".into(),
             layout: Layout::default(),
             pieces: vec![words("top", 0), words("low", 6), art()],
+            medium: None,
+            small: None,
         };
         let context = egui::Context::default();
         context.enable_accesskit();

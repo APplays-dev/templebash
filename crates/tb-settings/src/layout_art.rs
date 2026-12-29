@@ -66,14 +66,14 @@ fn size_name(size: ArtSize) -> &'static str {
 /// A drawing of `art` alone, no wider than the room there is.
 pub fn drawing(ui: &mut Ui, settings: &Settings, art: &TextArt) {
     let theme = themes::current(settings);
-    let alone = Template {
-        id: TemplateId::new("drawing"),
-        name: String::new(),
-        layout: Layout {
+    let alone = Template::new(
+        TemplateId::new("drawing"),
+        String::new(),
+        Layout {
             stack_when_small: false,
             ..Layout::default()
         },
-        pieces: vec![Piece {
+        vec![Piece {
             id: tb_core::id::PieceId::new("art"),
             visible: true,
             x: 0,
@@ -86,7 +86,7 @@ pub fn drawing(ui: &mut Ui, settings: &Settings, art: &TextArt) {
                 color: ArtColor::Theme,
             },
         }],
-    };
+    );
     let canvas = screen::compose(&alone, settings, art.columns);
     let width = ((ui.available_width() - 16.0) / f32::from(art.columns)).clamp(1.5, 5.0);
     let (_, height) = screen::font(ui.painter(), width);
