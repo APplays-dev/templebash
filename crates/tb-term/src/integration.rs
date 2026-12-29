@@ -1,5 +1,7 @@
-//! Which shell to run, and how bash and zsh learn to print prompt marks. The user's files are not
-//! edited: a temporary startup file runs theirs first and then adds the marks.
+//! Which shell to run, and how it learns to print prompt marks. The user's files are not edited:
+//! bash and zsh get a temporary startup file that runs theirs first and then adds the marks, Command
+//! Prompt gets them around its `PROMPT` variable, and PowerShell is told to wrap its prompt function
+//! once the profile has run.
 
 use std::ffi::OsString;
 use std::fs;
@@ -87,6 +89,67 @@ __tb_preexec() { print -n '\e]133;C\a' }
 precmd_functions+=(__tb_precmd)
 preexec_functions+=(__tb_preexec)
 "#;
+
+/// Command Prompt's codes for the marks before and after the prompt; `$e` is Escape.
+const CMD_START: &str = r"$e]133;A$e\";
+const CMD_INPUT: &str = r"$e]133;B$e\";
+
+/// A prompt function around the one PowerShell has after the profile. A command given this way is
+/// not a script file, so the execution policy stays out of it. The `Write-Error` hands `$?` on to the
+/// user's own prompt, and `PS>` is what PowerShell shows for a prompt that returns nothing.
+const POWERSHELL: &str = "\
+$global:__tbPrompt = $function:prompt; \
+function global:prompt { \
+$ok = $?; \
+$esc = [string][char]27; $bel = [string][char]7; \
+if (-not $ok) { Write-Error 'failed' -ErrorAction Ignore }; \
+$text = [string](& $global:__tbPrompt); \
+if (-not $text) { $text = 'PS>' }; \
+$esc + ']133;A' + $bel + $text + $esc + ']133;B' + $bel \
+}";
+
+/// The user's prompt, or Command Prompt's own, between the marks.
+fn cmd_prompt(user: Option<OsString>) -> OsString {
+    let user = user.filter(|p| !p.is_empty());
+    let mut user = user.map_or_else(|| "$P$G".into(), |p| p.to_string_lossy().into_owned());
+    // templebash started from one of its own views: the marks are there already.
+    if user.contains("]133;B") {
+        return user.into();
+    }
+    // A lone `$` at the end would swallow the mark's `$e`.
+    if user.bytes().rev().take_while(|&b| b == b'$').count() % 2 == 1 {
+        user.pop();
+    }
+    format!("{CMD_START}{user}{CMD_INPUT}").into()
+}
+
+/// [`inject`] for Command Prompt and PowerShell, which need no files. They mark their prompt and not
+/// the start of a command.
+///
+/// `None` leaves the command alone: another shell, or one told to run something.
+pub(crate) fn inject_prompt(command: &ShellCommand) -> Option<ShellCommand> {
+    let quiet =
+        |a: &OsString| a.eq_ignore_ascii_case("-NoLogo") || a.eq_ignore_ascii_case("-NoProfile");
+    let mut out = command.clone();
+    match name(command).as_str() {
+        "cmd" if command.args.is_empty() => {
+            let user = command
+                .env
+                .iter()
+                .rev()
+                .find(|(k, _)| k.eq_ignore_ascii_case("PROMPT"))
+                .map(|(_, v)| v.clone())
+                .or_else(|| std::env::var_os("PROMPT"));
+            out.env.push(("PROMPT".into(), cmd_prompt(user)));
+        }
+        "powershell" | "pwsh" if command.args.iter().all(quiet) => {
+            out.args
+                .extend(["-NoExit", "-Command", POWERSHELL].map(OsString::from));
+        }
+        _ => return None,
+    }
+    Some(out)
+}
 
 fn name(command: &ShellCommand) -> String {
     command
@@ -299,5 +362,64 @@ mod tests {
             );
         }
         assert_eq!(bash_beside_git([root.path().join("usr")].into_iter()), None);
+    }
+
+    fn run(program: &str, args: &[&str], env: &[(&str, &str)]) -> ShellCommand {
+        ShellCommand {
+            program: program.into(),
+            args: args.iter().map(OsString::from).collect(),
+            env: env.iter().map(|&(k, v)| (k.into(), v.into())).collect(),
+            cwd: None,
+        }
+    }
+
+    // Bugs: the user's prompt is lost; a `$` at its end swallows the mark, which then shows as text.
+    #[test]
+    fn command_prompt_keeps_the_users_prompt_between_the_marks() {
+        let prompt = |user: &str| {
+            let out = inject_prompt(&run("cmd.exe", &[], &[("Prompt", user)])).unwrap();
+            out.env.last().unwrap().1.to_str().unwrap().to_owned()
+        };
+        let marked = |user: &str| format!(r"$e]133;A$e\{user}$e]133;B$e\");
+        assert_eq!(prompt("$T$_me$G"), marked("$T$_me$G"));
+        assert_eq!(prompt(""), marked("$P$G"));
+        assert_eq!(prompt("cost$$"), marked("cost$$"));
+        assert_eq!(prompt("cost$"), marked("cost"));
+        // A view of templebash started from another of its views.
+        assert_eq!(prompt(&marked("$G")), marked("$G"));
+    }
+
+    // Bug: a shell told to run something gets arguments added, and runs something else or stays.
+    #[test]
+    fn only_an_interactive_windows_shell_is_changed() {
+        let pwsh = inject_prompt(&run("pwsh.exe", &["-nologo"], &[])).unwrap();
+        assert_eq!(pwsh.args[..3], ["-nologo", "-NoExit", "-Command"]);
+        // A double quote would need escaping on the way through the command line.
+        assert!(!pwsh.args[3].to_str().unwrap().contains('"'));
+        for command in [
+            run("cmd.exe", &["/c", "dir"], &[]),
+            run("powershell.exe", &["-File", "a.ps1"], &[]),
+            run("wsl.exe", &[], &[]),
+        ] {
+            assert_eq!(inject_prompt(&command), None);
+        }
+    }
+
+    // Bug: the wrapper loses the user's prompt function, or the `$?` that it shows.
+    #[cfg(windows)]
+    #[test]
+    fn powershell_keeps_the_users_prompt_and_status() {
+        let script = format!(
+            "function prompt {{ \"mine $? \" }}; {POWERSHELL}; prompt; \
+             Get-Item no-such-file -ErrorAction SilentlyContinue; prompt"
+        );
+        let output = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .output()
+            .unwrap();
+        let shown = String::from_utf8_lossy(&output.stdout);
+        let marked = |text: &str| format!("\x1b]133;A\x07{text}\x1b]133;B\x07");
+        assert!(shown.contains(&marked("mine True ")), "{shown:?}");
+        assert!(shown.contains(&marked("mine False ")), "{shown:?}");
     }
 }

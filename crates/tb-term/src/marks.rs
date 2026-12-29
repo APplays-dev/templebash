@@ -314,6 +314,14 @@ impl Prompt {
         self.unanswered = true;
         self.untouched = false;
     }
+
+    /// Enter went to a shell that does not mark when a command runs: at its prompt, one runs now,
+    /// until the next prompt.
+    pub(crate) fn entered(&mut self) {
+        if self.phase == Phase::Input {
+            self.phase = Phase::Running;
+        }
+    }
 }
 
 #[cfg(test)]
