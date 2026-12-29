@@ -18,9 +18,14 @@ fn open(path: &Path) -> Store {
     Store::open(path.to_owned(), Arc::new(ManualClock::default())).0
 }
 
+/// A copy whose medium and small sizes are automatic; a built-in template arranges both itself.
 fn copy(store: &mut Store, of: &str) -> TemplateId {
     let change = Change::DuplicateTemplate(TemplateId::new(of));
-    store.apply(change).unwrap().new_template.unwrap()
+    let id = store.apply(change).unwrap().new_template.unwrap();
+    for size in [SizeClass::Medium, SizeClass::Small] {
+        edit(store, &id, TemplateEdit::ResetSize(size));
+    }
+    id
 }
 
 fn mine(store: &Store) -> Template {
@@ -61,7 +66,12 @@ fn a_size_does_not_jump_when_it_becomes_own() {
                 edit(&mut store, &id, harmless(&before, size));
                 let after = mine(&store);
                 assert!(!after.at(size).automatic);
-                let drawn = |t: &Template| layout::arrange(t, columns);
+                // Pieces never overlap, so the order they are painted in does not show.
+                let drawn = |t: &Template| {
+                    let mut placed = layout::arrange(t, columns);
+                    placed.sort_by(|a, b| a.piece.as_str().cmp(b.piece.as_str()));
+                    placed
+                };
                 assert_eq!(drawn(&after), drawn(&before), "{id:?} {mode:?} {size:?}");
             }
         }
