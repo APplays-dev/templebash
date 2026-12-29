@@ -1,9 +1,10 @@
-Rev: 8 | Updated: 2026-12-30
+Rev: 9 | Updated: 2026-12-30
 
 # Interface contract
 
 What each crate offers the others. The code holds the full signatures and docs; this file fixes
 the decisions between crates. Changing a public signature needs the coordinator's approval.
+Parts marked (0.6.0) are being built by the slices in `overview.md`; until a slice is merged the code is as 0.5.0.
 
 ## Versions
 
@@ -47,12 +48,12 @@ Dependencies: every library depends on `tb-core` only (of ours). `tb-app` depend
 | `input` | `Key`, `Modifiers`, `KeyEvent`, `MouseEvent`, `MouseKind`, `MouseButton`, `CellSide`, `COMMAND` (Cmd on macOS, else Ctrl) |
 | `action` | `Action`, `Direction`, `KeyChord`, `Shortcut`, `default_shortcuts()` (Ctrl+Shift on Linux and Windows, Cmd on macOS; bash keeps its Alt keys, BR-term-16) |
 | `theme` | `Theme`, `ThemeColors` (with `ansi: [Rgb; 16]`, `role()`), `CursorStyle`, `CursorShape` |
-| `template` | `Template`, `Layout`, `LayoutMode`, `Piece`, `PieceKind`, `TextBox`, `BoxLine`, `Field`, `LineStyle`, `Fill`, limits (`MAX_PIECE_*`, `MIN_LAYOUT_WIDTH_PX`, `MAX_LAYOUT_WIDTH_PX`) |
+| `template` | `Template`, `SizeClass`, `Arrangement`, `Arranged` (0.6.0, "Sizes" below), `Layout`, `LayoutMode`, `Piece`, `PieceKind`, `TextBox`, `BoxLine`, `Field`, `LineStyle`, `Fill`, limits (`MAX_PIECE_*`, `MIN_LAYOUT_WIDTH_PX`, `MAX_LAYOUT_WIDTH_PX`) |
 | `art` | `TextArt`, the JSON of `docs/design-system/art`, unknown keys rejected; `library()` is the pieces built into the program; `MIN_PICTURE_WIDTH`, `MAX_PICTURE_WIDTH`, `MAX_PICTURE_NAME` |
 | `settings` | `Settings` (serde, missing keys take defaults), `CursorSettings`, `WindowSettings`, `PaneStyle`, `ShellChoice`; limits `MIN_FONT_SIZE`, `MAX_FONT_SIZE`, `MIN_CURSOR_SPEED`, `MAX_CURSOR_SPEED`, `MAX_BLUR` |
-| `change` | `Change`, `ThemeEdit`, `TemplateEdit`, `ColorSlot` |
+| `change` | `Change`, `ThemeEdit`, `TemplateEdit`, `SizeEdit` (0.6.0), `ColorSlot` |
 | `builtin` | `themes()`, `templates()`; `DEFAULT_THEME`, `DEFAULT_TEMPLATE`, `default_theme()`, `default_template()` (new settings, and what stands in for one that is gone) |
-| `layout` | `arrange(&Template, columns) -> Vec<Placed>`, `area(&Layout, columns, cell_width) -> Area`, `place(&Template, columns, cell_width, size) -> Vec<Placed>` |
+| `layout` | `arrange(&Template, columns) -> Vec<Placed>`, `area(&Layout, columns, cell_width) -> Area`, `place(&Template, columns, cell_width, size) -> Vec<Placed>`, `settled(&Template, SizeClass) -> Arrangement` (0.6.0) |
 | `start` | `compose(&Screen) -> Canvas`: the start screen as cells with colour roles |
 
 ### Grid snapshot
@@ -64,11 +65,58 @@ Dependencies: every library depends on `tb-core` only (of ours). `tb-app` depend
   needs no new snapshot. `tb-term` turns colours a program redefined (OSC 4, 10, 11) into `Rgb`.
 - The start screen's accent and faint are `Rgb`, the theme's own. A theme change before the first
   command draws it again (on Windows, where rows must not move, only recolours it); after a command
-  what is drawn keeps those colours.
+  what is drawn keeps those colours and that template, also when a new width rearranges it.
 - `Attrs`: bold, dim, italic, strikeout, inverse, hidden. Underline is separate, with its own colour.
 - A wide character is a `Wide` cell then a `Spacer` cell. Combining marks are in `combining`.
 - Cursor: `pos`, `visible`, and `shape`/`blink` only when the program asked.
 - Selection: viewport cells, inclusive, clipped to the screen, `block` for rectangles.
+
+### Sizes (0.6.0; BH-start-05, BR-start-13 to 18)
+
+```rust
+enum SizeClass { Wide, Medium, Small }
+  SizeClass::of(columns: u16) -> SizeClass      // 100 or more, 60 to 99, under 60: the view's own width
+  design_columns(self) -> u16                   // 112, 76, 44: what x and width of its pieces count in
+struct Arrangement { layout: Layout, pieces: Vec<Piece> }
+struct Template { id, name, layout, pieces,     // as before: the wide size
+                  medium: Option<Arrangement>, small: Option<Arrangement> }   // None: automatic
+struct Arranged<'a> { layout: &'a Layout, pieces: &'a [Piece], design_columns: u16, automatic: bool }
+  Template::new(id, name, layout, pieces) -> Template          // both others automatic
+  Template::at(&self, SizeClass) -> Arranged<'_>
+LayoutMode::{Responsive, MaxWidth, Stacked}     // Stacked: always one column
+enum TemplateEdit { Name(String), At(SizeClass, SizeEdit), ResetSize(SizeClass) }
+enum SizeEdit { Layout(..), AddPiece(..), UpdatePiece(..), RemovePiece(..), ReorderPiece(..) }   // as TemplateEdit had
+```
+
+- `arrange`, `place` and `start::compose` keep their signatures. They pick the size from `columns` through
+  `at` and scale by its `design_columns`. Nothing else reads `medium` or `small`.
+- An automatic size gives the wide pieces with 112 design columns, so it is drawn exactly as 0.5.0 draws
+  that width. There is no second arranging rule.
+- Each own size holds full copies of its pieces, text and art too. A piece keeps its `PieceId` in every size,
+  but a size may have pieces the others lack.
+- The first edit of an automatic size makes it own: the store puts in `layout::settled`, today's placement at
+  76 or 44 columns written as positions (`Stacked` when it was stacked; order, hidden pieces and height 0
+  kept), and then makes the edit. The look at the design width does not jump.
+- `stack_when_small` counts only for the wide size and what follows it. The store keeps it false in own
+  medium and small sizes.
+- `ResetSize(Medium | Small)` makes the size automatic again; `ResetSize(Wide)` is `StoreError::Invalid`.
+  Limits, repair and "remove this picture" go over all sizes. The 800 ms merge key holds the size, so edits
+  of two sizes are two undo steps. Undo itself is unchanged: it restores whole settings.
+- Editing any size of a built-in edits a copy, with the built-in's three sizes in it.
+
+File form, by `#[serde(from, into)]` on a private file struct in `template.rs`:
+
+- All sizes automatic: byte for byte the 0.5.0 form. Old files load unchanged as the wide size, and an older
+  version reads the new file.
+- Any own size: `layout.mode` is `"by_size"`, the real mode is beside it in `wide_mode`, and `medium` and
+  `small` hold `{layout, pieces}`. 0.4.0 to 0.5.0 do not know that mode, so they skip only this template,
+  show center-top for it and write it back untouched (`tb-store/src/newer.rs`,
+  `tests/newer_template.rs`). `"stacked"` has the same effect. `SETTINGS_VERSION` stays.
+- Reading takes `medium` and `small` also without `"by_size"`; `"by_size"` without `wide_mode` is responsive.
+
+Rejected: three whole templates per size under one id (three places for the name); only differences from the
+wide size (an edit of wide would change the others, against BR-start-13); plain new fields (0.5.0 drops them
+on save); a new `SETTINGS_VERSION` (0.5.0 would refuse the whole file).
 
 ## tb-term (slice 2)
 
@@ -80,7 +128,8 @@ view.send_key(&KeyEvent) -> Result<(), TermError>
 view.send_mouse(&MouseEvent) -> Result<MouseOutcome, TermError>   // SentToProgram | Handled | Ignored
 view.paste_needs_confirmation(&str) -> bool
 view.paste(&str) -> Result<(), TermError>
-view.open_with(compose), reopen_with(compose), has_opening()   // start screen, until a command runs
+view.open_with(compose), reopen_with(compose), has_opening()   // start screen; has_opening: no command has run
+compose: FnMut(Space) -> Vec<u8>;  Space { size: GridSize, rows: u16 }   // 0.6.0: rows is the most it may take
 view.recolor_opening(&[(Rgb, Rgb)])              // its fixed colours, where it stands
 view.feed_output(&[u8])                          // start screen; the shell does not see it
 view.has_program_output()                        // the program has printed something to see
@@ -108,6 +157,54 @@ ShellCommand::system_default_is_command_prompt() -> bool   // Windows without th
   prompt), so Enter at a prompt stands for the start of a command and the next prompt for its end. A
   prompt replaced later in the session sends no marks: the view then counts as busy and asks.
 - On Windows, and in these two shells anywhere, a new prompt mark turns bracketed paste off.
+
+### The start screen in the grid (0.6.0; BH-start-15, BR-start-16)
+
+Only the event-loop thread touches the grid; the reader thread only fills a queue. So nothing changes the grid
+during a resize. What can be late is output the shell wrote for the old size, or before it saw a change.
+
+`View::resize` does this in one call, for each new size, before the pty hears of it:
+
+1. **Find.** The block is the run of rows from the very top of the scrollback whose first cell has the tag, with
+   their wrapped rows. Its text, wraps joined and end spaces dropped, must equal what was last drawn.
+2. **Lift.** Take those rows out, so that they are never reflowed. The cursor, `saved_cursor` and
+   `prompt.start` go up by the same number of rows.
+3. **Resize.** `Term::resize` reflows only what the shell and programs wrote, as in any terminal.
+4. **Lay.** Put the block composed for the new width on top, and move the three back down by its rows. Rows that
+   no longer fit go to the scrollback. The selection is dropped. Then `pty.resize`.
+
+The rows below the block are moved as whole rows, never written again, so none is lost, repeated or reordered.
+The block's last row must be on the screen, so at most one screen of rows is moved.
+
+| How it is laid | When |
+|---|---|
+| **Free**: as many rows as it needs | no command has run (as 0.5.0); or on Unix, main screen, a marked prompt, the shell in front, and a shell that marks its commands |
+| **Held**: as many rows as it had; composed for at most that many, blank rows fill up | a program is running; a shell without marks, or PowerShell, after a command; Windows |
+| Not at all | the alternate screen is up: the main grid cannot be reached. The block reflows as text meanwhile |
+
+- Held keeps every row below at its number. A Free lay follows at the next marked prompt, after the 200 ms
+  settle time, when the last one was Held or skipped. Where Free is never allowed, Held is the end state, so
+  the block never gets taller there and may leave out its lowest pieces.
+- After the alternate screen the block may have been wrapped; step 1 joins the wraps, so it is still found.
+- **Gives up for good** (the block is ordinary output from then on): the text differs, because a program wrote
+  into it or erased it or the scrollback limit cut it, or no tag is left.
+- **Leaves it for now**: its last row is above the screen (scrolled out, Ctrl+L), or the cursor is in it.
+- `Mark::Running`, and Enter in shells without marks, set `opening.ran` instead of dropping the block.
+  `has_opening`, `reopen_with` and `recolor_opening` still end there. `drop_stale` also runs only before that:
+  after a command it could take real output for a stale copy.
+
+**BR-start-16 cannot be promised with a free height at all times.** A program that places text by row number
+(ConPTY always does, and full-screen programs that stay on the main screen) would write over other rows if the
+block grew or shrank above it, and the terminal cannot tell such a program from others. Held is the nearest
+safe behaviour. Copies of a wrapped prompt line that a shell leaves behind after a resize are the shell's own,
+as in every terminal.
+
+**Windows** must be proven on its CI runner first: ConPTY may draw its whole screen again after a resize, and it
+does not know of the block. If it does, Windows keeps the 0.5.0 behaviour (reflow only) and the slice reports it.
+
+Rejected: composing again after 200 ms of stillness (not live, and the block wraps meanwhile); drawing the block
+as a layer outside the grid (it could not scroll away or be selected, BR-start-01); clearing and asking the
+shell to draw again (loses output); waiting for the program to end (nothing moves during a long command).
 
 ## tb-render (slice 3)
 
@@ -164,8 +261,9 @@ import_theme(&str) -> Result<Theme, ThemeFileError>          // then Change::Add
   own themes, templates, art) and values (`theme`, `template`, cursor shape, pane line and colour,
   shell) with a name this version does not know are left out, show as their defaults, and are
   written back as they were. So is the template of an own theme that goes with a skipped template:
-  the theme shows center-top and the file keeps the newer id. A new field on anything but art is still dropped on save, so it needs a new
-  `SETTINGS_VERSION`.
+  the theme shows center-top and the file keeps the newer id. A new field on anything but art is still dropped
+  on save, so it needs a new `SETTINGS_VERSION`, or a value beside it that old versions do not know
+  ("Sizes" does that).
 - Piece `x`, `y`, `width` and `height` are limited to `template::MAX_PIECE_*`. A linked settings
   file is followed, also when its target is not there yet or is damaged.
 - `LoadProblem`: `Damaged { kept_as, reason }`, `Newer { version: u32 }`, `Unreadable`. A missing
@@ -219,6 +317,10 @@ ContextMenu::default(): open_at(egui::Pos2, has_selection), close(), is_open(), 
 With `Offer::tab` the menu is a tab's: "Rename tab" and "Close tab" come first. A choice of one
 returns some `Action` and leaves the `TabChoice`, so look for that first. The name is typed in the
 top bar and `tb-app` keeps it for as long as the tab.
+
+Layout section (0.6.0, BH-set-04): the Wide, Medium and Small choice is the size being edited, not only a
+preview. It is drawn at 112, 76 or 44 columns, says "Automatic" or "Edited" (`Arranged::automatic`), and shows
+"Reset this size" for an edited medium or small. Every edit there leaves as `TemplateEdit::At` with that size.
 
 `Request`: `Apply(Change)`, `Undo`, `Redo`, `ImportTheme`, `ExportTheme(ThemeId)`, `ImportImage`,
 `ChooseImages` (the system's file dialog; `tb-app` uses `rfd`, without GTK), `RunSetup`, `Install(Install)`, `OpenInstallPage`, `OpenPolicies`. `tb-app` carries them out. `tb_settings::egui` re-exports egui.
@@ -313,7 +415,125 @@ MarketplaceAction::Update(name)
 - Claude has no command for on and off, so `Enable` and `Disable` are `Unsupported` there (BH-mcp-09).
 - `run` returns `Ok` only when the saved files show the change.
 
-## tb-app: the library screen (BH-plug-09 to BR-plug-15, rules/mcp.md)
+### Agents (0.6.0; rules/agents.md)
+
+`Tool` gets six more values: `Cursor`, `Grok`, `Gemini`, `Antigravity`, `Devin`, `Copilot`. What each can do is data
+in `agent.rs`. Screens read the table and never match on `Tool`; only the constructors of adapters do.
+
+```rust
+agents() -> &'static [Agent],  agent(Tool) -> &'static Agent        // table order is screen order
+installed_agents(dirs: &[PathBuf]) -> Vec<Tool>                     // Claude always; others when found
+Agent { tool, name, word, programs: &[&str], missing: &str,         // word: what follows /mcp; missing: how to get it
+        plugins: Support<PluginSupport>, mcp: Support<McpSupport>, skills: Support<SkillSupport> }
+enum Support<T = ()> { Here(T), Elsewhere(&'static str) }           // where to do it instead (BR-agent-03)
+PluginSupport { add, remove, update, on_off, marketplaces: Support }
+McpSupport { kinds: &[McpKind], headers: bool, scopes: &[McpScope], on_off, check, sign_in: Support }
+enum McpKind { Command, Http, Sse }
+SkillSupport { folder: Option<&str>, reads_shared: bool }           // folder under home
+enum WebTransport { Http, Sse }                                     // NewMcpTarget::Web { transport, address, headers }
+```
+
+| Agent (word) | Program | MCP: file, how changed | Web address key | Plugins |
+|---|---|---|---|---|
+| Claude Code (`claude`) | `claude` | `~/.claude.json`, `.mcp.json`; own command, values on stdin | as 0.5.0 | own command |
+| Codex (`codex`) | `codex` | `~/.codex/config.toml`; file | `url` | own command; on and off by file |
+| Grok (`grok`) | `grok` | `~/.grok/config.toml`, `[mcp_servers.x]`; file | CHECK | CHECK |
+| Gemini CLI (`gemini`) | `gemini` | `~/.gemini/settings.json`; file | `httpUrl`, SSE `url` | `gemini extensions` install, list |
+| Antigravity (`antigravity`) | `agy` | `~/.gemini/config/mcp_config.json`; file | `serverUrl` | `agy` install, list |
+| Copilot CLI (`copilot`) | `copilot` | `~/.copilot/mcp-config.json`; file | `url` with `type` `http` or `sse`; a command is `local` | own command, all actions |
+| Devin (`devin`) | `devin` | `~/.config/devin/mcp_config.json`; file | CHECK | `devin` install, list, update; remove CHECK |
+| Cursor (`cursor`) | CHECK | `~/.cursor/mcp.json` CHECK; file | CHECK | none: in Cursor |
+
+JSON files have the root key `mcpServers`. CHECK is not known. Slice A8 checks it against the real program and
+notes its version in the table's comment; until then it is `Elsewhere`, or the kind is left out of
+`kinds`, and an agent whose program or file is not known is left out of the table. The same holds for names of
+header keys (`headers: false` until known), project files, list formats, and each `reads_shared`.
+
+- New agents have the scope `User` only, on and off and sign-in `Elsewhere("in <agent>")`. Check is `Here` when
+  `<agent> mcp list` is known to connect; an answer in another format is `McpChecks::Unknown`.
+- `mcp add` of the new agents is never run: it takes values as arguments, which other programs can read. Adding
+  and removing edit the file instead.
+
+One adapter serves each file format; the difference between agents is data:
+
+```rust
+// mcp_file.rs (JSON) and mcp_toml.rs (Codex and Grok; was mcp_codex.rs), both impl McpAdapter;
+// each has: pub(crate) fn adapter(Tool, ..) -> Option<Box<dyn McpAdapter>>, which installed_mcp asks.
+// plugin_cli.rs is the same for PluginAdapter and installed().
+Shape { root: &str, command_type: Option<&str>, http: Option<WebKeys>, sse: Option<WebKeys> }
+WebKeys { address: &str, kind: Option<&str>, headers: Option<&str> }     // kind: the value of "type"
+// saved_file.rs: the only code that writes an agent's file
+edit(path, FnMut(&str) -> Result<String, PluginError>) -> Result<(), PluginError>
+// json_edit.rs: text in, text out
+put(text, root, name, entry: &serde_json::Value) -> Result<String, JsonProblem>,  take(text, root, name)
+```
+
+- `edit` follows a link, reads, changes, reads again, and starts over once when another program wrote in between;
+  then it renames a new file with the same permissions into place. A missing file counts as empty and is
+  created for its owner only.
+- `put` and `take` cut only the text of that one entry, so everything else stays byte for byte, order and
+  spaces too (BR-mcp-16). Text that strict JSON refuses, comments too, is an error and the file stays.
+- An entry of the same name is not overwritten: the add fails and says so.
+
+Rejected: a new type beside `Tool` (every file changes for nothing); a trait per agent that screens call (eight
+copies of one behaviour); an adapter file per agent; parse and print the whole JSON (changes the user's
+spacing); a JSON-with-comments crate (new dependency for files we may leave alone).
+
+### Pasted servers (0.6.0; BH-mcp-13, BR-mcp-14, 15)
+
+```rust
+// mcp_json.rs, pure
+parse_servers(&str) -> Result<Vec<PastedServer>, JsonProblem>
+PastedServer { name: Option<String>, target: NewMcpTarget, ignored: Vec<String> }   // Debug hides values
+JsonProblem { line: usize, column: usize, why: &'static str }       // never holds text of the paste
+holds(&Agent, &NewMcpTarget) -> Result<(), String>                  // in agent.rs: why this agent cannot hold it
+```
+
+- Forms: `{"mcpServers": {name: server}}`, `{"servers": {name: server}}`, or one `server` (it has `command`, `url`,
+  `httpUrl` or `serverUrl`; the form then asks the name). At most 256 KiB and 50 servers.
+- `command`, `args`, `env`; or an address with `headers`. `httpUrl`, `serverUrl` and a plain `url` are HTTP,
+  `"type": "sse"` is SSE; the review can change it. Other keys are named in `ignored` and shown as left out.
+- One server that is not valid refuses the whole paste. Names and addresses pass the checks of the form.
+
+Rejected: parsing in `tb-app` (the forms belong with the formats of the agents); guessing at broken JSON.
+
+### Skills (0.6.0; rules/skills.md)
+
+```rust
+// skills/mod.rs
+list(places: &[SkillPlace]) -> Vec<Skill>                           // reads folders, runs nothing
+SkillPlace { path: PathBuf, tools: Vec<Tool>, shared: bool }        // who is known to read it
+skill_places(home: &Path, installed: &[Tool]) -> Vec<SkillPlace>
+Skill { name, description, place: SkillPlace }
+// skills/source.rs: folder;  skills/git.rs: git
+stage_folder(&Path) -> Result<Staged, SkillError>,  stage_git(address: &str, &Limits) -> Result<Staged, SkillError>
+Staged { source: String, skills: Vec<SkillPreview> }                // owns a temporary folder, gone on drop
+SkillPreview { name, description, files: Vec<SkillFile { path, size, script: bool }> }
+// skills/install.rs
+install(&Staged, name: &str, to: &[SkillPlace], replace: bool) -> Vec<(SkillPlace, Result<(), SkillError>)>
+remove(name: &str, from: &[SkillPlace]) -> Vec<(SkillPlace, Result<(), SkillError>)>
+SkillError::{Exists, NotASkill, Refused(String), NoGit, Failed(String), Cancelled, Io}
+```
+
+- **Staging.** Both sources are copied to a temporary folder first; the preview and the install read only that
+  copy, so what the user saw is what is installed. An address with several skills lists them; one is picked.
+- **git** runs as a program without a shell: `clone --depth 1 --no-recurse-submodules --template= -- <address>`, hooks
+  off, only the https and ssh protocols, `GIT_TERMINAL_PROMPT=0`, the usual time limit and Cancel. An address
+  with a password in it is refused, because arguments can be read. `.git` is not part of the skill.
+- **Checks**, while copying: a link that leads outside the skill's folder, or an absolute one, refuses the skill;
+  other links are copied as links. Sockets, pipes and devices are refused. At most 1000 files, 50 MiB, 16
+  levels. The name is the `name` of the front matter, letters, digits, `-` and `_` only, never a path.
+- `name` and `description` are read by a small reader of the front matter (`key: value`, quotes, `>` and `|`). No YAML crate.
+- **Install**: copy to a hidden folder beside the target, then rename it. `Exists` unless `replace`; then the old
+  folder is renamed aside, put back when the second rename fails, and removed after. One failed place does not
+  stop the others, and its hidden folder is removed.
+- **Remove** takes one skill's folder in the places given. If that folder is a link, only the link goes.
+- "All agents, also ones installed later" is the places `~/.agents/skills` and `~/.claude/skills`.
+
+Rejected: linking every agent to one copy (Windows needs rights for links, and removing for one agent would break
+the others); cloning straight into the target (a stopped download leaves half a skill); a git library.
+
+## tb-app: the library screen (BH-plug-09 to BR-plug-20, rules/mcp.md, rules/skills.md)
 
 `/plugins` and `/mcp` open a `Library` over one view. It is drawn as cells in that view's own pane; the
 view's shell keeps running and polling below it, and closing the screen shows the shell's own grid again.
@@ -330,7 +550,7 @@ library.take_jobs() -> Vec<Job>                                // what to run
 library.draw(GridSize) -> GridSnapshot                         // colours are roles, so themes apply
 ```
 
-- Plugins has the tabs Discover, Installed, Marketplaces; MCP has Servers and Add. Tab and the arrow keys move,
+- 0.6.0 changes the tabs and screens as below. MCP has Servers and Add. Tab and the arrow keys move,
   typing in Discover searches, Enter opens details or acts, Esc goes back one step and then closes. The keys
   that work are in the bottom border. Look: thin titled borders and dense aligned text (U-23).
 - Works at the smallest view (20 by 4) without panic; long lists scroll and draw only the rows in sight.
@@ -340,7 +560,55 @@ library.draw(GridSize) -> GridSnapshot                         // colours are ro
   change stays (`Terminal::set_plugin_job`).
 - Sign-in runs the tool's own command in a new tab, because it needs a real terminal.
 
+### 0.6.0
+
+```rust
+Library::new(page: Page, start: Option<Tool>, agents: Vec<Tool>)    // Page::{Plugins, Mcp, Skills}
+Tools { plugins, mcp, skills, agents: Arc<dyn Fn() -> Vec<Tool>> }  // agents replaces Tools::codex()
+Targets { rows: Vec<TargetRow { tool, ticked, cannot: Option<String> }>, at: usize }   // targets.rs
+  Targets::picked(&self) -> Option<Vec<Tool>>                       // None while nothing is ticked
+Job::Change { change: Change, tools: Vec<Tool> }                    // one job, one Permit
+Change::{Plugin(PluginAction), Marketplace(MarketplaceAction), Server(McpAction), Skill(SkillChange)}
+Update::Done { change: ChangeName, results: Vec<(Tool, Result<(), String>)> }
+Job::Stage(SkillSource),  Update::Staged(Result<Staged, String>)     // a skill's preview; no Permit, nothing is changed yet
+Command::{Plugins, Mcp, Skills}(Option<Tool>)
+```
+
+- **Plugins**: tabs Installed, Discover, Marketplaces, opened on Installed. Code names tabs by an enum, not by a
+  number; search belongs to Discover.
+- **`/mcp`** opens a list of the installed agents, each with its number of servers. Enter opens one agent's servers
+  and actions; Esc goes back to the list. `/mcp <agent>` opens that agent, and Esc then closes. An agent
+  without MCP says where to do it. One agent's servers are never in a list with another's.
+- **Targets**: adding a plugin, server or skill first shows the pick list. Up and Down move, Space ticks, Enter goes
+  on once one is ticked. An agent opened from its own screen starts ticked. For a plugin it lists the agents
+  whose catalog offers the same `name@marketplace`. For a server the review names the ticked agents that
+  cannot hold it (`holds`); those are not sent.
+- **One change, several agents** (BR-plug-16, BR-plug-20): the runner takes one `Permit`, runs the agents in order, and
+  gives it back after the last. An error does not stop the next agent. Cancel stops the running one and marks
+  the rest "not started". The results screen has a line for each agent with its own error text, and lists
+  are read again for every agent touched.
+- **JSON step**: "Paste JSON" is a choice of the add form. In that step a paste is taken whole, its control
+  characters turned into spaces, parsed at once and dropped. The screen shows only how many characters came
+  and what was read, never the text; typed keys count but are not shown. It then fills the normal form, one
+  server after the other ("1 of 3"), values as dots. A `JsonProblem` is shown in place and changes nothing.
+  Values live in the form until it is saved or left, as for typed ones.
+- **`/skills`**: Installed (name, description, place, agents that read it) and Add. Add asks folder or address,
+  shows the preview with every file and the warning about scripts, then the targets, then the results.
+  "All agents, also ones installed later" is the first target and names the agents known to read the folder.
+- The `/` menu lists `/plugins`, `/mcp` and `/skills`, and with an agent's word only the installed agents. A word typed
+  for a missing agent opens the screen that says so, as for Codex in 0.5.0.
+- New screens are files of their own in `library/` (`agents.rs`, `targets.rs`, `json_step.rs`, `skills.rs`), each with
+  its state, keys and content; `state.rs` and `view.rs` only call them.
+
+Rejected: one job for each agent (several permits, or a second change between two of them, against BR-plug-16);
+agents side by side in parallel (some share files, and Cancel would be unclear); showing the pasted text with
+masks (a value under an unknown key would show).
+
 ## Built-in choices
+
+0.6.0 has 12 built-in templates: the six of 0.5.0 with the same ids and wide size, and six new ones, five of
+them the new defaults of the five themes. Each has a medium and a small size made by hand. `DEFAULT_TEMPLATE` is the
+new one of Midnight. A template the user has selected stays selected.
 
 The preview names drawn shapes as theme art; the app uses the small library piece of each:
 `daylight-sun`, `midnight-moon`, `organic-leaf`, `mars-planet`, `forest-pine`, and `temple-small`
