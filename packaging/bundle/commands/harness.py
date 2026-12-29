@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Throwaway proof: how closely does a bundled shell + command set match
-real Ubuntu bash + GNU tools?  Standard library only.
+"""How closely does a bundled shell + command set match real Ubuntu bash + GNU
+tools?  Standard library only.
 
   harness.py gen  --cases DIR --out DIR
       Run on Ubuntu with the system bash and GNU tools. Writes the expected
@@ -100,7 +100,6 @@ def run_case(shell, case, path_value, scratch_root):
     return code, out, err
 
 
-# ---------------------------------------------------------------- gen
 def cmd_gen(a):
     cases = case_files(a.cases)
     out = Path(a.out)
@@ -146,7 +145,6 @@ def cmd_gen(a):
     print(f"generated {len(cases)} expected results with {meta['bash']}")
 
 
-# ---------------------------------------------------------------- shims
 def cmd_shims(a):
     """Make one name per uutils applet pointing at the multicall binary."""
     exe = Path(a.coreutils).resolve()
@@ -172,7 +170,6 @@ def cmd_shims(a):
     print(f"made {len(names)} applet names in {out}")
 
 
-# ---------------------------------------------------------------- size / table
 def tree_bytes(p):
     p = Path(p)
     if p.is_symlink() or p.is_file():
@@ -202,7 +199,6 @@ def cmd_table(a):
         raise HarnessError(f"no results under {a.dir}")
 
 
-# ---------------------------------------------------------------- run
 def norm_path(p):
     p = p.strip().replace("\\", "/")
     if len(p) > 2 and p[0] == "/" and p[2] == "/" and p[1].isalpha():  # /c/foo -> c:/foo

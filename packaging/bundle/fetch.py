@@ -45,7 +45,7 @@ def download(url, dest):
                         f.write(b)
                         h256.update(b)
                 return h256.hexdigest()
-            except Exception as e:  # network errors are retried, then the next mirror
+            except OSError as e:
                 last = e
                 time.sleep(2 * (attempt + 1))
     raise SystemExit(f"download failed for {url}: {last}")
