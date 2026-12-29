@@ -49,6 +49,8 @@ fn layout_of(own_art: Vec<art::TextArt>, shown: &str) -> Vec<String> {
         name: "Mine".into(),
         layout: Layout::default(),
         pieces: vec![piece],
+        medium: None,
+        small: None,
     };
     let settings = Settings {
         template: template.id.clone(),

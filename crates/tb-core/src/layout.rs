@@ -3,8 +3,7 @@
 use crate::geom::{CellPos, CellRect, GridSize};
 use crate::id::PieceId;
 use crate::template::{
-    DESIGN_COLUMNS, Layout, LayoutMode, LineStyle, Piece, PieceKind, STACK_COLUMNS, StackAlign,
-    Template,
+    Layout, LayoutMode, LineStyle, Piece, PieceKind, STACK_COLUMNS, SizeClass, StackAlign, Template,
 };
 
 /// Logical pixels of one cell at the default font size.
@@ -31,7 +30,7 @@ pub struct Area {
 /// `cell_width` is in logical pixels, for [`LayoutMode::MaxWidth`].
 pub fn area(layout: &Layout, columns: u16, cell_width: f32) -> Area {
     let width = match layout.mode {
-        LayoutMode::Responsive => columns,
+        LayoutMode::Responsive | LayoutMode::Stacked => columns,
         LayoutMode::MaxWidth => {
             let most = (f32::from(layout.max_width_px) / cell_width.max(1.0)) as u16;
             columns.min(most.max(30))
@@ -40,12 +39,13 @@ pub fn area(layout: &Layout, columns: u16, cell_width: f32) -> Area {
     Area {
         left: (columns - width) / 2,
         width,
-        stacked: layout.stack_when_small && width < STACK_COLUMNS,
+        stacked: layout.mode == LayoutMode::Stacked
+            || layout.stack_when_small && width < STACK_COLUMNS,
     }
 }
 
 /// Where the visible pieces of `template` go in a window `columns` wide, taking each at the size the
-/// template gives it.
+/// template gives it. The pieces are those of the [`SizeClass`] of that width.
 pub fn arrange(template: &Template, columns: u16) -> Vec<Placed> {
     place(template, columns, CELL_WIDTH, |piece, width| {
         let rows = match &piece.kind {
@@ -89,9 +89,11 @@ pub fn place(
     cell_width: f32,
     mut size: impl FnMut(&Piece, u16) -> Option<GridSize>,
 ) -> Vec<Placed> {
-    let area = area(&template.layout, columns, cell_width);
+    let arranged = template.at(SizeClass::of(columns));
+    let design = arranged.design_columns;
+    let area = area(arranged.layout, columns, cell_width);
     let wide = area.width;
-    let mut pieces: Vec<&Piece> = template.pieces.iter().filter(|p| p.visible).collect();
+    let mut pieces: Vec<&Piece> = arranged.pieces.iter().filter(|p| p.visible).collect();
     let mut placed: Vec<(&Piece, CellRect)> = Vec::new();
     let is_art = |p: &Piece| matches!(p.kind, PieceKind::Art { .. });
 
@@ -101,7 +103,7 @@ pub fn place(
             let Some(size) = size(piece, wide) else {
                 continue;
             };
-            let col = if template.layout.stack_align == StackAlign::Center {
+            let col = if arranged.layout.stack_align == StackAlign::Center {
                 wide.saturating_sub(size.cols) / 2
             } else {
                 0
@@ -116,8 +118,7 @@ pub fn place(
             row = row.saturating_add(size.rows).saturating_add(1);
         }
     } else {
-        let scale =
-            |v: u16| (f32::from(v) * f32::from(wide) / f32::from(DESIGN_COLUMNS)).round() as u16;
+        let scale = |v: u16| (f32::from(v) * f32::from(wide) / f32::from(design)).round() as u16;
         // Art first, so that the boxes give way to it.
         pieces.sort_by_key(|p| (!is_art(p), p.y));
         let has_art = pieces.iter().any(|p| is_art(p));
@@ -129,12 +130,7 @@ pub fn place(
                     continue;
                 };
                 // Art that the template centres stays centred at its own width.
-                if piece
-                    .x
-                    .saturating_add(piece.width / 2)
-                    .abs_diff(DESIGN_COLUMNS / 2)
-                    <= 2
-                {
+                if piece.x.saturating_add(piece.width / 2).abs_diff(design / 2) <= 2 {
                     col = col
                         .saturating_add(scale(piece.width) / 2)
                         .saturating_sub(size.cols / 2);

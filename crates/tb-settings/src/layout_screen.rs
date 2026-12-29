@@ -13,7 +13,7 @@ use tb_core::settings::Settings;
 use tb_core::start::{self, Canvas, Screen, WIDE_REST};
 use tb_core::template::{
     ArtSource, DESIGN_COLUMNS, Field, Fill, Layout, LayoutMode, MAX_PIECE_X, MAX_PIECE_Y, Piece,
-    PieceKind, Template,
+    PieceKind, SizeClass, Template,
 };
 use tb_core::theme::Theme;
 
@@ -64,7 +64,8 @@ fn cell_width(settings: &Settings) -> f32 {
 }
 
 pub fn area(template: &Template, settings: &Settings, columns: u16) -> Area {
-    layout::area(&template.layout, columns, cell_width(settings))
+    let arranged = template.at(SizeClass::of(columns));
+    layout::area(arranged.layout, columns, cell_width(settings))
 }
 
 /// The start screen at `columns`, in a view tall enough that no art gives way.
@@ -113,22 +114,22 @@ fn size(piece: &Piece, settings: &Settings, width: u16) -> Option<GridSize> {
         }
         PieceKind::Text(_) => {
             // The box alone, in a window of just that width, is the block `compose` draws.
-            let alone = Template {
-                layout: Layout {
+            let alone = Template::new(
+                tb_core::id::TemplateId::new("measure"),
+                String::new(),
+                Layout {
                     mode: LayoutMode::Responsive,
                     stack_when_small: false,
                     ..Layout::default()
                 },
-                pieces: vec![Piece {
+                vec![Piece {
                     visible: true,
                     x: 0,
                     y: 0,
                     width: DESIGN_COLUMNS,
                     ..piece.clone()
                 }],
-                id: tb_core::id::TemplateId::new("measure"),
-                name: String::new(),
-            };
+            );
             let rows = compose(&alone, settings, width).rows().len() as u16;
             (rows > 0).then(|| GridSize::new(width, rows))
         }

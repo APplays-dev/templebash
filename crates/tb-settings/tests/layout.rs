@@ -52,6 +52,8 @@ fn with(pieces: Vec<Piece>) -> Settings {
         name: "Mine".into(),
         layout: Layout::default(),
         pieces,
+        medium: None,
+        small: None,
     };
     Settings {
         template: template.id.clone(),

@@ -330,12 +330,7 @@ fn titled(title: &str, color: ColorRole, lines: Vec<BoxLine>) -> TextBox {
 }
 
 fn template(id: &str, name: &str, pieces: Vec<Piece>) -> Template {
-    Template {
-        id: TemplateId::new(id),
-        name: name.into(),
-        layout: Layout::default(),
-        pieces,
-    }
+    Template::new(TemplateId::new(id), name, Layout::default(), pieces)
 }
 
 fn build_templates() -> Vec<Template> {

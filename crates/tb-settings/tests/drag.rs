@@ -38,6 +38,8 @@ impl Window {
             name: "Mine".into(),
             layout: Layout::default(),
             pieces: vec![piece],
+            medium: None,
+            small: None,
         };
         let context = egui::Context::default();
         context.enable_accesskit();
