@@ -16,6 +16,7 @@ mod state;
 mod tests;
 mod view;
 
+use jobs::CANCELLED;
 pub use jobs::{Changes, Runner, Tools};
 use tb_core::geom::GridSize;
 use tb_plugins::{
@@ -52,12 +53,8 @@ pub enum Job {
     ListServers(Tool),
     /// `McpAdapter::check` → [`Update::Checks`].
     Check(Tool),
-    /// `PluginAdapter::run` → [`Update::Done`].
-    Plugin(Tool, PluginAction),
-    /// `PluginAdapter::run_marketplace` → [`Update::Done`].
-    Marketplace(Tool, MarketplaceAction),
-    /// `McpAdapter::run` → [`Update::Done`].
-    Mcp(Tool, McpAction),
+    /// The change, for one agent after the other → [`Update::Done`].
+    Change { change: Change, tools: Vec<Tool> },
     /// Open this address in the browser.
     Open(&'static str),
     /// Run `claude auth login` in a new tab (BR-plug-05).
@@ -68,6 +65,35 @@ pub enum Job {
     Cancel,
 }
 
+/// What is changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    /// `PluginAdapter::run`.
+    Plugin(PluginAction),
+    /// `PluginAdapter::run_marketplace`.
+    Marketplace(MarketplaceAction),
+    /// `McpAdapter::run`.
+    Server(McpAction),
+}
+
+impl Change {
+    fn name(&self) -> ChangeName {
+        match self {
+            Self::Plugin(_) => ChangeName::Plugin,
+            Self::Marketplace(_) => ChangeName::Marketplace,
+            Self::Server(_) => ChangeName::Server,
+        }
+    }
+}
+
+/// The kind of a change, without what was typed for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeName {
+    Plugin,
+    Marketplace,
+    Server,
+}
+
 /// What a job answered.
 #[derive(Debug)]
 pub enum Update {
@@ -76,8 +102,11 @@ pub enum Update {
     Marketplaces(Tool, Result<Marketplaces, PluginError>),
     Servers(Tool, Result<McpListing, PluginError>),
     Checks(Tool, Result<McpChecks, PluginError>),
-    /// How a change went (BR-plug-07, BR-mcp-10).
-    Done(Result<(), PluginError>),
+    /// How a change went for each agent (BR-plug-07, BR-plug-20, BR-mcp-10).
+    Done {
+        change: ChangeName,
+        results: Vec<(Tool, Result<(), String>)>,
+    },
 }
 
 /// The screen of one view.
@@ -170,7 +199,7 @@ impl Library {
             Update::Marketplaces(tool, result) => self.marketplaces(tool, result),
             Update::Servers(tool, result) => self.servers(tool, result),
             Update::Checks(tool, result) => self.checked(tool, result),
-            Update::Done(result) => self.done(result),
+            Update::Done { change, results } => self.done(change, results),
         }
         self.prune();
     }

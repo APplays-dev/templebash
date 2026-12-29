@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use tb_plugins::{Claude, Limits, PluginAction, PluginAdapter, Tool};
 
 use super::jobs::STOP_WAIT;
-use super::{Job, Runner, Tools, Update};
+use super::{Change, Job, Runner, Tools, Update};
 
 fn folder(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("tb-app-{}-{name}", std::process::id()));
@@ -42,7 +42,10 @@ fn runner(dir: &Path, script: &str) -> Runner {
 }
 
 fn add() -> Job {
-    Job::Plugin(Tool::Claude, PluginAction::Add("notes@shop".into()))
+    Job::Change {
+        change: Change::Plugin(PluginAction::Add("notes@shop".into())),
+        tools: vec![Tool::Claude],
+    }
 }
 
 fn wait(what: &str, mut done: impl FnMut() -> bool) {
@@ -99,7 +102,10 @@ if [ -e '{0}' ]; then echo '[{{"id":"notes@shop","enabled":true}}]'; else echo '
         answers.extend(runner.answers());
         !answers.is_empty()
     });
-    assert!(matches!(answers[..], [Update::Done(Ok(()))]), "{answers:?}");
+    let [Update::Done { results, .. }] = &answers[..] else {
+        panic!("{answers:?}");
+    };
+    assert_eq!(results, &[(Tool::Claude, Ok(()))]);
 }
 
 // Bug: closing waits its whole second for nothing and leaves the confirming list running.

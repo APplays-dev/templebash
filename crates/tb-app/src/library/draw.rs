@@ -200,7 +200,7 @@ impl Library {
             Step::Name | Step::Target | Step::Key | Step::Value
         );
         let enter = match self.stack.last() {
-            Some((Screen::Error(_), _)) => None,
+            Some((Screen::Error(_) | Screen::Results { .. }, _)) => None,
             Some((Screen::AddSource(..), _)) => Some("add"),
             None if form && typed => Some("next"),
             _ if rows == 0 => None,

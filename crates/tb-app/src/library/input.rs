@@ -7,7 +7,7 @@ use tb_plugins::{
 
 use super::state::{Act, Cursor, Input, Load, RowId, Screen, Step, Target};
 use super::view::SCOPES;
-use super::{Job, Library, Outcome, Page};
+use super::{Change, Job, Library, Outcome, Page};
 
 /// The text a key press types. Ctrl with Alt is AltGr, which types too.
 fn typed(event: &KeyEvent) -> Option<&str> {
@@ -17,7 +17,20 @@ fn typed(event: &KeyEvent) -> Option<&str> {
     (!text.chars().any(char::is_control)).then_some(text)
 }
 
+/// A change for one agent.
+fn one(tool: Tool, change: Change) -> Job {
+    Job::Change {
+        change,
+        tools: vec![tool],
+    }
+}
+
 impl Library {
+    /// Starts `change` for one agent. True when it started.
+    fn change(&mut self, tool: Tool, change: Change) -> bool {
+        self.start(one(tool, change))
+    }
+
     pub fn key(&mut self, event: &KeyEvent) -> Outcome {
         (self.note, self.refusal) = (None, None);
         let base = self.stack.is_empty();
@@ -258,7 +271,7 @@ impl Library {
             Some((Screen::AddSource(tool, typed), _)) => {
                 let (tool, from) = (*tool, typed.0.trim().to_owned());
                 if !from.is_empty()
-                    && self.start(Job::Marketplace(tool, MarketplaceAction::Add(from)))
+                    && self.change(tool, Change::Marketplace(MarketplaceAction::Add(from)))
                 {
                     self.pop();
                 }
@@ -321,7 +334,7 @@ impl Library {
             Step::Review => {
                 if let Some(tool) = self.form.tool {
                     let server = self.form.server();
-                    self.start(Job::Mcp(tool, McpAction::Add(server)));
+                    self.change(tool, Change::Server(McpAction::Add(server)));
                 }
                 return;
             }
@@ -347,7 +360,7 @@ impl Library {
                         let name = self.plugin(tool, &id).map_or(&id, |p| &p.name);
                         self.push(Screen::Confirm {
                             question: format!("Remove {name}?"),
-                            job: Job::Plugin(tool, PluginAction::Remove(id)),
+                            job: one(tool, Change::Plugin(PluginAction::Remove(id))),
                         });
                         return;
                     }
@@ -358,16 +371,16 @@ impl Library {
                     }
                     _ => return,
                 };
-                self.start(Job::Plugin(tool, action));
+                self.change(tool, Change::Plugin(action));
             }
             Screen::Source(tool, name) => {
                 let (tool, name) = (*tool, name.clone());
                 if act == Act::Update {
-                    self.start(Job::Marketplace(tool, MarketplaceAction::Update(name)));
+                    self.change(tool, Change::Marketplace(MarketplaceAction::Update(name)));
                 } else if act == Act::Remove {
                     self.push(Screen::Confirm {
                         question: self.source_question(tool, &name),
-                        job: Job::Marketplace(tool, MarketplaceAction::Remove(name)),
+                        job: one(tool, Change::Marketplace(MarketplaceAction::Remove(name))),
                     });
                 }
             }
@@ -375,10 +388,10 @@ impl Library {
                 let (tool, name, scope) = (*tool, name.clone(), *scope);
                 match act {
                     Act::TurnOn => {
-                        self.start(Job::Mcp(tool, McpAction::Enable(name)));
+                        self.change(tool, Change::Server(McpAction::Enable(name)));
                     }
                     Act::TurnOff => {
-                        self.start(Job::Mcp(tool, McpAction::Disable(name)));
+                        self.change(tool, Change::Server(McpAction::Disable(name)));
                     }
                     Act::SignIn => {
                         self.jobs.push(Job::McpSignIn(tool, name));
@@ -386,7 +399,7 @@ impl Library {
                     }
                     Act::Remove => self.push(Screen::Confirm {
                         question: format!("Remove the server {name}?"),
-                        job: Job::Mcp(tool, McpAction::Remove { name, scope }),
+                        job: one(tool, Change::Server(McpAction::Remove { name, scope })),
                     }),
                     _ => {}
                 }
@@ -411,7 +424,7 @@ impl Library {
                     self.start_check();
                 }
             }
-            Screen::AddSource(..) | Screen::Error(_) => {}
+            Screen::AddSource(..) | Screen::Error(_) | Screen::Results { .. } => {}
         }
     }
 

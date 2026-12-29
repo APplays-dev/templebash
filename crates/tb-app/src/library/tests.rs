@@ -9,7 +9,14 @@ use tb_plugins::{
     PluginAction, PluginError, Tool,
 };
 
-use super::{Job, Library, Outcome, Page, Update};
+use super::{Change, ChangeName, Job, Library, Outcome, Page, Update};
+
+fn change(tool: Tool, change: Change) -> Job {
+    Job::Change {
+        change,
+        tools: vec![tool],
+    }
+}
 
 const SIZE: GridSize = GridSize::new(70, 20);
 
@@ -218,9 +225,9 @@ fn a_new_list_keeps_the_highlight_on_the_same_plugin() {
     press(&mut library, Key::Enter);
     assert_eq!(
         library.take_jobs(),
-        vec![Job::Plugin(
+        vec![change(
             Tool::Claude,
-            PluginAction::Disable("gamma@shop".into())
+            Change::Plugin(PluginAction::Disable("gamma@shop".into()))
         )]
     );
 }
@@ -237,7 +244,10 @@ fn removing_waits_for_a_yes() {
     click(&mut library, "Remove…");
     click(&mut library, "Yes, remove");
     let remove = PluginAction::Remove("alpha@shop".into());
-    assert_eq!(library.take_jobs(), vec![Job::Plugin(Tool::Claude, remove)]);
+    assert_eq!(
+        library.take_jobs(),
+        vec![change(Tool::Claude, Change::Plugin(remove))]
+    );
 
     let mut library = Library::new(Page::Mcp, vec![Tool::Codex]);
     library.update(servers(Tool::Codex, &["docs"]));
@@ -251,7 +261,10 @@ fn removing_waits_for_a_yes() {
         name: "docs".into(),
         scope: McpScope::User,
     };
-    assert_eq!(library.take_jobs(), vec![Job::Mcp(Tool::Codex, remove)]);
+    assert_eq!(
+        library.take_jobs(),
+        vec![change(Tool::Codex, Change::Server(remove))]
+    );
 
     // Its plugins leave with a marketplace, so the question names them.
     let mut library = with_installed(&["alpha"]);
@@ -308,7 +321,11 @@ fn one_change_at_a_time_and_a_failure_shows_the_tools_text() {
     assert_eq!(library.take_jobs().len(), 1);
     assert!(shown(&mut library).contains("Wait"));
     let error = PluginError::Failed("no network: try later".into());
-    library.update(Update::Done(Err(error)));
+    let results = vec![(Tool::Claude, Err(error.to_string()))];
+    library.update(Update::Done {
+        change: ChangeName::Plugin,
+        results,
+    });
     let screen = shown(&mut library);
     assert!(screen.contains("no network: try later"), "{screen}");
     assert!(!screen.contains("Turned off"), "{screen}");
@@ -379,9 +396,16 @@ fn a_secret_is_never_shown() {
             assert!(!text.contains("hunter2"), "{text}");
         }
         // And what the tool gets is what was typed.
-        let [Job::Mcp(Tool::Claude, McpAction::Add(new))] = jobs.as_slice() else {
+        let [
+            Job::Change {
+                change: Change::Server(McpAction::Add(new)),
+                tools,
+            },
+        ] = jobs.as_slice()
+        else {
             panic!("{jobs:?}");
         };
+        assert_eq!(tools, &[Tool::Claude]);
         assert_eq!((new.name.as_str(), new.scope), ("docs", McpScope::User));
         assert_eq!(
             new.target,
@@ -414,8 +438,8 @@ fn search_covers_descriptions_and_marks_installed() {
     );
     press(&mut library, Key::Enter);
     press(&mut library, Key::Enter);
-    assert!(library.take_jobs().contains(&Job::Plugin(
+    assert!(library.take_jobs().contains(&change(
         Tool::Claude,
-        PluginAction::Add("alpha@shop".into())
+        Change::Plugin(PluginAction::Add("alpha@shop".into()))
     )));
 }

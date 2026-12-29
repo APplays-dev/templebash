@@ -40,7 +40,7 @@ impl Panel {
         for job in library.take_jobs() {
             match job {
                 Job::Open(_) | Job::SignIn | Job::McpSignIn(..) => others.push(job),
-                job @ (Job::Plugin(..) | Job::Marketplace(..) | Job::Mcp(..)) => {
+                job @ Job::Change { .. } => {
                     self.runner.push_holding(job, library.take_permit());
                 }
                 job => self.runner.push(job),

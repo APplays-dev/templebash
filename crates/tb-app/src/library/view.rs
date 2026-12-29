@@ -380,6 +380,16 @@ impl Library {
                 page.text(Tone::Head, "That did not work.");
                 page.text(Tone::Bad, error.clone());
             }
+            Screen::Results { what, results } => {
+                page.text(Tone::Plain, what.clone());
+                for (tool, result) in results {
+                    page.text(Tone::Head, tool_name(*tool));
+                    match result {
+                        Ok(()) => page.text(Tone::Plain, "Done."),
+                        Err(why) => page.text(Tone::Bad, why.clone()),
+                    }
+                }
+            }
         }
     }
 

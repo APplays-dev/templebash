@@ -9,12 +9,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tb_plugins::{Cancel, McpAdapter, PluginAdapter, PluginError, Tool};
+use tb_plugins::{Cancel, McpAdapter, PluginAdapter, PluginError, Tool, agent};
 
-use super::{Job, Update};
+use super::{Change, Job, Update};
 
 /// The longest that closing waits for a stopped job to end.
 pub const STOP_WAIT: Duration = Duration::from_secs(1);
+/// What a stopped change answers.
+pub(super) const CANCELLED: &str = "Cancelled. The change may be partly made.";
 
 thread_local! {
     static OF_APP: Changes = Changes::default();
@@ -106,6 +108,11 @@ impl Stop {
         let mut inner = self.lock();
         inner.asked = true;
         inner.cancels.iter().for_each(Cancel::cancel);
+    }
+
+    fn asked(&self) -> bool {
+        let inner = self.lock();
+        inner.asked || inner.ended
     }
 
     /// Stops for good, the list that confirms a change included.
@@ -308,16 +315,53 @@ fn carry_out(
         Job::Check(tool) => {
             Update::Checks(tool, made.mcp(tools, folder, tool).and_then(|a| a.check()))
         }
-        Job::Plugin(tool, action) => {
-            Update::Done(made.plugin(tools, tool).and_then(|a| a.run(&action)))
-        }
-        Job::Marketplace(tool, action) => Update::Done(
-            made.plugin(tools, tool)
-                .and_then(|a| a.run_marketplace(&action)),
-        ),
-        Job::Mcp(tool, action) => {
-            Update::Done(made.mcp(tools, folder, tool).and_then(|a| a.run(&action)))
+        Job::Change {
+            change,
+            tools: agents,
+        } => {
+            let mut results = Vec::new();
+            for (at, tool) in agents.into_iter().enumerate() {
+                // A stopped first agent answers for itself; those after it are left alone.
+                let result = if at > 0 && made.stop.asked() {
+                    Err("Not started.".to_owned())
+                } else {
+                    make(made, tools, folder, tool, &change).map_err(|e| said(tool, e))
+                };
+                results.push((tool, result));
+            }
+            Update::Done {
+                change: change.name(),
+                results,
+            }
         }
         Job::Open(_) | Job::SignIn | Job::McpSignIn(..) | Job::Cancel => return None,
     })
+}
+
+/// Makes `change` for one agent.
+fn make(
+    made: &mut Made,
+    tools: &Tools,
+    folder: Option<&std::path::Path>,
+    tool: Tool,
+    change: &Change,
+) -> Result<(), PluginError> {
+    match change {
+        Change::Plugin(action) => made.plugin(tools, tool)?.run(action),
+        Change::Marketplace(action) => made.plugin(tools, tool)?.run_marketplace(action),
+        Change::Server(action) => made.mcp(tools, folder, tool)?.run(action),
+    }
+}
+
+/// Why it did not work, for the screen.
+fn said(tool: Tool, error: PluginError) -> String {
+    match error {
+        PluginError::Cancelled => CANCELLED.into(),
+        PluginError::TimedOut(after) => format!(
+            "{} did not answer within {} seconds. The change may be partly made.",
+            agent(tool).name,
+            after.as_secs()
+        ),
+        e => e.to_string(),
+    }
 }

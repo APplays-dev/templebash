@@ -7,7 +7,14 @@ use tb_plugins::{
     McpTarget, Origin, Plugin, PluginError, Tool,
 };
 
-use super::{Library, Page, Update};
+use super::{ChangeName, Library, Page, Update};
+
+fn done(result: Result<(), String>) -> Update {
+    Update::Done {
+        change: ChangeName::Plugin,
+        results: vec![(Tool::Claude, result)],
+    }
+}
 
 const NARROW: GridSize = GridSize::new(40, 18);
 
@@ -62,7 +69,7 @@ fn a_failed_change_takes_its_wait_note_along() {
         // A second change while the first runs.
         press(&mut library, Key::Enter);
         assert!(shown(&mut library).contains("Wait"));
-        library.update(Update::Done(Err(error)));
+        library.update(done(Err(error.to_string())));
         let screen = shown(&mut library);
         assert!(!screen.contains("Wait"), "{screen}");
     }
@@ -135,7 +142,7 @@ fn a_marketplace_is_added_without_showing_its_token() {
     press(&mut library, Key::Enter);
     let change = library.running().expect("the change runs");
     let running = shown(&mut library);
-    library.update(Update::Done(Ok(())));
+    library.update(done(Ok(())));
     for text in [change, running, shown(&mut library)] {
         assert!(text.contains("host.test"), "{text}");
         assert!(!text.contains("SECRET"), "{text}");

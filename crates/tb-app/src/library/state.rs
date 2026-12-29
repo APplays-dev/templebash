@@ -12,7 +12,7 @@ use tb_plugins::{
 };
 
 use super::jobs::Permit;
-use super::{Job, Library};
+use super::{CANCELLED, Change, ChangeName, Job, Library};
 
 pub(super) fn tool_name(tool: Tool) -> &'static str {
     agent(tool).name
@@ -165,6 +165,11 @@ pub(super) enum Screen {
     StartCheck,
     /// The whole of a failed change's error (BR-plug-07).
     Error(String),
+    /// How a change over several agents went for each (BR-plug-20).
+    Results {
+        what: String,
+        results: Vec<(Tool, Result<(), String>)>,
+    },
 }
 
 #[derive(Debug)]
@@ -189,8 +194,8 @@ pub(super) struct Busy {
     done: String,
     /// The change in a few words, with the tool that makes it.
     change: Option<String>,
-    /// `None` for a check.
-    job: Option<Job>,
+    /// A server is being added with the form.
+    adds_server: bool,
     /// Answers still to come.
     left: usize,
     /// A change's, until the runner takes it along.
@@ -199,7 +204,7 @@ pub(super) struct Busy {
 
 impl Busy {
     pub fn is_change(&self) -> bool {
-        self.job.is_some()
+        self.change.is_some()
     }
 
     pub fn change(&self) -> Option<String> {
@@ -426,9 +431,13 @@ const UPDATE: Verb = ["update", "Updating", "Updated"];
 
 /// `None` for a job that changes nothing. `named` says what a plugin is called.
 fn words<'a>(job: &'a Job, named: impl Fn(Tool, &'a str) -> &'a str) -> Option<Words> {
+    let Job::Change { change, tools } = job else {
+        return None;
+    };
+    let first = *tools.first()?;
     // The kind stands before the name: in the question, and on the screen where it says more.
-    let (tool, [does, doing, did], kind, shown_kind, what) = match job {
-        Job::Plugin(tool, action) => {
+    let ([does, doing, did], kind, shown_kind, what) = match change {
+        Change::Plugin(action) => {
             let (verb, id) = match action {
                 PluginAction::Add(id) => (ADD, id),
                 PluginAction::Remove(id) => (REMOVE, id),
@@ -436,33 +445,33 @@ fn words<'a>(job: &'a Job, named: impl Fn(Tool, &'a str) -> &'a str) -> Option<W
                 PluginAction::Disable(id) => (TURN_OFF, id),
                 PluginAction::Update(id) => (UPDATE, id),
             };
-            (tool, verb, "", "", named(*tool, id))
+            (verb, "", "", named(first, id))
         }
-        Job::Marketplace(tool, action) => {
+        Change::Marketplace(action) => {
             let (verb, what) = match action {
                 MarketplaceAction::Add(from) => (ADD, from),
                 MarketplaceAction::Remove(name) => (REMOVE, name),
                 MarketplaceAction::Update(name) => (UPDATE, name),
             };
-            (tool, verb, "marketplace ", "marketplace ", what.as_str())
+            (verb, "marketplace ", "marketplace ", what.as_str())
         }
-        Job::Mcp(tool, action) => {
+        Change::Server(action) => {
             let (verb, name) = match action {
                 McpAction::Add(new) => (ADD, &new.name),
                 McpAction::Remove { name, .. } => (REMOVE, name),
                 McpAction::Enable(name) => (TURN_ON, name),
                 McpAction::Disable(name) => (TURN_OFF, name),
             };
-            (tool, verb, "server ", "", name.as_str())
+            (verb, "server ", "", name.as_str())
         }
-        _ => return None,
     };
     // A marketplace's source can hold a token; a name or an id is shown as it is.
     let what = shown_source(what);
+    let agents: Vec<&str> = tools.iter().map(|&tool| tool_name(tool)).collect();
     Some(Words {
         label: format!("{doing} {shown_kind}{what}…"),
         done: format!("{did} {shown_kind}{what}."),
-        change: format!("{}: {does} {kind}{what}", tool_name(*tool)),
+        change: format!("{}: {does} {kind}{what}", agents.join(", ")),
     })
 }
 
@@ -528,7 +537,13 @@ impl Library {
             label,
             done,
             change: Some(change),
-            job: Some(job.clone()),
+            adds_server: matches!(
+                &job,
+                Job::Change {
+                    change: Change::Server(McpAction::Add(_)),
+                    ..
+                }
+            ),
             left: 1,
             permit: Some(permit),
         });
@@ -558,7 +573,7 @@ impl Library {
             label: "Checking the servers…".into(),
             done: "Checked.".into(),
             change: None,
-            job: None,
+            adds_server: false,
             left,
             permit: None,
         });
@@ -628,42 +643,39 @@ impl Library {
         }
     }
 
-    pub(super) fn done(&mut self, result: Result<(), PluginError>) {
+    pub(super) fn done(&mut self, change: ChangeName, results: Vec<(Tool, Result<(), String>)>) {
         let Some(busy) = self.busy.take_if(|busy| busy.is_change()) else {
             return;
         };
-        let (tool, added) = match busy.job {
-            Some(Job::Plugin(tool, _) | Job::Marketplace(tool, _)) => (tool, false),
-            Some(Job::Mcp(tool, action)) => (tool, matches!(action, McpAction::Add(_))),
-            _ => return,
-        };
         // A note to wait for it has had its day.
         self.note = None;
-        match result {
-            Ok(()) => {
-                self.note = Some(busy.done);
-                if added {
-                    self.form.restart(&self.sides);
-                    // Only from the form: wherever else the user went, they stay.
-                    if self.stack.is_empty() && self.on_form() {
-                        self.switch_tab(0);
-                    }
-                }
-            }
-            Err(PluginError::Cancelled) => {
-                self.note = Some("Cancelled. The change may be partly made.".into());
-            }
-            Err(PluginError::TimedOut(after)) => self.push(Screen::Error(format!(
-                "{} did not answer within {} seconds. The change may be partly made.",
-                tool_name(tool),
-                after.as_secs()
-            ))),
-            Err(e) => self.push(Screen::Error(e.to_string())),
+        let all_done = results.iter().all(|(_, result)| result.is_ok());
+        let tools: Vec<Tool> = results.iter().map(|&(tool, _)| tool).collect();
+        match results.as_slice() {
+            [(_, Ok(()))] => self.note = Some(busy.done),
+            [(_, Err(why))] if why == CANCELLED => self.note = Some(why.clone()),
+            [(_, Err(why))] => self.push(Screen::Error(why.clone())),
+            _ => self.push(Screen::Results {
+                what: busy.change.unwrap_or_default(),
+                results,
+            }),
         }
-        if let Some(side) = self.side_mut(tool) {
-            side.checks = None;
+        if all_done && busy.adds_server {
+            self.form.restart(&self.sides);
+            // Only from the form: wherever else the user went, they stay.
+            if self.stack.is_empty() && self.on_form() {
+                self.switch_tab(0);
+            }
         }
-        self.list(tool);
+        for tool in tools {
+            // What the last check said may no longer hold.
+            if change == ChangeName::Server
+                && let Some(side) = self.side_mut(tool)
+            {
+                side.checks = None;
+            }
+            self.list(tool);
+        }
     }
 
     /// Closes what is open about something that is gone from its list.
@@ -691,7 +703,7 @@ impl Library {
             let mut at = 0;
             self.stack.retain(|(screen, _)| {
                 at += 1;
-                at <= stale || matches!(screen, Screen::Error(_))
+                at <= stale || matches!(screen, Screen::Error(_) | Screen::Results { .. })
             });
             self.hits.clear();
         }
