@@ -45,6 +45,8 @@ pub enum MarketplaceAction {
     Add(String),
     /// Holds a marketplace's name. Its plugins leave with it, so ask first.
     Remove(String),
+    /// Holds a marketplace's name. Gets its newest list of plugins.
+    Update(String),
 }
 
 /// One entry of the `available` list, in either tool's `plugin list --available --json`.
@@ -100,18 +102,21 @@ pub(crate) fn change_marketplace(
     action: &MarketplaceAction,
     perform: impl FnOnce() -> Result<String, PluginError>,
 ) -> Result<(), PluginError> {
-    let adding = match action {
+    let listed = match action {
         MarketplaceAction::Add(source) if !safe_source(source) => {
             return Err(PluginError::Failed(format!(
                 "{source:?} is not a marketplace source"
             )));
         }
-        MarketplaceAction::Remove(name) if !crate::safe_name(name) => {
+        MarketplaceAction::Remove(name) | MarketplaceAction::Update(name)
+            if !crate::safe_name(name) =>
+        {
             return Err(PluginError::Failed(format!(
                 "{name:?} is not a marketplace name"
             )));
         }
-        MarketplaceAction::Add(_) => true,
+        // What the list must show afterwards.
+        MarketplaceAction::Add(_) | MarketplaceAction::Update(_) => true,
         MarketplaceAction::Remove(_) => false,
     };
     let names = || match adapter.marketplaces()? {
@@ -123,7 +128,7 @@ pub(crate) fn change_marketplace(
 
     // Also stops here, before any change, when the list cannot be read.
     let before = names()?;
-    if let MarketplaceAction::Remove(name) = action
+    if let MarketplaceAction::Remove(name) | MarketplaceAction::Update(name) = action
         && !before.contains(name)
     {
         return Err(PluginError::Failed(format!(
@@ -135,7 +140,7 @@ pub(crate) fn change_marketplace(
     // The change is made: a Cancel from here on must not keep it from being confirmed.
     let _held = adapter.canceller().hold();
 
-    if names()?.contains(&name) == adding {
+    if names()?.contains(&name) == listed {
         Ok(())
     } else {
         Err(PluginError::Failed(format!(

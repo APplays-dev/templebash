@@ -95,6 +95,32 @@ struct Added {
     marketplace_name: String,
 }
 
+/// What `codex plugin marketplace upgrade --json` prints. It can end well and still hold errors.
+#[derive(Deserialize)]
+struct Upgraded {
+    errors: Vec<serde_json::Value>,
+}
+
+fn upgraded(answer: &str) -> Result<(), PluginError> {
+    let Ok(Upgraded { errors }) = serde_json::from_str(answer) else {
+        return Err(PluginError::Failed(format!(
+            "the answer is in an unknown format, so the change is not confirmed:\n{answer}"
+        )));
+    };
+    if errors.is_empty() {
+        return Ok(());
+    }
+    let said: Vec<String> = errors
+        .iter()
+        .map(|e| {
+            e["message"]
+                .as_str()
+                .map_or_else(|| e.to_string(), str::to_owned)
+        })
+        .collect();
+    Err(PluginError::Failed(said.join("\n")))
+}
+
 impl Codex {
     fn command(&self, args: &[&str]) -> Result<String, PluginError> {
         process::run(Tool::Codex, &self.program, args, &self.limits)
@@ -149,6 +175,10 @@ impl PluginAdapter for Codex {
             MarketplaceAction::Remove(name) => {
                 self.command(&["plugin", "marketplace", "remove", name])?;
                 Ok(name.clone())
+            }
+            MarketplaceAction::Update(name) => {
+                let args = ["plugin", "marketplace", "upgrade", name, "--json"];
+                upgraded(&self.command(&args)?).map(|()| name.clone())
             }
         })
     }
