@@ -821,12 +821,17 @@ mod tests {
     }
 
     // Bug: closing a tab or the window kills a running program without a question (BR-term-07).
-    // Windows cannot tell without the shell's prompt marks, which this shell does not print.
-    #[cfg(unix)]
     #[test]
     fn closing_a_running_program_asks_first() {
         let mut window = Window::open();
-        window.run("sleep 60");
+        // The command prompt's marks tell that a built-in runs, from an Enter at a marked prompt.
+        if cfg!(windows) {
+            window.wait("empty prompt", |w| {
+                w.terminal.view().is_some_and(View::at_empty_prompt)
+            });
+        }
+        // It has no `sleep`; `pause` waits for a key.
+        window.run(if cfg!(windows) { "pause" } else { "sleep 60" });
         window.wait("running program", |w| {
             w.terminal.tabs.active().is_some_and(Session::busy)
         });

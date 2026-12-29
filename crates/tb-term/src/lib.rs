@@ -3,8 +3,10 @@
 //! # Prompt marks
 //!
 //! Bash and zsh started with no arguments but `-i`, `-l` or `--login` print OSC 133 and OSC 7 marks:
-//! a temporary startup file runs the user's own files and then adds them. Other shells, and bash or
-//! zsh that run a script, give no marks unless the user set them up. Without marks
+//! a temporary startup file runs the user's own files and then adds them. Command Prompt started
+//! with no arguments, and PowerShell with none but `-NoLogo` or `-NoProfile`, mark their prompt only:
+//! Enter at a prompt then stands for the start of a command, until the next prompt. Other shells, and
+//! shells that run a script, give no marks unless the user set them up. Without marks
 //! [`View::at_empty_prompt`] is false, so `/` always reaches the shell, and [`View::cwd`] is `None`.
 //!
 //! Any output can hold marks, so they never make a shell look less busy than the system says it is.
@@ -197,6 +199,8 @@ pub struct View {
     /// The program that was in front when bracketed paste was last turned on.
     paste_owner: Option<u32>,
     prompt: Prompt,
+    /// The shell does not mark the start of a command, so Enter at a prompt stands for it.
+    enter_runs: bool,
     pending: Pending,
     title: Option<String>,
     cwd: Option<PathBuf>,
@@ -211,9 +215,16 @@ pub struct View {
 impl View {
     pub fn spawn(id: ViewId, options: ViewOptions, waker: Waker) -> Result<Self, TermError> {
         let size = Size::new(options.size);
+        let mut enter_runs = false;
         let (command, integration) = match integration::inject(&options.command) {
             Some((command, dir)) => (command, Some(dir)),
-            None => (options.command, None),
+            None => match integration::inject_prompt(&options.command) {
+                Some(command) => {
+                    enter_runs = true;
+                    (command, None)
+                }
+                None => (options.command, None),
+            },
         };
         let pty = Pty::spawn(&command, size.0, waker)?;
         let (sender, events) = mpsc::channel();
@@ -239,6 +250,7 @@ impl View {
             osc_limit: OscLimit::default(),
             paste_owner: None,
             prompt: Prompt::default(),
+            enter_runs,
             pending: Pending::default(),
             title: None,
             cwd: None,
@@ -341,6 +353,14 @@ impl View {
                 }
                 Some(Mark::BracketedPaste) => self.paste_owner = self.pty.front(),
                 Some(mark) => {
+                    // Windows cannot tell that the program which turned bracketed paste on is gone,
+                    // and no system can for a built-in. A new prompt says so; a shell that wants
+                    // bracketed paste turns it on after its prompt mark.
+                    if matches!(mark, Mark::Prompt) && (cfg!(windows) || self.enter_runs) {
+                        // Not `parser`, which may be inside the mark's own terminator.
+                        self.local_parser
+                            .advance(&mut Limited(&mut self.term), b"\x1b[?2004l");
+                    }
                     if matches!(mark, Mark::Running) {
                         self.opening = None;
                     }
@@ -412,6 +432,9 @@ impl View {
         }
         self.pty.write(bytes)?;
         self.prompt.sent();
+        if enter && self.enter_runs {
+            self.prompt.entered();
+        }
         self.term.selection = None;
         self.term.scroll_display(Scroll::Bottom);
         Ok(())
@@ -584,7 +607,8 @@ impl View {
     }
 
     /// Bracketed paste is on, and was not left on by a program that is no longer in front, such as
-    /// an `ssh` that lost its connection. Windows cannot tell which program turned it on.
+    /// an `ssh` that lost its connection. Windows cannot tell which program turned it on; there a
+    /// shell's next prompt mark turns it off.
     fn bracketed_paste(&self) -> bool {
         self.term.mode().contains(TermMode::BRACKETED_PASTE)
             && self
