@@ -37,7 +37,9 @@ fn holds_only_what_the_agent_is_known_to_take() {
     let gemini = agent(Tool::Gemini);
     assert_eq!(holds(gemini, &web(WebTransport::Sse, &[])), Ok(()));
     assert!(holds(gemini, &web(WebTransport::Http, &headers)).is_err());
-    assert!(holds(agent(Tool::Cursor), &command).is_err());
+    let cursor = agent(Tool::Cursor);
+    assert_eq!(holds(cursor, &command), Ok(()));
+    assert!(holds(cursor, &web(WebTransport::Http, &headers)).is_err());
 }
 
 // Bug: an adapter takes an SSE server and saves it as an HTTP one.
