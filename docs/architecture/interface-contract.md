@@ -1,4 +1,4 @@
-Rev: 5 | Updated: 2026-12-29
+Rev: 6 | Updated: 2026-12-30
 
 # Interface contract
 
@@ -277,6 +277,59 @@ for running `claude auth login` in a view (BR-plug-05).
 folder; a source holding quotes or shell signs such as `&` is refused. Removing a marketplace
 takes its plugins off the list (Claude uninstalls them), so ask first. When a tool wants a
 confirmation, `Failed` holds what it asks; nothing is ever confirmed for the user.
+
+### MCP servers and marketplace updates (rules/mcp.md, BH-plug-14)
+
+```rust
+trait McpAdapter: Send { fn tool(), fn canceller() -> Cancel, fn servers() -> Result<McpListing, PluginError>, fn check() -> Result<McpChecks, PluginError>, fn run(&McpAction) -> Result<(), PluginError> }
+installed_mcp(folder: Option<PathBuf>) -> Vec<Box<dyn McpAdapter>>   // folder of the view; Codex only when found
+McpServer { name, scope: McpScope::{Local, User, Project}, target: McpTarget::{Command { program, argument_count }, Web { address }}, secret_names: Vec<String>, enabled: Option<bool> }
+McpAction::{Add(NewMcpServer), Remove { name, scope }, Enable(name), Disable(name)}
+McpListing::{Servers(Vec<McpServer>), Unknown}    McpChecks::{Results(Vec<McpCheck { name, state }>), Unknown}
+McpState::{Connected, NeedsSignIn, Failed, Other}
+mcp_login(tool, name) -> Option<(PathBuf, Vec<String>)>   // program and arguments to run in a view
+NewMcpServer { name, scope, target: NewMcpTarget::{Command { program, args, env }, Web { address, headers }} }
+MCP_REGISTRY_URL
+MarketplaceAction::Update(name)
+```
+
+- `servers()` reads the tools' saved files and starts nothing: Claude `~/.claude.json` (user, and local under
+  the folder) and `<folder>/.mcp.json`; Codex `config.toml` in its home and `<folder>/.codex/`. `check()` runs
+  `claude mcp list`; for Codex `codex mcp list --json`.
+- Secrets never leave the adapter: only names of variables and headers, the number of arguments, and web
+  addresses as scheme and host, with `/…` for a path, because a path can hold a key too. `Unknown` holds no raw text, because it could hold a key.
+  `Debug` of `NewMcpServer` hides values. Values are never passed as program arguments, where other programs could read them:
+  Claude gets `claude mcp add-json <name> -` on standard input; Codex servers are written into `config.toml`
+  with the rest of the file untouched.
+- Claude has no command for on and off, so `Enable` and `Disable` are `Unsupported` there (BH-mcp-09).
+- `run` returns `Ok` only when the saved files show the change.
+
+## tb-app: the library screen (BH-plug-09 to BR-plug-15, rules/mcp.md)
+
+`/plugins` and `/mcp` open a `Library` over one view. It is drawn as cells in that view's own pane; the
+view's shell keeps running and polling below it, and closing the screen shows the shell's own grid again.
+Nothing is written to the shell or its scrollback. Rejected: a program run in the shell (the shell is not
+always at a prompt we may type into, and it would leave text behind); the start screen's path (it is
+shell output and scrolls away); a layer over the whole window (other splits must stay usable).
+
+```rust
+// crates/tb-app/src/library/: no window, thread, process or egui in it; jobs.rs is the only exception
+Library::new(page: Page, tools: Vec<Tool>) -> Library          // Page::{Plugins, Mcp}
+library.key(&KeyEvent) -> Outcome, paste(&str), mouse(&MouseEvent) -> Outcome   // Outcome::{Stay, Close}
+library.update(Update)                                         // results of jobs
+library.take_jobs() -> Vec<Job>                                // what to run
+library.draw(GridSize) -> GridSnapshot                         // colours are roles, so themes apply
+```
+
+- Plugins has the tabs Discover, Installed, Marketplaces; MCP has Servers and Add. Tab and the arrow keys move,
+  typing in Discover searches, Enter opens details or acts, Esc goes back one step and then closes. The keys
+  that work are in the bottom border. Look: thin titled borders and dense aligned text (U-23).
+- Works at the smallest view (20 by 4) without panic; long lists scroll and draw only the rows in sight.
+- Text from tools is untrusted: control characters are dropped before drawing.
+- `Terminal` keeps the libraries by `ViewId`. A focused view with a library gets its keys, paste and mouse;
+  tab, split and window shortcuts still work. Jobs belong to the window, so the question on closing during a
+  change stays (`Terminal::set_plugin_job`).
+- Sign-in runs the tool's own command in a new tab, because it needs a real terminal.
 
 ## Built-in choices
 

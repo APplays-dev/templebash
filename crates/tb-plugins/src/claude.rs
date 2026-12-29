@@ -133,6 +133,15 @@ impl PluginAdapter for Claude {
                 self.command(&["plugin", "marketplace", "remove", name])?;
                 Ok(name.clone())
             }
+            MarketplaceAction::Update(name) => {
+                let args = ["plugin", "marketplace", "update", name, "--json"];
+                let out = self.command(&args)?;
+                // The exit code says how it went; the last line says the answer is one.
+                let last = out.trim().lines().next_back().unwrap_or_default();
+                added(last, |_: serde_json::Map<String, serde_json::Value>| {
+                    name.clone()
+                })
+            }
         })
     }
 }

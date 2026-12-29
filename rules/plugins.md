@@ -1,6 +1,6 @@
-Rev: 1 | Updated: 2026-12-28
+Rev: 2 | Updated: 2026-12-30
 
-# Plugins (U-05, U-06, U-08 to U-12)
+# Plugins (U-05, U-06, U-08 to U-12, U-32, U-33, U-37)
 
 - BH-plug-01 `/plugins claude` and `/plugins codex` list that tool's plugins and the actions for them; `/plugins` shows both.
 - BR-plug-02 Codex appears only when the user has installed Codex.
@@ -10,3 +10,10 @@ Rev: 1 | Updated: 2026-12-28
 - BR-plug-06 The sign-in is Claude Code's own, so it also signs in Claude Code on this computer; the screen says so before starting.
 - BR-plug-07 Every change shows its result: done, or the tool's own error text. A failed change is never shown as done.
 - BR-plug-08 Removing a plugin asks first. ASSUMED 2026-12-28
+- BH-plug-09 `/plugins`, `/plugins claude` and `/plugins codex` turn the view they were typed in into an interactive plugin screen, drawn as terminal text. No window, tab or Settings page opens.
+- BH-plug-10 Everything in this file can be done on that screen, with the keyboard alone or the mouse. Its keys are shown on the screen.
+- BR-plug-11 Leaving the screen gives back the same shell, with its text, folder and running jobs as they were. Other views keep working meanwhile.
+- BH-plug-12 The library lists every plugin of every added marketplace, with no cap. Search covers all marketplaces at once by name and description.
+- BH-plug-13 Opening a plugin shows its full description, marketplace, version when known, whether it is installed, and the actions for it.
+- BH-plug-14 Marketplaces can be listed, added, updated and removed on the screen.
+- BR-plug-15 Settings has no plugin page; the plugin screen is the one place. ASSUMED 2026-12-30
