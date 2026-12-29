@@ -10,9 +10,13 @@ use std::time::{Duration, Instant};
 
 use crate::ShellCommand;
 
-/// The longest the bundled bash may take to start and stop. A virus scanner can hold up the first
-/// start by seconds.
-const PROBE_PATIENCE: Duration = Duration::from_secs(10);
+/// The longest the bundled bash may take to start and stop. The window waits for it, so it is
+/// short: a start that a virus scanner holds up for longer is tried again for the next view.
+const PROBE_PATIENCE: Duration = Duration::from_secs(3);
+
+/// The bundled bash did not answer in time. It may the next time, so nobody remembers this.
+#[derive(Debug)]
+struct Unanswered;
 
 /// Which system's folder is looked for.
 #[derive(Debug, Clone, Copy)]
@@ -69,11 +73,15 @@ fn under(root: &Path, relative: &str) -> PathBuf {
 /// The shell of the folder that goes with the program at `exe`, with its tools in front of
 /// `path`. `None` when there is no folder, part of it is missing or its bash does not run: the
 /// view then gets the shell it would have had.
-pub(crate) fn shell(layout: Layout, exe: &Path, path: Option<OsString>) -> Option<ShellCommand> {
-    let root = layout.root(exe)?;
-    if !layout.needed().iter().all(|f| under(&root, f).is_file()) {
-        return None;
-    }
+fn find(
+    layout: Layout,
+    exe: &Path,
+    path: Option<OsString>,
+) -> Result<Option<ShellCommand>, Unanswered> {
+    let whole = |root: &PathBuf| layout.needed().iter().all(|f| under(root, f).is_file());
+    let Some(root) = layout.root(exe).filter(whole) else {
+        return Ok(None);
+    };
     let (bash, args, dirs): (_, &[&str], &[&str]) = match layout {
         Layout::Windows => (
             "usr/bin/bash.exe",
@@ -83,7 +91,9 @@ pub(crate) fn shell(layout: Layout, exe: &Path, path: Option<OsString>) -> Optio
         Layout::MacOs => ("bin/bash", &["-l"], &["bin"]),
     };
     // Fails for a folder that PATH cannot hold, one with a `:` on macOS.
-    let mut joined = std::env::join_paths(dirs.iter().map(|d| under(&root, d))).ok()?;
+    let Ok(mut joined) = std::env::join_paths(dirs.iter().map(|d| under(&root, d))) else {
+        return Ok(None);
+    };
     // What the startup file puts back in front after `/etc/profile`, as that bash writes paths.
     let inside: OsString = match layout {
         Layout::Windows => "/ucrt64/bin:/usr/bin".into(),
@@ -100,17 +110,23 @@ pub(crate) fn shell(layout: Layout, exe: &Path, path: Option<OsString>) -> Optio
         env.push(("MSYSTEM".into(), "UCRT64".into()));
     }
     let program = under(&root, bash);
-    runs(&program, &env).then(|| ShellCommand {
+    Ok(runs(&program, &env)?.then(|| ShellCommand {
         program,
         args: args.iter().map(Into::into).collect(),
         env,
         cwd: None,
-    })
+    }))
+}
+
+/// [`find`], with a bash that has not answered counted as none.
+#[cfg(test)]
+fn shell(layout: Layout, exe: &Path, path: Option<OsString>) -> Option<ShellCommand> {
+    find(layout, exe, path).unwrap_or(None)
 }
 
 /// A folder that is whole on disk can still hold a bash that does not start: a cut-off copy,
 /// another processor's, or one the system blocks.
-fn runs(bash: &Path, env: &[(OsString, OsString)]) -> bool {
+fn runs(bash: &Path, env: &[(OsString, OsString)]) -> Result<bool, Unanswered> {
     let mut command = Command::new(bash);
     command
         .args(["--norc", "--noprofile", "-c", ":"])
@@ -125,23 +141,23 @@ fn runs(bash: &Path, env: &[(OsString, OsString)]) -> bool {
         command.creation_flags(CREATE_NO_WINDOW);
     }
     let Ok(mut child) = command.spawn() else {
-        return false;
+        return Ok(false);
     };
     let deadline = Instant::now() + PROBE_PATIENCE;
     loop {
         match child.try_wait() {
-            Ok(Some(status)) => return status.success(),
+            Ok(Some(status)) => return Ok(status.success()),
             Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return false;
+                return Err(Unanswered);
             }
         }
     }
 }
 
-/// The bundled shell of this installed program, looked for once.
+/// The bundled shell of this installed program, looked for until there is an answer.
 #[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn installed() -> Option<ShellCommand> {
     static FOUND: std::sync::OnceLock<Option<ShellCommand>> = std::sync::OnceLock::new();
@@ -150,16 +166,16 @@ pub(crate) fn installed() -> Option<ShellCommand> {
     } else {
         Layout::MacOs
     };
-    FOUND
-        .get_or_init(|| {
-            let exe = std::env::current_exe().ok()?;
-            // A link to the program stands somewhere else. Not on Windows, where the resolved
-            // form of a path (`\\?\`) is one that bash cannot read.
-            #[cfg(unix)]
-            let exe = exe.canonicalize().ok()?;
-            shell(layout, &exe, std::env::var_os("PATH"))
-        })
-        .clone()
+    if let Some(found) = FOUND.get() {
+        return found.clone();
+    }
+    let exe = std::env::current_exe().ok()?;
+    // A link to the program stands somewhere else. Not on Windows, where the resolved form of a
+    // path (`\\?\`) is one that bash cannot read.
+    #[cfg(unix)]
+    let exe = exe.canonicalize().ok()?;
+    let found = find(layout, &exe, std::env::var_os("PATH")).ok()?;
+    FOUND.get_or_init(|| found).clone()
 }
 
 /// What a command line prints in a view that runs `command`, startup files and all.
