@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use crate::{McpScope, Tool, find};
+use crate::{McpScope, NewMcpTarget, Tool, WebTransport, find};
 
 /// The agents of this computer: Claude Code always, so that it can be installed,
 /// and the others when their program is found (BR-agent-02).
@@ -25,6 +25,34 @@ pub fn agents() -> &'static [Agent] {
 pub fn agent(tool: Tool) -> &'static Agent {
     // `Tool` is declared in the table's order.
     &AGENTS[tool as usize]
+}
+
+/// Why `agent` cannot hold the server, when it cannot.
+pub fn holds(agent: &Agent, target: &NewMcpTarget) -> Result<(), String> {
+    let name = agent.name;
+    let mcp = match agent.mcp {
+        Support::Here(mcp) => mcp,
+        Support::Elsewhere(place) => return Err(format!("{name}: add the server {place}")),
+    };
+    let (kind, what, headers) = match target {
+        NewMcpTarget::Command { .. } => (McpKind::Command, "a server run by a command", false),
+        NewMcpTarget::Web {
+            transport, headers, ..
+        } => {
+            let (kind, what) = match transport {
+                WebTransport::Http => (McpKind::Http, "an HTTP server"),
+                WebTransport::Sse => (McpKind::Sse, "an SSE server"),
+            };
+            (kind, what, !headers.is_empty())
+        }
+    };
+    if !mcp.kinds.contains(&kind) {
+        Err(format!("{name}: {what} cannot be added from here"))
+    } else if headers && !mcp.headers {
+        Err(format!("{name}: headers cannot be added from here"))
+    } else {
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

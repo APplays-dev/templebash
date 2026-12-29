@@ -1,6 +1,6 @@
 //! Runs a tool's command: no shell, a time limit, and a way to cancel.
 
-use std::io::Write;
+use std::io::{self, Write};
 #[cfg(unix)]
 use std::io::{ErrorKind, Read};
 use std::path::Path;
@@ -32,6 +32,8 @@ pub(crate) struct Call<'a> {
     pub hide: &'a [String],
     /// What the tool printed can hold keys, so only its error stream is quoted.
     pub private_output: bool,
+    /// Variables set for the program, beside the ones it inherits.
+    pub env: &'a [(&'a str, &'a str)],
 }
 
 /// Runs `program` and returns what it printed.
@@ -44,8 +46,9 @@ pub(crate) fn run(
     run_with(tool, program, args, limits, Call::default())
 }
 
+/// As [`run`], with what `call` adds. `tool` is `None` for a program that is not an agent.
 pub(crate) fn run_with(
-    tool: Tool,
+    tool: impl Into<Option<Tool>>,
     program: &Path,
     args: &[&str],
     limits: &Limits,
@@ -55,10 +58,14 @@ pub(crate) fn run_with(
         return Err(PluginError::Cancelled);
     }
     if !program.is_file() {
-        return Err(PluginError::NotInstalled(tool));
+        return Err(match tool.into() {
+            Some(tool) => PluginError::NotInstalled(tool),
+            None => io::Error::from(io::ErrorKind::NotFound).into(),
+        });
     }
     let mut command = Command::new(program);
-    command.args(args).stdin(if call.input.is_some() {
+    command.args(args).envs(call.env.iter().copied());
+    command.stdin(if call.input.is_some() {
         Stdio::piped()
     } else {
         Stdio::null()

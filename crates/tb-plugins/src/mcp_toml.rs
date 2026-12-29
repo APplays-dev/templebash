@@ -1,4 +1,4 @@
-//! Codex's servers: `[mcp_servers]` in its `config.toml`, and `codex mcp list`.
+//! Servers kept as `[mcp_servers]` in a TOML file: Codex's, with its `codex mcp list`.
 
 use std::fs;
 use std::io;
@@ -12,7 +12,7 @@ use crate::mcp::{Raw, Read, Saved, change, checked, listing, read};
 use crate::process::{Call, run_with};
 use crate::{
     Cancel, Limits, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope, McpState,
-    NewMcpTarget, PluginError, Tool,
+    NewMcpTarget, PluginError, Tool, agent, holds,
 };
 
 pub struct CodexMcp {
@@ -22,6 +22,24 @@ pub struct CodexMcp {
     /// The view's folder, whose `.codex/config.toml` holds the project's servers.
     pub folder: Option<PathBuf>,
     pub limits: Limits,
+}
+
+/// The adapter of an agent whose servers are in a TOML file; `None` for any other agent.
+pub(crate) fn adapter(
+    tool: Tool,
+    program: PathBuf,
+    codex_config: &Path,
+    folder: Option<PathBuf>,
+) -> Option<Box<dyn McpAdapter>> {
+    match tool {
+        Tool::Codex => Some(Box::new(CodexMcp {
+            program,
+            config: codex_config.to_owned(),
+            folder,
+            limits: Limits::default(),
+        })),
+        _ => None,
+    }
 }
 
 /// `None` for anything but text.
@@ -142,7 +160,10 @@ fn definition(target: &NewMcpTarget) -> Table {
                 table.insert("env", strings(env));
             }
         }
-        NewMcpTarget::Web { address, headers } => {
+        // `run` has refused SSE, which is not offered for Codex.
+        NewMcpTarget::Web {
+            address, headers, ..
+        } => {
             table.insert("url", value(address.as_str()));
             if !headers.is_empty() {
                 table.insert("http_headers", strings(headers));
@@ -311,6 +332,7 @@ impl McpAdapter for CodexMcp {
         self.installed()?;
         // Codex has no local scope.
         if let McpAction::Add(new) = action {
+            holds(agent(Tool::Codex), &new.target).map_err(PluginError::Failed)?;
             self.file_of(new.scope)?;
         }
         change(

@@ -1,4 +1,4 @@
-//! MCP servers: what both tools' adapters share.
+//! MCP servers: what the adapters share.
 
 use std::fmt;
 use std::fs;
@@ -6,8 +6,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::{
-    Cancel, ClaudeMcp, CodexMcp, Limits, PluginError, Tool, agent, claude_settings, codex_config,
-    find, safe_name, search_dirs,
+    Cancel, ClaudeMcp, Limits, PluginError, Tool, agent, agents, claude_settings, codex_config,
+    find, mcp_file, mcp_toml, safe_name, search_dirs,
 };
 
 /// Where new servers can be found (BH-mcp-11). Opened in the browser, never contacted.
@@ -73,9 +73,17 @@ pub enum NewMcpTarget {
         env: Vec<(String, String)>,
     },
     Web {
+        transport: WebTransport,
         address: String,
         headers: Vec<(String, String)>,
     },
+}
+
+/// How a web server is spoken to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WebTransport {
+    Http,
+    Sse,
 }
 
 fn names(pairs: &[(String, String)]) -> Vec<&str> {
@@ -91,8 +99,13 @@ impl fmt::Debug for NewMcpTarget {
                 .field("argument_count", &args.len())
                 .field("env", &names(env))
                 .finish(),
-            Self::Web { address, headers } => f
+            Self::Web {
+                transport,
+                address,
+                headers,
+            } => f
                 .debug_struct("Web")
+                .field("transport", transport)
                 .field("address", &shown_address(address))
                 .field("headers", &names(headers))
                 .finish(),
@@ -160,7 +173,7 @@ pub fn installed_mcp(folder: Option<PathBuf>) -> Vec<Box<dyn McpAdapter>> {
     installed_mcp_in(&search_dirs(), claude_settings(), codex_config(), folder)
 }
 
-/// Claude is always there, and says `NotInstalled` when it is missing. Codex is there only
+/// Claude is always there, and says `NotInstalled` when it is missing. The others are there only
 /// when installed (BR-mcp-03).
 pub fn installed_mcp_in(
     dirs: &[PathBuf],
@@ -176,13 +189,15 @@ pub fn installed_mcp_in(
         folder: folder.clone(),
         limits: Limits::default(),
     })];
-    if let Some(program) = find::find("codex", dirs) {
-        adapters.push(Box::new(CodexMcp {
-            program,
-            config: codex_config,
-            folder,
-            limits: Limits::default(),
-        }));
+    for agent in agents() {
+        if agent.tool == Tool::Claude {
+            continue;
+        }
+        let Some(program) = agent.program(dirs) else {
+            continue;
+        };
+        let toml = mcp_toml::adapter(agent.tool, program.clone(), &codex_config, folder.clone());
+        adapters.extend(toml.or_else(|| mcp_file::adapter(agent.tool, program, folder.clone())));
     }
     adapters
 }
@@ -481,7 +496,9 @@ pub(crate) fn change(
     if let McpAction::Add(new) = action {
         keys.extend(match &new.target {
             NewMcpTarget::Command { args, env, .. } => keys_of(args, None, env),
-            NewMcpTarget::Web { address, headers } => keys_of(&[], Some(address), headers),
+            NewMcpTarget::Web {
+                address, headers, ..
+            } => keys_of(&[], Some(address), headers),
         });
     }
     perform(scope, &keys)?;

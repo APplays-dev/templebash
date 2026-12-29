@@ -7,8 +7,8 @@ use tb_core::input::{Key, Modifiers};
 use tb_plugins::{
     AvailablePlugin, Catalog, Listing, Marketplace, MarketplaceAction, Marketplaces, McpAction,
     McpCheck, McpChecks, McpListing, McpScope, McpServer, McpTarget, NewMcpServer, NewMcpTarget,
-    Plugin, PluginAction, PluginError, Tool, agent, is_server_address, is_server_name,
-    shown_address, shown_source,
+    Plugin, PluginAction, PluginError, Tool, WebTransport, agent, is_server_address,
+    is_server_name, shown_address, shown_source,
 };
 
 use super::jobs::Permit;
@@ -364,6 +364,7 @@ impl Form {
         });
         let target = if self.web {
             NewMcpTarget::Web {
+                transport: WebTransport::Http,
                 address: self.target.0.trim().to_owned(),
                 headers: pairs.collect(),
             }

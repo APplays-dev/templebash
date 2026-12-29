@@ -11,7 +11,7 @@ use crate::mcp::{Raw, Read, Saved, change, checked, listing, read};
 use crate::process::{Call, run_with};
 use crate::{
     Cancel, Limits, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope, McpState,
-    NewMcpServer, NewMcpTarget, PluginError, Tool, safe_name,
+    NewMcpServer, NewMcpTarget, PluginError, Tool, agent, holds, safe_name,
 };
 
 pub struct ClaudeMcp {
@@ -125,7 +125,10 @@ fn definition(new: &NewMcpServer) -> String {
         NewMcpTarget::Command { program, args, env } => {
             json!({"type": "stdio", "command": program, "args": args, "env": map(env)})
         }
-        NewMcpTarget::Web { address, headers } => {
+        // `run` has refused SSE, which is not offered for Claude Code.
+        NewMcpTarget::Web {
+            address, headers, ..
+        } => {
             json!({"type": "http", "url": address, "headers": map(headers)})
         }
     }
@@ -247,6 +250,9 @@ impl McpAdapter for ClaudeMcp {
             return Err(PluginError::Unsupported(Tool::Claude));
         }
         self.installed()?;
+        if let McpAction::Add(new) = action {
+            holds(agent(Tool::Claude), &new.target).map_err(PluginError::Failed)?;
+        }
         change(
             || self.saved(),
             &self.limits.cancel,
@@ -274,7 +280,7 @@ impl McpAdapter for ClaudeMcp {
                     folder: self.folder_of(scope)?,
                     input,
                     hide: keys,
-                    private_output: false,
+                    ..Call::default()
                 };
                 run_with(Tool::Claude, &self.program, &args, &self.limits, call).map(drop)
             },
