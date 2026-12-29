@@ -224,7 +224,10 @@ First-run setup is shown by the same `SettingsUi`: `open_setup(Found { claude, g
 Esc closes it, and its choices leave as `Request::Apply`. `tb-app` shows it by itself only when there
 is no settings file. `Install` is `Git`, `Claude` or `Wsl`; `InstallState` is `Waiting`, `Running`, `Done`,
 `Failed` or `RestartNeeded`. `tb-app` runs them one at a time, off the event loop, and says `Done` only
-after it found the program. An install that runs is not stopped when templebash closes.
+after it found the program. An install that runs is not stopped when templebash closes. Git on Windows
+and Linux runs in a tab of its own instead: its row ends when the tab's program has ended, however it
+ended (`Terminal::run_in_new_tab` returns what is gone then), and says `Done` when Git is there,
+whatever the exit code. WSL that is there after an error is `Done` too.
 
 ## tb-image (slice 9b)
 

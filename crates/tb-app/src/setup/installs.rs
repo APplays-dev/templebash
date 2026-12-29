@@ -7,7 +7,7 @@ use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -156,6 +156,7 @@ impl Installs {
                     self.put(what, InstallState::RestartNeeded, text);
                 }
             }
+            Then::Restarts if (task.there)() => self.put(what, InstallState::Done, said),
             Then::Restarts => self.end(what, code, false, said),
             Then::Waits(limit) => {
                 if (task.there)() {
@@ -198,24 +199,27 @@ impl Installs {
     }
 
     /// Follows an install that runs in a tab of its own. `status` is the file the tab writes the
-    /// exit code to when its command ends.
-    pub fn watch(&self, what: Install, status: Option<PathBuf>, there: There) {
-        let text = "Running in its own tab. Finish setup, then type your password there.";
+    /// exit code to when its command ends, and `tab` is gone once its program has ended, with or
+    /// without that file. The program being there then counts as done, whatever the code.
+    pub fn watch(&self, what: Install, status: Option<PathBuf>, there: There, tab: Weak<()>) {
+        let text = "Running in its own tab. Finish setup, then answer what it asks there.";
         self.put(what, InstallState::Running, text);
         let installs = self.clone();
         thread::spawn(move || {
             loop {
                 thread::sleep(LOOK);
-                let Some(status) = &status else {
-                    if there() {
-                        return installs.put(what, InstallState::Done, "");
-                    }
+                // Asked before the file is read, so that what was written before the end is seen.
+                let over = tab.strong_count() == 0;
+                let written = status.as_deref().and_then(|f| fs::read_to_string(f).ok());
+                let code = written.and_then(|text| text.trim().parse().ok());
+                if !over && code.is_none() {
                     continue;
-                };
-                let written = fs::read_to_string(status).unwrap_or_default();
-                if let Ok(code) = written.trim().parse() {
-                    return installs.end(what, Some(code), there(), "See its tab.".into());
                 }
+                return match code {
+                    _ if there() => installs.put(what, InstallState::Done, ""),
+                    Some(_) => installs.end(what, code, false, "See its tab.".into()),
+                    None => installs.fail(what, "Its tab ended and the program is not there."),
+                };
             }
         });
     }
@@ -293,8 +297,13 @@ fn plain(text: &str) -> String {
 #[cfg(all(test, unix))]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::AtomicU64;
+    use std::sync::mpsc;
+
+    use tb_core::geom::GridSize;
 
     use super::*;
+    use crate::terminal::{Report, Spawner, Terminal};
 
     fn folder(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("tb-app-{}-{name}", std::process::id()));
@@ -373,7 +382,57 @@ mod tests {
         let done = Command::new(&shell.program).args(&shell.args).status();
         assert_eq!(done.unwrap().code(), Some(1));
         let installs = Installs::default();
-        installs.watch(Install::Git, Some(status), Box::new(|| true));
+        installs.watch(Install::Git, Some(status), Box::new(|| false), Weak::new());
         assert_eq!(ended(&installs).state, InstallState::Failed);
+    }
+
+    // Bug: a Git tab that is closed, or killed before it writes its exit code, leaves the row on
+    // "Running" for ever, and /setup cannot start Git again.
+    #[test]
+    fn a_tab_that_ends_without_a_word_is_a_failed_install() {
+        for (script, closed) in [("kill -9 $$", false), ("sleep 60", true)] {
+            let (wake, woken) = mpsc::channel();
+            let spawner = Spawner {
+                command: sh("sleep 60"),
+                ids: Arc::new(AtomicU64::new(1)),
+                wake: Arc::new(move |id| {
+                    let _ = wake.send(id);
+                }),
+                home: None,
+            };
+            let mut terminal = Terminal::new(spawner, GridSize::new(80, 24), Vec::new());
+            let report = Report::Says {
+                done: "done",
+                failed: "failed",
+            };
+            let tab = terminal.run_in_new_tab(sh(script), "", report);
+            let installs = Installs::default();
+            let status = folder("silent").join("never-written");
+            installs.watch(Install::Git, Some(status), Box::new(|| false), tab);
+            if closed {
+                for shell in terminal.shut_down() {
+                    shell.join().unwrap();
+                }
+            }
+            let started = Instant::now();
+            while installs.busy(Install::Git) {
+                assert!(started.elapsed() < Duration::from_secs(20), "{script}");
+                if let Ok(id) = woken.recv_timeout(Duration::from_millis(20)) {
+                    terminal.poll(id);
+                }
+            }
+            assert_eq!(ended(&installs).state, InstallState::Failed, "{script}");
+        }
+    }
+
+    // Bug: the installer ends with an error for a Git that is there, as `winget` does for one
+    // already installed, and setup says it failed.
+    #[test]
+    fn git_that_is_there_is_installed_whatever_the_exit_code() {
+        let status = folder("there").join("status");
+        fs::write(&status, "1\n").unwrap();
+        let installs = Installs::default();
+        installs.watch(Install::Git, Some(status), Box::new(|| true), Weak::new());
+        assert_eq!(ended(&installs).state, InstallState::Done);
     }
 }

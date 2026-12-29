@@ -29,9 +29,10 @@ const INSTALL: &str = if cfg!(windows) {
     "curl -fsSL https://claude.ai/install.sh | bash"
 };
 
+/// The last line of Git's tab. An installer's error does not say that Git is missing.
 const GIT_REPORT: Report = Report::Says {
     done: "Git is installed. Press Enter to close.",
-    failed: "Git was not installed. To try again: /setup. Enter closes.",
+    failed: "The install ended with an error. If Git is missing: /setup. Enter closes.",
 };
 
 const GIT_MISSING: &str = if cfg!(windows) {
@@ -45,15 +46,9 @@ const GIT_MISSING: &str = if cfg!(windows) {
      new tab when you go on; type your password there."
 };
 
-/// Windows' package of Git, as git-scm.com gives the command.
+/// Windows' package of Git, as git-scm.com gives the command. The user answers winget's own terms.
 const WINGET_GIT: [&str; 7] = [
-    "install",
-    "--id",
-    "Git.Git",
-    "-e",
-    "--source",
-    "winget",
-    "--disable-interactivity",
+    "winget", "install", "--id", "Git.Git", "-e", "--source", "winget",
 ];
 
 /// True when nobody has used templebash here: there is no settings file. One that cannot be looked
@@ -184,12 +179,6 @@ fn install(window: &mut Window, what: Install) {
             Box::new(claude_there),
             Then::Ends,
         ),
-        Install::Git if cfg!(windows) => task(
-            command("winget.exe", &WINGET_GIT),
-            "install-git.log",
-            Box::new(git_there),
-            Then::Ends,
-        ),
         Install::Git if cfg!(target_os = "macos") => task(
             command("xcode-select", &["--install"]),
             "install-git.log",
@@ -237,25 +226,32 @@ fn reporting(run: &[&str], status: Option<&Path>) -> ShellCommand {
     shell
 }
 
-/// Linux: the package manager needs the user's password, so it runs where they can type it.
+/// Windows and Linux: the installer asks the user, to accept winget's terms or for a password, so
+/// it runs in a tab where they can answer.
 fn git_in_a_tab(window: &mut Window) {
     if shared().busy(Install::Git) {
         return;
     }
-    let Some(run) = package_command(|name| program(&[name]).is_some()) else {
-        let why = "Setup knows no package manager here. Install Git by hand.";
-        return shared().fail(Install::Git, why);
+    let (line, shell, status) = if cfg!(windows) {
+        // Through `cmd`, which finds `winget` as a typed command does.
+        let run = [["/d", "/c"].as_slice(), &WINGET_GIT].concat();
+        (WINGET_GIT.join(" "), command("cmd.exe", &run), None)
+    } else {
+        let Some(run) = package_command(|name| program(&[name]).is_some()) else {
+            let why = "Setup knows no package manager here. Install Git by hand.";
+            return shared().fail(Install::Git, why);
+        };
+        let status = beside_settings("install-git.status");
+        if let Some(status) = &status {
+            // Left over from before, it would be read as this run's.
+            let _ = fs::remove_file(status);
+            let _ = status.parent().map(fs::create_dir_all);
+        }
+        (run.join(" "), reporting(&run, status.as_deref()), status)
     };
-    let status = beside_settings("install-git.status");
-    if let Some(status) = &status {
-        // Left over from before, it would be read as this run's.
-        let _ = fs::remove_file(status);
-        let _ = status.parent().map(fs::create_dir_all);
-    }
-    let intro = format!("$ {}\r\n", run.join(" "));
-    let shell = reporting(&run, status.as_deref());
-    window.terminal.run_in_new_tab(shell, &intro, GIT_REPORT);
-    shared().watch(Install::Git, status, Box::new(git_there));
+    let intro = format!("$ {line}\r\n");
+    let tab = window.terminal.run_in_new_tab(shell, &intro, GIT_REPORT);
+    shared().watch(Install::Git, status, Box::new(git_there), tab);
 }
 
 pub fn rows() -> Vec<InstallRow> {

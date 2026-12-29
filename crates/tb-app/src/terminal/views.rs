@@ -1,8 +1,8 @@
 //! Where the views are: new tabs and splits, the shell in each, the focus and their sizes.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Weak};
 use std::time::Instant;
 
 use tb_core::geom::GridSize;
@@ -63,18 +63,28 @@ impl Terminal {
     }
 
     /// A new tab that runs `command` instead of a shell, under the line `intro`. It stays when the
-    /// program ends and then says `report`.
-    pub fn run_in_new_tab(&mut self, command: ShellCommand, intro: &str, report: Report) {
+    /// program ends and then says `report`. What it returns is gone once the program has ended,
+    /// however it ended, or did not start.
+    pub fn run_in_new_tab(
+        &mut self,
+        command: ShellCommand,
+        intro: &str,
+        report: Report,
+    ) -> Weak<()> {
         let id = self.next_id();
         self.tabs.panes.new_tab(id);
         self.tabs.panes.resize(area(self.size, self.tabs.len() > 1));
         self.run(id, command);
+        let running = Arc::new(());
+        let ends = Arc::downgrade(&running);
         if let Some(session) = self.tabs.sessions.get_mut(&id) {
             session.report = Some(report);
             if let Some(view) = session.view_mut() {
                 view.feed_output(intro.as_bytes());
+                session.running = Some(running);
             }
         }
+        ends
     }
 
     fn run(&mut self, id: ViewId, command: ShellCommand) {
@@ -100,6 +110,7 @@ impl Terminal {
             typed: false,
             ended: None,
             report: None,
+            running: None,
         };
         self.tabs.sessions.insert(id, session);
         self.switched();
