@@ -2,6 +2,26 @@
 
 0.4.0 is the first version you can download. Versions 0.1.0 to 0.3.0 are steps on the way to it and were not released.
 
+## 0.6.0 (pre-release)
+
+### Added
+
+- Start screens have a wide, a medium and a small size. Each has its own alignment, box sizes, text and art, and you edit each one in Settings, Layout. A size you have not edited follows the wide one.
+- On Linux and macOS the start screen rearranges while you resize the window or a split, also after commands have run.
+- Six more start screen templates: Three columns, Side note, Small card, Twin cards, Art below and Dashboard. All twelve are arranged for the three sizes.
+- `/plugins` and `/mcp` also work with Gemini CLI, Antigravity and Copilot CLI, and `/mcp` with Grok, Devin and Cursor. An agent shows once it is installed. What templebash cannot do for an agent, it says where to do instead.
+- `/skills` lists the skills of your agents, installs one from a folder or a git address, and removes one. It shows the source and every file before it installs anything.
+- Add one plugin or MCP server to several agents at once. Each agent gets its own result.
+- Add MCP servers by pasting JSON. You review each server before it is saved.
+- Add a plugin to Gemini CLI, Antigravity or Copilot CLI by its git address or folder.
+- MCP servers over SSE, for the agents that take them.
+
+### Changed
+
+- `/plugins` opens on the Installed tab.
+- `/mcp` first asks for the agent, then shows only that agent's servers.
+- Built-in themes start with new default templates. A template you chose or edited stays as it was.
+
 ## 0.5.0 (pre-release)
 
 ### Added
