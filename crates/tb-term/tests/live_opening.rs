@@ -42,7 +42,7 @@ struct Shell {
     /// It says when a command starts. The bash of macOS, version 3, cannot.
     marks_commands: bool,
     view: View,
-    _home: tempfile::TempDir,
+    home: tempfile::TempDir,
 }
 
 impl Shell {
@@ -54,9 +54,12 @@ impl Shell {
         fs::create_dir(at("fish")).unwrap();
         let fish = "set -g fish_greeting\nfunction fish_prompt; echo -n '$ '; end\n";
         fs::write(at("fish/config.fish"), fish).unwrap();
-        // Rows wider than the narrow sizes, each with its number at both ends.
+        // Rows wider than the narrow sizes, each with its number at both ends. After row `$4` it
+        // waits for the file `go`.
         let print = "i=$2; while [ $i -le $3 ]; do\n\
-                     printf '<%03d:%050d:%03d>\\n' $i 0 $i; sleep $1; i=$((i + 1)); done\n";
+                     printf '<%03d:%050d:%03d>\\n' $i 0 $i; sleep $1\n\
+                     if [ $i = \"$4\" ]; then until [ -e go ]; do sleep 0.01; done; fi\n\
+                     i=$((i + 1)); done\n";
         fs::write(at("print"), print).unwrap();
         let full = "printf '\\033[?1049hfull'; read -r line; printf '\\033[?1049l'\n";
         fs::write(at("full"), full).unwrap();
@@ -84,7 +87,7 @@ impl Shell {
             name,
             marks_commands: name != "bash" || version >= 5,
             view,
-            _home: home,
+            home,
         };
         shell.wait("prompt", |s| s.view.at_empty_prompt());
         shell
@@ -283,7 +286,9 @@ fn while_typing_the_line_and_the_output_stay() {
 #[test]
 fn while_a_program_prints_the_block_keeps_its_rows_and_takes_more_at_the_prompt() {
     for mut shell in shells() {
-        let command = "sh ./print 0.03 1 12";
+        // Three rows at most while the size changes: when they wrap, more of them would push the
+        // whole block out of view, and then it rightly stays as it is.
+        let command = "sh ./print 0.03 1 12 3";
         shell.run(command);
         shell.wait("a row", |s| s.text().contains(":001>"));
         for (cols, pause) in WIDTHS.into_iter().take(10).zip(pauses()) {
@@ -296,6 +301,7 @@ fn while_a_program_prints_the_block_keeps_its_rows_and_takes_more_at_the_prompt(
             shell.poll_for(pause.min(Duration::from_millis(15)));
         }
         shell.resize(70);
+        fs::write(shell.home.path().join("go"), "").unwrap();
         shell.wait_done(12);
         if shell.marks_commands {
             shell.wait("the whole block", |s| s.text().contains("[7]"));
