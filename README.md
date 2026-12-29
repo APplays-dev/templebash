@@ -4,7 +4,7 @@
 
 <h1 align="center">templebash</h1>
 
-<p align="center">A terminal for Linux, Windows and macOS with tabs, split views, five themes and a start screen you can draw yourself.</p>
+<p align="center">A Bash-like terminal with customizable themes, split views and a start screen you can design.</p>
 
 templebash runs the shell that is already on your computer. Around it you get a start screen made of text art, a `/` command menu, and a Settings window for the parts you would otherwise edit by hand.
 
