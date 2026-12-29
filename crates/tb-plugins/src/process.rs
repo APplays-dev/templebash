@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::catalog::without_credentials;
 use crate::{Limits, PluginError, Tool};
 
 const POLL: Duration = Duration::from_millis(20);
@@ -119,8 +120,9 @@ pub(crate) fn run_with(
         .find(|text| !text.is_empty())
         .map_or_else(|| status.to_string(), str::to_owned);
     // Hidden before it is cut short, or the cut could leave half of a key.
+    let said = without_credentials(&hidden(said, call.hide));
     Err(PluginError::Failed(
-        hidden(said, call.hide).chars().take(ERROR_CHARS).collect(),
+        said.chars().take(ERROR_CHARS).collect(),
     ))
 }
 

@@ -70,7 +70,7 @@ fn a_question_also_about_a_program_stays_when_the_plugin_ends() {
     let seen = window.screen();
     assert!(seen.contains("A program is still running."), "{seen}");
     assert!(
-        !seen.contains("plugin command") && seen.contains(YES),
+        !seen.contains("change is still running") && seen.contains(YES),
         "{seen}"
     );
 
