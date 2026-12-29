@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/icon.svg" width="96" alt="templebash icon: a temple drawn in green blocks with an amber cursor in the doorway">
+  <img src="docs/images/hero-midnight.png" width="800" alt="templebash in the Midnight theme with a start screen arranged in the Layout editor: a moon over mountains drawn in characters, beside boxes for hardware, software and session, above the prompt">
 </p>
 
 <h1 align="center">templebash</h1>
@@ -9,10 +9,6 @@
 templebash runs the shell that is already on your computer. Around it you get a start screen made of text art, a `/` command menu, and a Settings window for the parts you would otherwise edit by hand.
 
 **0.4.0 is a pre-release and the first download.** The files are not signed. It has been tried by hand only on Linux; automatic tests run on Linux, Windows and macOS. Read the [known limits](#known-limits) before you rely on it.
-
-<p align="center">
-  <img src="docs/images/start-midnight.png" width="800" alt="The Midnight theme with its start screen: a temple drawn in characters beside boxes for hardware, software and session, above the prompt">
-</p>
 
 ## Download and install
 
