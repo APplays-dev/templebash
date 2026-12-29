@@ -217,10 +217,10 @@ If the file already exists, change its `"shell"` line only.
 - Windows and macOS have not been tried by hand. Only the automatic tests run there.
 - A built-in Bash and GNU tools are not in this version.
 - The setup does not install Claude Code. It links to Anthropic's install page.
-- The `/` menu works in bash and zsh, not in other shells.
+- The `/` menu works in bash, zsh, Command Prompt and PowerShell, not in other shells.
 - On Windows, the `/` menu stays closed while a background job runs.
-- In Command Prompt and PowerShell, templebash does not see built-in commands as running, so it can close without asking.
-- On Windows, the paste question can stay off after a program ends without switching bracketed paste off.
+- In Command Prompt and PowerShell, templebash takes Enter at a prompt as the start of a command and the next prompt as its end. A built-in command typed while another command is still running is not seen, so the view can close without asking. If you change the prompt during a session, the `/` menu stays closed there and templebash can ask before closing an idle view.
+- On Windows, with a shell that sends no prompt marks, the paste question can stay off after a program ends without switching bracketed paste off.
 - With WSL, templebash always asks before it closes a view, and the `/` menu needs a distribution whose shell sends prompt marks.
 - Plugin changes can fail when npm's global folder is on a Windows network share.
 - Some SVG images are refused: those with filter effects, patterns, markers or text references, clip paths or masks inside each other, two elements with the same ID, a path with more than 50,000 segments, or very many elements.
