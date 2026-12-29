@@ -329,7 +329,16 @@ pub fn shown_address(url: &str) -> String {
 
 /// The text of a saved file: `None` when there is no such file.
 pub(crate) fn read(path: &Path) -> io::Result<Option<String>> {
-    match fs::read_to_string(path) {
+    // A pipe or a device would never end.
+    let text = fs::metadata(path).and_then(|about| {
+        if about.is_file() {
+            fs::read_to_string(path)
+        } else {
+            let why = "not a regular file";
+            Err(io::Error::new(io::ErrorKind::InvalidData, why))
+        }
+    });
+    match text {
         Ok(text) => Ok(Some(text)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),

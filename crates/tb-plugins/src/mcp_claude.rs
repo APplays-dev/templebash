@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::mcp::{Raw, Read, Saved, change, checked, listing, read};
 use crate::process::{Call, run_with};
@@ -29,13 +29,14 @@ struct File {
     #[serde(default, rename = "mcpServers")]
     servers: BTreeMap<String, Entry>,
     #[serde(default)]
-    projects: BTreeMap<String, Project>,
+    projects: BTreeMap<String, Value>,
 }
 
+/// A folder's entry. It and each of its servers are read by themselves.
 #[derive(Deserialize)]
 struct Project {
     #[serde(default, rename = "mcpServers")]
-    servers: BTreeMap<String, Entry>,
+    servers: BTreeMap<String, Value>,
 }
 
 /// One server. Fields this version does not know are ignored.
@@ -182,10 +183,13 @@ impl ClaudeMcp {
         }
         if let Some(folder) = &self.folder {
             for key in project_keys(folder) {
-                if let Some(project) = file.projects.remove(&key)
-                    && take(&mut all, McpScope::Local, project.servers).is_none()
-                {
-                    return Ok(None);
+                let project = file.projects.remove(&key);
+                let project = project.and_then(|p| serde_json::from_value::<Project>(p).ok());
+                for (name, server) in project.into_iter().flat_map(|p| p.servers) {
+                    // One that cannot be understood is left out, and the others are listed.
+                    if let Ok(server) = serde_json::from_value(server) {
+                        take(&mut all, McpScope::Local, [(name, server)].into());
+                    }
                 }
             }
             let Some(shared) = parse(&folder.join(".mcp.json"))? else {
