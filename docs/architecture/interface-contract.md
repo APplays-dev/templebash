@@ -104,6 +104,10 @@ ShellCommand::system_default_is_command_prompt() -> bool   // Windows without Gi
 - On Windows `at_empty_prompt` and `is_busy` can list the processes (the shell's children count as
   running programs, WSL always does): call them when the user acts, not every frame. A look is
   reused for 200 ms unless input was sent.
+- Command Prompt and PowerShell mark their prompts only (OSC 133;A and B, around the user's own
+  prompt), so Enter at a prompt stands for the start of a command and the next prompt for its end. A
+  prompt replaced later in the session sends no marks: the view then counts as busy and asks.
+- On Windows, and in these two shells anywhere, a new prompt mark turns bracketed paste off.
 
 ## tb-render (slice 3)
 
