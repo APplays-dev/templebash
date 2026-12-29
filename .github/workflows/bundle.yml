@@ -122,8 +122,8 @@ jobs:
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/bundle-work
-          key: bundle-mac-${{ hashFiles('packaging/bundle/pins.txt', 'packaging/bundle/build-macos.sh') }}
-          restore-keys: bundle-mac-part-${{ hashFiles('packaging/bundle/pins.txt', 'packaging/bundle/build-macos.sh') }}-
+          key: bundle-mac-${{ hashFiles('packaging/bundle/pins.txt', 'packaging/bundle/build-macos.sh', 'packaging/bundle/fetch.py', 'packaging/bundle/licences.sh') }}
+          restore-keys: bundle-mac-part-${{ hashFiles('packaging/bundle/pins.txt', 'packaging/bundle/build-macos.sh', 'packaging/bundle/fetch.py', 'packaging/bundle/licences.sh') }}-
       - name: Build
         id: build
         run: |
@@ -133,7 +133,7 @@ jobs:
         if: always()
         with:
           path: ${{ runner.temp }}/bundle-work
-          key: bundle-mac-${{ steps.build.outcome != 'success' && 'part-' || '' }}${{ hashFiles('packaging/bundle/pins.txt', 'packaging/bundle/build-macos.sh') }}${{ steps.build.outcome != 'success' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}
+          key: bundle-mac-${{ steps.build.outcome != 'success' && 'part-' || '' }}${{ hashFiles('packaging/bundle/pins.txt', 'packaging/bundle/build-macos.sh', 'packaging/bundle/fetch.py', 'packaging/bundle/licences.sh') }}${{ steps.build.outcome != 'success' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}
 
       - name: Move to a path with spaces
         run: |

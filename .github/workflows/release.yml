@@ -180,7 +180,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/bundle-work
-          key: bundle-mac-${{ hashFiles('packaging/bundle/pins.txt', 'packaging/bundle/build-macos.sh') }}
+          key: bundle-mac-${{ hashFiles('packaging/bundle/pins.txt', 'packaging/bundle/build-macos.sh', 'packaging/bundle/fetch.py', 'packaging/bundle/licences.sh') }}
       - name: Build the bundled tools
         if: inputs.bundle
         run: |
