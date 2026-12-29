@@ -200,10 +200,12 @@ pub(super) enum Screen {
     Server(Tool, String, McpScope),
     /// Which agents the plugin with this id is added to.
     Targets(String, Targets),
-    /// A removal waiting for a yes (BR-plug-08, BH-mcp-07).
+    /// A change waiting for a yes (BR-plug-08, BH-mcp-07).
     Confirm {
         question: String,
         job: Job,
+        /// What the two answers are called, no first.
+        answers: [&'static str; 2],
     },
     /// The notice before Claude's sign-in (BR-plug-06).
     SignIn,
@@ -214,9 +216,13 @@ pub(super) enum Screen {
     /// How a change over several agents went for each (BR-plug-20).
     Results {
         what: String,
-        results: Vec<(Tool, Result<(), String>)>,
+        /// By the name of what it was made for.
+        results: Vec<(String, Result<(), String>)>,
     },
 }
+
+/// The answers to a question before a removal.
+pub(super) const REMOVE_ANSWERS: [&str; 2] = ["Keep", "Yes, remove"];
 
 #[derive(Debug)]
 pub(super) enum Target {
@@ -803,21 +809,13 @@ impl Library {
         let Some(busy) = self.busy.take_if(|busy| busy.is_change()) else {
             return;
         };
-        // A note to wait for it has had its day.
-        self.note = None;
         let all_done = results.iter().all(|(_, result)| result.is_ok());
         let tools: Vec<Tool> = results.iter().map(|&(tool, _)| tool).collect();
         let went_well = results.iter().filter(|(_, result)| result.is_ok());
         let added: Vec<Tool> = went_well.map(|&(tool, _)| tool).collect();
-        match results.as_slice() {
-            [(_, Ok(()))] => self.note = Some(busy.done),
-            [(_, Err(why))] if why == CANCELLED => self.note = Some(why.clone()),
-            [(_, Err(why))] => self.push(Screen::Error(why.clone())),
-            _ => self.push(Screen::Results {
-                what: busy.change.unwrap_or_default(),
-                results,
-            }),
-        }
+        let results = results.into_iter();
+        let results = results.map(|(tool, result)| (tool_name(tool).to_owned(), result));
+        self.tell(busy, results.collect());
         if change == ChangeName::Server && std::mem::take(&mut self.form.sent) {
             self.form.added.extend(added);
             if all_done && !self.form.next_pasted() {
@@ -837,6 +835,21 @@ impl Library {
                 side.checks = None;
             }
             self.list(tool);
+        }
+    }
+
+    /// Shows how a change went for each it was made for.
+    pub(super) fn tell(&mut self, busy: Busy, results: Vec<(String, Result<(), String>)>) {
+        // A note to wait for it has had its day.
+        self.note = None;
+        match results.as_slice() {
+            [(_, Ok(()))] => self.note = Some(busy.done),
+            [(_, Err(why))] if why == CANCELLED => self.note = Some(why.clone()),
+            [(_, Err(why))] => self.push(Screen::Error(why.clone())),
+            _ => self.push(Screen::Results {
+                what: busy.change.unwrap_or_default(),
+                results,
+            }),
         }
     }
 

@@ -5,7 +5,7 @@ use tb_plugins::{
     ACCOUNT_PLUGINS_URL, MCP_REGISTRY_URL, MarketplaceAction, McpAction, Origin, PluginAction, Tool,
 };
 
-use super::state::{Act, Cursor, Input, Load, RowId, Screen, Step, Tab, Target};
+use super::state::{Act, Cursor, Input, Load, REMOVE_ANSWERS, RowId, Screen, Step, Tab, Target};
 use super::view::{REVIEW_ADD, REVIEW_SKIP, REVIEW_SSE, SCOPES};
 use super::{Change, Job, Library, Outcome};
 
@@ -395,6 +395,7 @@ impl Library {
                         self.push(Screen::Confirm {
                             question: format!("Remove {name}?"),
                             job: one(tool, Change::Plugin(PluginAction::Remove(id))),
+                            answers: REMOVE_ANSWERS,
                         });
                         return;
                     }
@@ -415,6 +416,7 @@ impl Library {
                     self.push(Screen::Confirm {
                         question: self.source_question(tool, &name),
                         job: one(tool, Change::Marketplace(MarketplaceAction::Remove(name))),
+                        answers: REMOVE_ANSWERS,
                     });
                 }
             }
@@ -434,6 +436,7 @@ impl Library {
                     Act::Remove => self.push(Screen::Confirm {
                         question: format!("Remove the server {name}?"),
                         job: one(tool, Change::Server(McpAction::Remove { name, scope })),
+                        answers: REMOVE_ANSWERS,
                     }),
                     _ => {}
                 }

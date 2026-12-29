@@ -385,10 +385,12 @@ impl Library {
             }
             Screen::Server(tool, name, scope) => self.server_page(page, *tool, name, *scope),
             Screen::Targets(id, targets) => self.targets_page(page, id, targets),
-            Screen::Confirm { question, .. } => {
+            Screen::Confirm {
+                question, answers, ..
+            } => {
                 page.text(Tone::Plain, question.clone());
-                page.act(Act::No, "Keep");
-                page.act(Act::Yes, "Yes, remove");
+                page.act(Act::No, answers[0]);
+                page.act(Act::Yes, answers[1]);
             }
             Screen::SignIn => {
                 page.text(Tone::Plain, SIGN_IN_NOTICE);
@@ -412,8 +414,8 @@ impl Library {
             }
             Screen::Results { what, results } => {
                 page.text(Tone::Plain, what.clone());
-                for (tool, result) in results {
-                    page.text(Tone::Head, tool_name(*tool));
+                for (name, result) in results {
+                    page.text(Tone::Head, name.clone());
                     match result {
                         Ok(()) => page.text(Tone::Plain, "Done."),
                         Err(why) => page.text(Tone::Bad, why.clone()),
