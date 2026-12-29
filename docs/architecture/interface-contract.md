@@ -4,7 +4,7 @@ Rev: 9 | Updated: 2026-12-30
 
 What each crate offers the others. The code holds the full signatures and docs; this file fixes
 the decisions between crates. Changing a public signature needs the coordinator's approval.
-Parts marked (0.6.0) are being built by the slices in `overview.md`; until a slice is merged the code is as 0.5.0.
+Parts marked (0.6.0) are new in that version.
 
 ## Versions
 
