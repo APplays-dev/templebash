@@ -283,10 +283,18 @@ pub fn warning(ui: &mut Ui, text: &str) {
     note(ui, text, WARN);
 }
 
+/// The width of the label of a [`row`].
+const LABEL: f32 = 104.0;
+
+/// What a slider's value box and the gap before it take.
+const SLIDER_VALUE: f32 = 64.0;
+
 /// A label beside its control, or above it where there is no room.
 pub fn row(ui: &mut Ui, label: &str, control: impl FnOnce(&mut Ui)) {
     ui.horizontal_wrapped(|ui| {
-        let (rect, _) = ui.allocate_exact_size(vec2(104.0, 24.0), Sense::hover());
+        // A wrapping row says its whole width, the label included.
+        let width = ui.available_width() - LABEL - ui.spacing().item_spacing.x;
+        let (rect, _) = ui.allocate_exact_size(vec2(LABEL, 24.0), Sense::hover());
         ui.painter().text(
             rect.left_center(),
             Align2::LEFT_CENTER,
@@ -294,6 +302,10 @@ pub fn row(ui: &mut Ui, label: &str, control: impl FnOnce(&mut Ui)) {
             FontId::proportional(12.0),
             TEXT,
         );
+        // A slider and its value box do not wrap: in a narrow box the slider gives way.
+        let room = (width - SLIDER_VALUE).max(40.0);
+        let slider = &mut ui.spacing_mut().slider_width;
+        *slider = slider.min(room);
         control(ui);
     });
 }

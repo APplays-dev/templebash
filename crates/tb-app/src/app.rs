@@ -132,11 +132,13 @@ impl App {
     fn restyle(&mut self) {
         let settings = self.store.snapshot();
         let style = window::style(&settings, self.reduced_motion);
+        let shell = platform::shell(&settings.shell);
         let history = History {
             can_undo: self.store.can_undo(),
             can_redo: self.store.can_redo(),
         };
         for window in self.windows.values_mut() {
+            window.terminal.set_shell(shell.clone());
             window.terminal.set_shortcuts(settings.shortcuts.clone());
             window.terminal.set_pane_style(settings.panes);
             window.terminal.set_theme(settings.theme.clone());

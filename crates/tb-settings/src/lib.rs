@@ -28,8 +28,9 @@ use tb_core::settings::Settings;
 use tb_core::theme::ThemeColors;
 
 pub use egui;
-pub use setup::{Claude, Found};
+pub use setup::{Claude, Found, Install, InstallRow, InstallState};
 pub use text_art::{ArtJob, ArtOptions, ArtPaint, ArtStyle, PREVIEW_ID};
+pub use window::ShellEntry;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Section {
@@ -78,10 +79,12 @@ pub enum Request {
     ChooseImages,
     /// Show first-run setup.
     RunSetup,
-    /// Run Anthropic's installer of Claude Code.
-    InstallClaude,
+    /// Start an install that setup asked for.
+    Install(Install),
     /// Open Anthropic's page on installing Claude Code.
     OpenInstallPage,
+    /// Open Anthropic's page on the policies of Claude Code.
+    OpenPolicies,
 }
 
 /// What the system and the program around Settings allow.
@@ -97,6 +100,10 @@ pub struct Environment {
     pub reserved: Vec<(KeyChord, &'static str)>,
     /// The most transparency, in percent, that the renderer draws with "keep text readable" on.
     pub transparency_limit: Option<fn(&ThemeColors) -> u8>,
+    /// This is Windows and WSL is not installed (BH-shell-08).
+    pub offer_wsl: bool,
+    /// The other shells that were found.
+    pub shells: Vec<ShellEntry>,
 }
 
 /// The Settings window. Owns which section is open and unfinished input.

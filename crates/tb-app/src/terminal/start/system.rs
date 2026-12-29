@@ -9,6 +9,8 @@ use std::{env, fs, thread};
 
 use tb_core::template::Field;
 
+use crate::platform::no_window;
+
 /// The longest the window waits for values.
 const PATIENCE: Duration = Duration::from_millis(100);
 
@@ -63,13 +65,10 @@ fn output(program: impl AsRef<Path>, args: &[&str]) -> Option<String> {
         .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    let out = command.output().ok().filter(|out| out.status.success())?;
+    let out = no_window(&mut command)
+        .output()
+        .ok()
+        .filter(|out| out.status.success())?;
     Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 

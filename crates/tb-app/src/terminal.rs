@@ -95,6 +95,8 @@ struct Session {
     /// The line of a view that is kept when its program ends: one that runs one program and not a
     /// shell, or the last view while a plugin command runs.
     report: Option<Report>,
+    /// Held while the program of a tab that runs one program runs, for whoever waits for its end.
+    running: Option<Arc<()>>,
 }
 
 impl Session {
@@ -189,6 +191,8 @@ pub struct Terminal {
     theme: ThemeId,
     /// The theme the start screen was drawn in.
     start_theme: Option<Theme>,
+    /// The program of the view that has the start screen, whatever new views run since.
+    start_program: PathBuf,
     /// What the system said for the start screen.
     start_values: HashMap<Field, String>,
     /// The line the `/` menu follows.
@@ -233,6 +237,7 @@ impl Terminal {
             preedit: String::new(),
             theme: tb_core::builtin::default_theme().id.clone(),
             start_theme: None,
+            start_program: PathBuf::new(),
             start_values: HashMap::new(),
             slash: None,
             menu: ContextMenu::default(),
@@ -249,6 +254,11 @@ impl Terminal {
     /// Takes on shortcuts changed in Settings.
     pub fn set_shortcuts(&mut self, shortcuts: Vec<Shortcut>) {
         self.shortcuts = shortcuts;
+    }
+
+    /// The shell that new tabs and splits run. Views already open keep theirs.
+    pub fn set_shell(&mut self, command: ShellCommand) {
+        self.spawner.command = command;
     }
 
     /// How borders and dividers look.
@@ -570,6 +580,9 @@ impl Terminal {
                 ViewEvent::Bell => {}
                 ViewEvent::CopyToClipboard(text) => effects.push(Effect::Copy(text)),
                 ViewEvent::Exit(status) => {
+                    if let Some(session) = self.tabs.sessions.get_mut(&id) {
+                        session.running = None;
+                    }
                     // A screen goes with its shell, after its change (BR-plug-17).
                     if self.holds_exit(id, status) {
                         continue;
@@ -634,12 +647,16 @@ mod tests {
     mod menu_enter;
     mod menus;
     mod plugin_close;
+    #[cfg(unix)]
+    mod program_tab;
     mod review;
     mod screen_end;
     mod screens;
     mod slash;
     mod splits;
     mod start_screen;
+    #[cfg(unix)]
+    mod start_shell;
     mod tabs;
 
     use std::sync::mpsc::{self, Receiver};
@@ -785,6 +802,22 @@ mod tests {
         window.wait("closed window", |w| {
             w.effects.contains(&Effect::CloseWindow)
         });
+    }
+
+    // Bug: a shell picked in Settings does not reach the new views of a window already open
+    // (BR-shell-07).
+    #[cfg(unix)]
+    #[test]
+    fn new_views_run_the_shell_picked_after_the_window_opened() {
+        let mut window = Window::open();
+        let mut picked = window.terminal.spawner.command.clone();
+        picked.env.push(("TB_PICKED".into(), "yes".into()));
+        window.terminal.set_shell(picked);
+        window.run("echo old=$TB_PICKED.");
+        window.shows("old=.");
+        window.act(Action::NewTab);
+        window.run("echo new=$TB_PICKED.");
+        window.shows("new=yes.");
     }
 
     // Bug: closing a tab or the window kills a running program without a question (BR-term-07).
