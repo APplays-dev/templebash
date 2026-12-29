@@ -9,7 +9,7 @@ use std::sync::Arc;
 use tb_core::id::ViewId;
 use tb_core::input::{KeyEvent, MouseEvent};
 use tb_plugins::{Tool, mcp_login};
-use tb_term::{ShellCommand, View};
+use tb_term::{ExitStatus, ShellCommand, View, ViewEvent};
 
 use super::{Effect, Report, Terminal, views};
 use crate::keys::{self, Command};
@@ -28,6 +28,8 @@ pub(super) struct Panel {
     folder: Option<PathBuf>,
     /// A sign-in opened in another tab: list again when the user is back.
     away: bool,
+    /// The end of the view's shell, held back for this screen's change (BR-plug-17).
+    exit: Option<ExitStatus>,
 }
 
 impl Panel {
@@ -62,10 +64,37 @@ impl Terminal {
         self.screens.iter().position(|p| p.shown && p.view == view)
     }
 
-    /// A change started from `view` is running, its screen shown or not.
-    pub(super) fn changes_in(&self, view: ViewId) -> bool {
-        let mut screens = self.screens.iter();
-        screens.any(|p| p.view == view && p.changing().is_some())
+    /// The change started from `view` that is running, in words, its screen shown or not.
+    pub(super) fn change_in(&self, view: ViewId) -> Option<String> {
+        let screens = self.screens.iter().filter(|p| p.view == view);
+        screens.filter_map(Panel::changing).next()
+    }
+
+    /// Keeps back the end of `view`'s shell while its change runs, and shows the screen again if
+    /// the user had left it (BR-plug-17). [`Terminal::due_exit`] hands it on later.
+    pub(super) fn holds_exit(&mut self, view: ViewId, status: ExitStatus) -> bool {
+        let shown = self.screen_of(view).is_some();
+        let mut screens = self.screens.iter_mut();
+        let Some(panel) = screens.find(|p| p.view == view && p.changing().is_some()) else {
+            return false;
+        };
+        panel.exit = Some(status);
+        panel.shown |= !shown;
+        self.slash = None;
+        self.dirty = true;
+        true
+    }
+
+    /// The end that was held back, once the view's change is done and its screen left.
+    pub(super) fn due_exit(&mut self, view: ViewId) -> Option<ViewEvent> {
+        if self.screen_of(view).is_some() || self.change_in(view).is_some() {
+            return None;
+        }
+        let screens = self.screens.iter_mut().filter(|p| p.view == view);
+        screens
+            .filter_map(|p| p.exit.take())
+            .next()
+            .map(ViewEvent::Exit)
     }
 
     /// The library over `view`, to draw it.
@@ -116,6 +145,7 @@ impl Terminal {
                     runner,
                     folder,
                     away: false,
+                    exit: None,
                 };
                 panel.send();
                 self.screens.push(panel);
@@ -237,6 +267,15 @@ impl Terminal {
             if panel.changing().is_none() {
                 panel.runner.close();
             }
+            let view = panel.view;
+            // A held end may be due now: the window then polls the view.
+            if self
+                .screens
+                .iter()
+                .any(|p| p.view == view && p.exit.is_some())
+            {
+                (self.spawner.wake)(view);
+            }
         }
         self.dirty = true;
     }
@@ -245,6 +284,7 @@ impl Terminal {
     pub(super) fn drop_screens(&mut self, view: ViewId) {
         for index in 0..self.screens.len() {
             if self.screens[index].view == view {
+                self.screens[index].exit = None;
                 self.close_screen(index);
             }
         }
@@ -277,7 +317,7 @@ impl Terminal {
             }
         }
         self.screens
-            .retain(|p| !(p.runner.closed() && p.runner.finished()));
+            .retain(|p| p.exit.is_some() || !(p.runner.closed() && p.runner.finished()));
         let job = self.screens.iter().find_map(Panel::changing);
         self.set_plugin_job(job);
     }

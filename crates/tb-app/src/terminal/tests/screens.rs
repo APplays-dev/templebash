@@ -372,3 +372,46 @@ fn a_server_sign_in_through_a_command_script_runs_in_the_views_folder() {
         Some("1")
     );
 }
+
+// Bug: the question about a view or a tab with a change says that a program runs, and not what a
+// yes would cut off.
+#[test]
+fn the_question_about_a_view_or_tab_names_its_change() {
+    let (mut window, _go) = open(false, &[(Tool::Claude, "notes")]);
+    add_from_screen(&mut window);
+    window.act(Action::NewTab);
+    assert!(window.terminal.close_tab(0).is_empty());
+    let seen = window.screen();
+    assert!(seen.contains("Claude: add aaa@shop"), "{seen}");
+    assert!(!seen.contains("A program is"), "{seen}");
+}
+
+// Bugs: the shell of the last view ends while its change runs, and the window goes or asks about
+// itself; the view goes before the user has seen how the change went, or never goes.
+#[test]
+fn a_view_whose_shell_ends_stays_for_its_change() {
+    let (mut window, go) = open(false, &[(Tool::Claude, "notes")]);
+    let view = window.terminal.tabs.panes.focused();
+    add_from_screen(&mut window);
+    window.terminal.read_plugin_job();
+    leave_screen(&mut window);
+    window.run("exit");
+    window.wait("screen again, or the end of the window", |w| {
+        let seen = w.screen();
+        !w.effects.is_empty() || seen.contains("close window") || seen.contains("Discover")
+    });
+    let seen = window.screen();
+    assert!(window.effects.is_empty(), "{:?}", window.effects);
+    assert!(!seen.contains("close window"), "{seen}");
+
+    go.store(true, Ordering::Relaxed);
+    window.shows("Added aaa@shop.");
+    // As the window does before it hands over what woke it.
+    window.terminal.read_plugin_job();
+    assert!(window.terminal.owns(view) && window.effects.is_empty());
+
+    window.press(Key::Escape, Modifiers::empty(), None);
+    window.wait("closed window", |w| {
+        w.effects.contains(&Effect::CloseWindow)
+    });
+}

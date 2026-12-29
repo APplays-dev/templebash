@@ -103,7 +103,7 @@ impl Terminal {
 
     /// Closing the view would cut off its program, or leave its change unseen (BR-plug-17).
     fn at_work(&self, id: ViewId) -> bool {
-        self.tabs.sessions.get(&id).is_some_and(Session::busy) || self.changes_in(id)
+        self.tabs.sessions.get(&id).is_some_and(Session::busy) || self.change_in(id).is_some()
     }
 
     /// Closes the view, or asks first when it runs a program or a change (BR-term-07).
