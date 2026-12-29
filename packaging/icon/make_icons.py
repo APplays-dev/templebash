@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws templebash.png, .ico and .icns from templebash.svg.
+"""Draws templebash.png, .ico, .icns and .rgba from templebash.svg.
 
 Run after editing the SVG and commit the result. Needs Pillow. Only <rect> is
 read, which is all the icon uses.
@@ -33,6 +33,8 @@ def main() -> None:
 
     at(256).save(HERE / "templebash.png", optimize=True)
     at(256).save(HERE / "templebash.ico", sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
+    # Bare pixels for the X11 window icon, so that the program needs no PNG decoder.
+    (HERE / "templebash.rgba").write_bytes(at(128).tobytes())
     big.save(HERE / "templebash.icns", append_images=[at(s) for s in (32, 64, 128, 256, 512)])
 
 

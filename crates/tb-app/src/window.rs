@@ -90,6 +90,31 @@ fn can_blur(event_loop: &ActiveEventLoop) -> bool {
     }
 }
 
+/// Gives the window its icon. Without one, Windows shows a blank program in the title bar and
+/// the taskbar, and an X11 desktop that finds no desktop file shows none. Wayland takes the icon
+/// from the desktop file and macOS from the bundle.
+fn with_icon(attributes: WindowAttributes) -> WindowAttributes {
+    #[cfg(windows)]
+    {
+        use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
+        use winit::window::Icon;
+        // Resource 1 of the exe (packaging/windows/templebash.rc). A plain cargo build has none.
+        let big = PhysicalSize::new(256, 256);
+        attributes
+            .with_window_icon(Icon::from_resource(1, None).ok())
+            .with_taskbar_icon(Icon::from_resource(1, Some(big)).ok())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        // Drawn by packaging/icon/make_icons.py; the type checks its size.
+        const PIXELS: &[u8; 128 * 128 * 4] =
+            include_bytes!("../../../packaging/icon/templebash.rgba");
+        attributes.with_window_icon(winit::window::Icon::from_rgba(PIXELS.to_vec(), 128, 128).ok())
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    attributes
+}
+
 /// Only some systems can blur; winit ignores the request on the others (BH-term-15).
 fn blurred(window: &WindowSettings) -> bool {
     window.blur > 0 && window.transparency > 0
@@ -121,7 +146,7 @@ impl Window {
             attributes.with_name("templebash", "templebash")
         };
         let window = event_loop
-            .create_window(attributes)
+            .create_window(with_icon(attributes))
             .map_err(|e| e.to_string())?;
         let window = Arc::new(window);
         window.set_ime_allowed(true);
