@@ -98,6 +98,7 @@ fn shell(bash: bool) -> Window {
 }
 
 /// Types `line` once the view in front waits at an empty prompt, and runs it.
+#[cfg(unix)]
 fn at_prompt(window: &mut Window, line: &str) {
     window.wait("empty prompt", |w| {
         w.terminal.view().is_some_and(View::at_empty_prompt)
@@ -125,6 +126,7 @@ fn open(bash: bool, tools: &[(Tool, &'static str)]) -> (Window, Arc<AtomicBool>)
     (window, go)
 }
 
+#[cfg(unix)]
 fn pane_text(window: &Window, view: ViewId) -> String {
     let panes = window.terminal.panes(true);
     Window::text(panes.iter().filter(|p| p.view == Some(view)))
