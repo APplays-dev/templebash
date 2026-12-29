@@ -28,7 +28,7 @@ pub use jobs::{Changes, Runner, Tools};
 use tb_core::geom::GridSize;
 use tb_plugins::{
     Catalog, Listing, MarketplaceAction, Marketplaces, McpAction, McpChecks, McpListing,
-    PluginAction, PluginError, Support, Tool, agent, agents,
+    PluginAction, PluginError, Tool, agent, agents,
 };
 
 use state::{Busy, Cursor, Form, Hit, Input, Screen, Side, Tab};
@@ -278,11 +278,11 @@ impl Library {
         };
         let a = agent(tool);
         let missing = self.side(tool).is_some_and(Side::missing);
-        let (what, place) = match (self.page, a.plugins, a.mcp) {
-            (Page::Plugins, Support::Elsewhere(place), _) => ("plugins", place),
-            (Page::Mcp, _, Support::Elsewhere(place)) => ("MCP servers", place),
-            _ => return None,
+        let (what, place) = match self.page {
+            Page::Plugins => ("plugins", a.plugins.elsewhere()),
+            Page::Mcp => ("MCP servers", a.mcp.elsewhere()),
         };
+        let place = place?;
         Some(if missing {
             a.missing.into()
         } else {

@@ -210,6 +210,8 @@ impl Library {
                 page.missing(side.tool);
                 continue;
             }
+            let can = agent(side.tool).plugins.here();
+            let marketplaces = can.is_some_and(|c| c.marketplaces.here().is_some());
             page.state(side.tool, "plugins", &side.offers);
             let installed = side.installed.rows();
             // Sorted by name together, so that a plugin keeps its place once it is added.
@@ -242,10 +244,12 @@ impl Library {
             if found.is_empty() && matches!(side.offers, Load::Listed(_)) {
                 page.text(
                     Tone::Dim,
-                    if query.is_empty() {
+                    if !query.is_empty() {
+                        "Nothing matches."
+                    } else if marketplaces {
                         "Nothing to add. Add a marketplace on the Marketplaces tab."
                     } else {
-                        "Nothing matches."
+                        "What it offers cannot be listed from here."
                     },
                 );
             }
@@ -283,6 +287,15 @@ impl Library {
             self.head(page, side.tool);
             if side.missing() {
                 page.missing(side.tool);
+                continue;
+            }
+            let plugins = agent(side.tool).plugins.here();
+            if let Some(place) = plugins.and_then(|p| p.marketplaces.elsewhere()) {
+                let name = tool_name(side.tool);
+                page.text(
+                    Tone::Dim,
+                    format!("{name}: marketplaces are managed {place}."),
+                );
                 continue;
             }
             page.state(side.tool, "marketplaces", &side.sources);
