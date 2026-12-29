@@ -136,31 +136,30 @@ impl Terminal {
             return Vec::new();
         };
         let outcome = panel.library.get_mut().key(event);
-        self.after_input(index, outcome)
+        self.after_input(index, outcome);
+        Vec::new()
     }
 
     pub(super) fn screen_paste(&mut self, index: usize, text: &str) {
         if let Some(panel) = self.screens.get_mut(index) {
+            // It only fills a field: there is nothing to run.
             panel.library.get_mut().paste(text);
-            // Pasting asks for nothing to run.
-            panel.send();
             self.dirty = true;
         }
     }
 
     /// A mouse event at a cell of the view.
-    pub(super) fn screen_mouse(&mut self, index: usize, event: &MouseEvent) -> Vec<Effect> {
-        let Some(panel) = self.screens.get_mut(index) else {
-            return Vec::new();
-        };
-        let outcome = panel.library.get_mut().mouse(event);
-        self.after_input(index, outcome)
+    pub(super) fn screen_mouse(&mut self, index: usize, event: &MouseEvent) {
+        if let Some(panel) = self.screens.get_mut(index) {
+            let outcome = panel.library.get_mut().mouse(event);
+            self.after_input(index, outcome);
+        }
     }
 
-    fn after_input(&mut self, index: usize, outcome: Outcome) -> Vec<Effect> {
+    fn after_input(&mut self, index: usize, outcome: Outcome) {
         self.dirty = true;
         let Some(panel) = self.screens.get_mut(index) else {
-            return Vec::new();
+            return;
         };
         for job in panel.send() {
             self.outside(index, job);
@@ -168,7 +167,6 @@ impl Terminal {
         if outcome == Outcome::Close {
             self.close_screen(index);
         }
-        Vec::new()
     }
 
     /// The jobs that need the window: the browser and the tools' own sign-ins.

@@ -195,7 +195,8 @@ impl Terminal {
                 self.open_menu(event.pos);
                 return Vec::new();
             }
-            return self.screen_mouse(index, &inside);
+            self.screen_mouse(index, &inside);
+            return Vec::new();
         }
         let session = self.tabs.sessions.get_mut(&pane.view);
         let outcome = session
