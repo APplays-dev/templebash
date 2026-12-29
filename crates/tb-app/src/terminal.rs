@@ -638,6 +638,7 @@ mod tests {
     mod menu_enter;
     mod menus;
     mod plugin_close;
+    mod program_tab;
     mod review;
     mod screens;
     mod slash;
