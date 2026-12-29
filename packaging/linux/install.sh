@@ -11,11 +11,24 @@ desktop=$share/applications/templebash.desktop
 png=$share/icons/hicolor/256x256/apps/templebash.png
 svg=$share/icons/hicolor/scalable/apps/templebash.svg
 doc=$share/doc/templebash
+hicolor=$share/icons/hicolor
+
+# A desktop may trust an icon cache that does not list the new icon yet.
+refresh_icons() {
+    [ -d "$hicolor" ] || return 0
+    # A cache older than its folder is not used.
+    touch "$hicolor"
+    # Only an existing cache is rebuilt; a new one could hide other programs' later icons.
+    if [ -e "$hicolor/icon-theme.cache" ] && command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -f -t -q "$hicolor" || echo "The icon cache could not be updated." >&2
+    fi
+}
 
 case ${1:-} in
 --uninstall)
     rm -f "$bin" "$desktop" "$png" "$svg"
     rm -rf "$doc"
+    refresh_icons
     echo "templebash is removed. Your settings were left alone."
     ;;
 "")
@@ -33,6 +46,7 @@ case ${1:-} in
     case $bin in *%*) run='/bin/sh -c "exec \\"\\$0\\"" '$run ;; esac
     { grep -v '^Exec=' "$here/templebash.desktop"; printf 'Exec=%s\n' "$run"; } >"$desktop"
     cp -R "$here/LICENSE" "$here/licenses" "$doc/"
+    refresh_icons
     echo "Installed $bin"
     ;;
 *)

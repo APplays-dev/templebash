@@ -4,5 +4,6 @@ Name=templebash
 Comment=A terminal with real Linux commands
 Exec=templebash
 Icon=templebash
+StartupWMClass=templebash
 Terminal=false
 Categories=System;TerminalEmulator;
