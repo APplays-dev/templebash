@@ -36,14 +36,14 @@ const GIT_REPORT: Report = Report::Says {
 };
 
 const GIT_MISSING: &str = if cfg!(windows) {
-    "Git is required and is not installed. Setup installs it with winget when you go on; Windows \
-     may ask for permission."
+    "Git is needed and is not on this computer. It is installed when you go on, also with \"Skip \
+     this step\". Windows' package installer runs in a new tab: answer what it asks there."
 } else if cfg!(target_os = "macos") {
-    "Git is required and is not installed. Setup runs xcode-select --install when you go on; \
-     follow the window that macOS opens."
+    "Git is needed and is not on this computer. It is installed when you go on, also with \"Skip \
+     this step\": follow the window that macOS opens."
 } else {
-    "Git is required and is not installed. Setup runs your package manager's install command in a \
-     new tab when you go on; type your password there."
+    "Git is needed and is not on this computer. It is installed when you go on, also with \"Skip \
+     this step\". Your package manager runs in a new tab: type your password there if it asks."
 };
 
 /// Windows' package of Git, as git-scm.com gives the command. The user answers winget's own terms.
@@ -142,7 +142,11 @@ pub fn carry_out(window: &mut Window, requests: &mut Vec<Request>) {
             false
         }
         Request::OpenPolicies => {
-            let _ = platform::open_url(POLICIES_PAGE);
+            if platform::open_url(POLICIES_PAGE).is_err() {
+                // The text of a message can be selected and copied.
+                let why = format!("The page could not be opened. Its address: {POLICIES_PAGE}");
+                window.settings.ui.say(why, true);
+            }
             false
         }
         _ => true,

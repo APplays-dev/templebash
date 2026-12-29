@@ -247,7 +247,8 @@ impl SettingsUi {
                         egui::Frame::new().inner_margin(14).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             step(ui, state, settings, offer_wsl, &mut out);
-                            if let Some(how) = state.found.git.filter(|_| !last) {
+                            let programs = state.step == Step::Programs;
+                            if let Some(how) = state.found.git.filter(|_| programs) {
                                 kit::warning(ui, how);
                             }
                             if let Some(text) = &warning {
@@ -314,7 +315,11 @@ fn footer(
         Step::Programs => state.installs(offer_wsl).next().is_none(),
         Step::Theme | Step::Start => false,
     };
-    let next = if done { "Finish" } else { "Next" };
+    let next = match state.step {
+        _ if done => "Finish",
+        Step::Programs => "Install",
+        _ => "Next",
+    };
     let skips = state.step != Step::Installs;
     let labels: &[&str] = if skips {
         &["Skip this step", next]
@@ -425,7 +430,8 @@ fn claude_box(ui: &mut Ui, state: &mut State, out: &mut Vec<Request>) {
             });
             kit::hint(
                 ui,
-                "Going on then runs Anthropic's own installer. It needs the internet. The command:",
+                "When ticked, Install runs Anthropic's own installer. It needs the internet. The \
+                 command:",
             );
             ui.label(egui::RichText::new(command).monospace());
         }
@@ -460,8 +466,8 @@ fn wsl_box(ui: &mut Ui, state: &mut State) {
         tick_box(ui, &mut state.wsl, "Install WSL");
         kit::hint(
             ui,
-            "Windows asks for administrator rights and may need a restart. The command: \
-             wsl --install",
+            "Runs Linux programs inside Windows. Windows asks for administrator rights and may \
+             need a restart. The command: wsl --install",
         );
     });
 }

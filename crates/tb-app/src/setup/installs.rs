@@ -184,7 +184,14 @@ impl Installs {
             Some(code) => format!("It ended with code {code}."),
             None => "It was stopped.".to_owned(),
         };
-        self.fail(what, lines(said, &why));
+        self.not_installed(what, lines(said, &why));
+    }
+
+    /// Fails with a plain sentence on what to try, then what happened.
+    fn not_installed(&self, what: Install, happened: impl std::fmt::Display) {
+        let plain =
+            "It did not install. Check your internet connection, then run /setup to try again.";
+        self.fail(what, format!("{plain}\n{happened}"));
     }
 
     fn wait_for(&self, what: Install, there: There, limit: Duration) {
@@ -218,7 +225,9 @@ impl Installs {
                 return match code {
                     _ if there() => installs.put(what, InstallState::Done, ""),
                     Some(_) => installs.end(what, code, false, "See its tab.".into()),
-                    None => installs.fail(what, "Its tab ended and the program is not there."),
+                    None => {
+                        installs.not_installed(what, "Its tab ended and the program is not there.")
+                    }
                 };
             }
         });

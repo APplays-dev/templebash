@@ -117,7 +117,7 @@ fn only_what_is_ticked_is_installed_and_git_when_it_is_missing() {
     assert_eq!(skipped.asked, [Install::Git]);
 
     let mut ticked = Screen::ticked(None);
-    ticked.press("Next");
+    ticked.press("Install");
     assert_eq!(ticked.asked, [Install::Claude, Install::Wsl]);
     assert!(ticked.ui.installing());
 }
