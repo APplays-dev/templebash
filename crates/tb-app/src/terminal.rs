@@ -95,6 +95,8 @@ struct Session {
     /// The line of a view that is kept when its program ends: one that runs one program and not a
     /// shell, or the last view while a plugin command runs.
     report: Option<Report>,
+    /// Held while the program of a tab that runs one program runs, for whoever waits for its end.
+    running: Option<Arc<()>>,
 }
 
 impl Session {
@@ -152,8 +154,9 @@ impl Tabs {
 
 /// What a yes would do.
 enum Ask {
-    CloseView(ViewId),
-    CloseTab(TabId),
+    /// The `bool`: the question names a running change.
+    CloseView(ViewId, bool),
+    CloseTab(TabId, bool),
     /// `plugin`: it names a running plugin command.
     CloseWindow {
         plugin: bool,
@@ -577,6 +580,9 @@ impl Terminal {
                 ViewEvent::Bell => {}
                 ViewEvent::CopyToClipboard(text) => effects.push(Effect::Copy(text)),
                 ViewEvent::Exit(status) => {
+                    if let Some(session) = self.tabs.sessions.get_mut(&id) {
+                        session.running = None;
+                    }
                     // A screen goes with its shell, after its change (BR-plug-17).
                     if self.holds_exit(id, status) {
                         continue;
@@ -643,6 +649,7 @@ mod tests {
     mod plugin_close;
     mod program_tab;
     mod review;
+    mod screen_end;
     mod screens;
     mod slash;
     mod splits;

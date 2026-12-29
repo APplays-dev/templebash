@@ -167,10 +167,12 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
         if kit::button(ui, "Run setup again").clicked() {
             out.push(Request::RunSetup);
         }
-        kit::hint(
-            ui,
-            "Theme, start screen and Claude Code, one step at a time.",
-        );
+        let asks = if page.environment.offer_wsl {
+            "Theme, start screen, Claude Code and WSL, one step at a time."
+        } else {
+            "Theme, start screen and Claude Code, one step at a time."
+        };
+        kit::hint(ui, asks);
     });
     if font != settings.font_size {
         out.push(Request::Apply(Change::SetFontSize(font)));

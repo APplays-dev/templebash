@@ -4,7 +4,6 @@ mod installs;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use tb_core::change::Change;
@@ -12,11 +11,10 @@ use tb_settings::{Claude, Found, Install, InstallRow, Request};
 use tb_store::Store;
 use tb_term::ShellCommand;
 
-use crate::platform;
+use crate::platform::{self, succeeds};
 use crate::terminal::Report;
 use crate::window::Window;
 
-pub use installs::decode;
 use installs::shared;
 use installs::{Task, Then, There};
 
@@ -31,31 +29,26 @@ const INSTALL: &str = if cfg!(windows) {
     "curl -fsSL https://claude.ai/install.sh | bash"
 };
 
+/// The last line of Git's tab. An installer's error does not say that Git is missing.
 const GIT_REPORT: Report = Report::Says {
     done: "Git is installed. Press Enter to close.",
-    failed: "Git was not installed. To try again: /setup. Enter closes.",
+    failed: "The install ended with an error. If Git is missing: /setup. Enter closes.",
 };
 
 const GIT_MISSING: &str = if cfg!(windows) {
-    "Git is required and is not installed. Setup installs it with winget when you go on; Windows \
-     may ask for permission."
+    "Git is needed and is not on this computer. It is installed when you go on, also with \"Skip \
+     this step\". Windows' package installer runs in a new tab: answer what it asks there."
 } else if cfg!(target_os = "macos") {
-    "Git is required and is not installed. Setup runs xcode-select --install when you go on; \
-     follow the window that macOS opens."
+    "Git is needed and is not on this computer. It is installed when you go on, also with \"Skip \
+     this step\": follow the window that macOS opens."
 } else {
-    "Git is required and is not installed. Setup runs your package manager's install command in a \
-     new tab when you go on; type your password there."
+    "Git is needed and is not on this computer. It is installed when you go on, also with \"Skip \
+     this step\". Your package manager runs in a new tab: type your password there if it asks."
 };
 
-/// Windows' package of Git, as git-scm.com gives the command.
+/// Windows' package of Git, as git-scm.com gives the command. The user answers winget's own terms.
 const WINGET_GIT: [&str; 7] = [
-    "install",
-    "--id",
-    "Git.Git",
-    "-e",
-    "--source",
-    "winget",
-    "--disable-interactivity",
+    "winget", "install", "--id", "Git.Git", "-e", "--source", "winget",
 ];
 
 /// True when nobody has used templebash here: there is no settings file. One that cannot be looked
@@ -86,9 +79,7 @@ fn claude_there() -> bool {
 
 fn git_there() -> bool {
     if cfg!(windows) {
-        // Its bash is how tb-term finds it; the folders are for a Git installed a moment ago,
-        // which is not on this program's PATH.
-        let installed = ["ProgramFiles", "LOCALAPPDATA"].iter().any(|root| {
+        let just_installed = ["ProgramFiles", "LOCALAPPDATA"].iter().any(|root| {
             std::env::var_os(root).is_some_and(|root| {
                 let root = PathBuf::from(root);
                 ["Git", r"Programs\Git"]
@@ -96,9 +87,8 @@ fn git_there() -> bool {
                     .any(|git| root.join(git).join(r"cmd\git.exe").is_file())
             })
         });
-        installed
-            || program(&["git.exe"]).is_some()
-            || !ShellCommand::system_default_is_command_prompt()
+        let bash_found = !ShellCommand::system_default_is_command_prompt();
+        just_installed || program(&["git.exe"]).is_some() || bash_found
     } else if cfg!(target_os = "macos") {
         // `/usr/bin/git` only asks for Apple's tools until they are there.
         program(&["git"]).is_some_and(|git| git != Path::new("/usr/bin/git"))
@@ -152,7 +142,11 @@ pub fn carry_out(window: &mut Window, requests: &mut Vec<Request>) {
             false
         }
         Request::OpenPolicies => {
-            let _ = platform::open_url(POLICIES_PAGE);
+            if platform::open_url(POLICIES_PAGE).is_err() {
+                // The text of a message can be selected and copied.
+                let why = format!("The page could not be opened. Its address: {POLICIES_PAGE}");
+                window.settings.ui.say(why, true);
+            }
             false
         }
         _ => true,
@@ -189,12 +183,6 @@ fn install(window: &mut Window, what: Install) {
             Box::new(claude_there),
             Then::Ends,
         ),
-        Install::Git if cfg!(windows) => task(
-            command("winget.exe", &WINGET_GIT),
-            "install-git.log",
-            Box::new(git_there),
-            Then::Ends,
-        ),
         Install::Git if cfg!(target_os = "macos") => task(
             command("xcode-select", &["--install"]),
             "install-git.log",
@@ -215,8 +203,9 @@ fn install(window: &mut Window, what: Install) {
     shared().start(task);
 }
 
-/// The install command of the package manager that is there. `has` says whether a program is.
-fn package_command(has: impl Fn(&str) -> bool) -> Option<Vec<&'static str>> {
+/// The install command of the package manager that is there. `has` says whether a program is, and
+/// `root` whether this is root.
+fn package_command(has: impl Fn(&str) -> bool, root: bool) -> Option<Vec<&'static str>> {
     let managers: [&[&str]; 5] = [
         &["apt-get", "install", "git"],
         &["dnf", "install", "git"],
@@ -225,9 +214,11 @@ fn package_command(has: impl Fn(&str) -> bool) -> Option<Vec<&'static str>> {
         &["apk", "add", "git"],
     ];
     let manager = managers.into_iter().find(|command| has(command[0]))?;
-    // Either asks for the password itself, in the tab.
-    let raise = ["sudo", "doas"].into_iter().find(|name| has(name))?;
-    Some([&[raise], manager].concat())
+    // Either asks for the password itself, in the tab. Root needs neither.
+    match ["sudo", "doas"].into_iter().find(|name| has(name)) {
+        Some(raise) => Some([&[raise], manager].concat()),
+        None => root.then(|| manager.to_vec()),
+    }
 }
 
 /// `run` in a shell that writes its exit code to `status` when it ends, however it ends.
@@ -242,45 +233,37 @@ fn reporting(run: &[&str], status: Option<&Path>) -> ShellCommand {
     shell
 }
 
-/// Linux: the package manager needs the user's password, so it runs where they can type it.
+/// Windows and Linux: the installer asks the user, to accept winget's terms or for a password, so
+/// it runs in a tab where they can answer.
 fn git_in_a_tab(window: &mut Window) {
     if shared().busy(Install::Git) {
         return;
     }
-    let Some(run) = package_command(|name| program(&[name]).is_some()) else {
-        let why = "Setup knows no package manager here. Install Git by hand.";
-        return shared().fail(Install::Git, why);
+    let (line, shell, status) = if cfg!(windows) {
+        // Through `cmd`, which finds `winget` as a typed command does.
+        let run = [["/d", "/c"].as_slice(), &WINGET_GIT].concat();
+        (WINGET_GIT.join(" "), command("cmd.exe", &run), None)
+    } else {
+        let root = succeeds("sh", &["-c", r#"[ "$(id -u)" -eq 0 ]"#]);
+        let Some(run) = package_command(|name| program(&[name]).is_some(), root) else {
+            let why = "Setup knows no package manager here. Install Git by hand.";
+            return shared().fail(Install::Git, why);
+        };
+        let status = beside_settings("install-git.status");
+        if let Some(status) = &status {
+            // Left over from before, it would be read as this run's.
+            let _ = fs::remove_file(status);
+            let _ = status.parent().map(fs::create_dir_all);
+        }
+        (run.join(" "), reporting(&run, status.as_deref()), status)
     };
-    let status = beside_settings("install-git.status");
-    if let Some(status) = &status {
-        // Left over from before, it would be read as this run's.
-        let _ = fs::remove_file(status);
-        let _ = status.parent().map(fs::create_dir_all);
-    }
-    let intro = format!("$ {}\r\n", run.join(" "));
-    let shell = reporting(&run, status.as_deref());
-    window.terminal.run_in_new_tab(shell, &intro, GIT_REPORT);
-    shared().watch(Install::Git, status, Box::new(git_there));
+    let intro = format!("$ {line}\r\n");
+    let tab = window.terminal.run_in_new_tab(shell, &intro, GIT_REPORT);
+    shared().watch(Install::Git, status, Box::new(git_there), tab);
 }
 
 pub fn rows() -> Vec<InstallRow> {
     shared().rows()
-}
-
-pub fn succeeds(program: &str, arguments: &[&str]) -> bool {
-    let mut command = Command::new(program);
-    command
-        .args(arguments)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    command.status().is_ok_and(|status| status.success())
 }
 
 /// Runs a program of the system with nothing shown. True when it succeeded.

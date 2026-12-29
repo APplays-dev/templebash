@@ -43,6 +43,13 @@ pub(crate) fn text_width(text: &str) -> u16 {
         .fold(0u16, |sum, c| sum.saturating_add(width(c)))
 }
 
+/// Whether a character may go on the grid: not a control character, nor a mark that cannot be
+/// seen or that turns the reading direction.
+pub(crate) fn drawable(c: char) -> bool {
+    !c.is_control()
+        && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
 /// Writes `text` from `col` and returns the next free column. What does not fit is left out.
 pub(crate) fn put(
     grid: &mut GridSnapshot,
@@ -52,7 +59,7 @@ pub(crate) fn put(
     fg: CellColor,
     attrs: Attrs,
 ) -> u16 {
-    for ch in text.chars().filter(|c| !c.is_control()) {
+    for ch in text.chars().filter(|&c| drawable(c)) {
         let wide = width(ch) == 2;
         if width(ch) == 0 {
             if let Some(cell) = col
