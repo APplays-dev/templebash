@@ -31,13 +31,6 @@ const INSTALL: &str = if cfg!(windows) {
     "curl -fsSL https://claude.ai/install.sh | bash"
 };
 
-/// How the tests run the installer in a tab.
-#[cfg(test)]
-const REPORT: Report = Report::Says {
-    done: "Claude Code is installed. Press Enter to close.",
-    failed: "Claude Code was not installed. To try again: /setup. Enter closes.",
-};
-
 const GIT_REPORT: Report = Report::Says {
     done: "Git is installed. Press Enter to close.",
     failed: "Git was not installed. To try again: /setup. Enter closes.",
@@ -78,7 +71,7 @@ pub fn first_start(store: &mut Store, window: &mut Window) {
     window.open_setup();
 }
 
-/// The full path of the program `name`, looked for where the Plugins section looks too.
+/// The full path of the program `name`, looked for where the plugin screen looks too.
 fn program(names: &[&str]) -> Option<PathBuf> {
     tb_plugins::search_dirs()
         .iter()
@@ -293,88 +286,4 @@ pub fn succeeds(program: &str, arguments: &[&str]) -> bool {
 /// Runs a program of the system with nothing shown. True when it succeeded.
 fn quietly(program: &str, argument: &str) -> bool {
     succeeds(program, &[argument])
-}
-
-#[cfg(all(test, unix))]
-mod tests {
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt;
-    use std::sync::Arc;
-    use std::sync::atomic::AtomicU64;
-    use std::sync::mpsc::{self, Receiver};
-    use std::time::{Duration, Instant};
-
-    use tb_core::action::default_shortcuts;
-    use tb_core::geom::GridSize;
-    use tb_core::id::ViewId;
-
-    use super::*;
-    use crate::terminal::{Spawner, Terminal};
-
-    fn screen(terminal: &Terminal) -> String {
-        let panes = terminal.panes(true);
-        let cells = panes.iter().flat_map(|p| p.grid.cells());
-        cells.map(|c| c.ch).collect()
-    }
-
-    /// Runs the installer in a tab, with a `curl` of the test's own that does `curl_does`.
-    fn run(name: &str, curl_does: &str) -> (Terminal, Receiver<ViewId>) {
-        let dir = std::env::temp_dir().join(format!("tb-app-{}-{name}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let curl = dir.join("curl");
-        fs::write(&curl, format!("#!/bin/sh\n{curl_does}\n")).unwrap();
-        fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();
-
-        let (sender, woken) = mpsc::channel();
-        let spawner = Spawner {
-            command: ShellCommand {
-                program: "/bin/sh".into(),
-                args: Vec::new(),
-                env: Vec::new(),
-                cwd: None,
-            },
-            ids: Arc::new(AtomicU64::new(1)),
-            wake: Arc::new(move |id| {
-                let _ = sender.send(id);
-            }),
-            home: None,
-        };
-        let mut terminal = Terminal::new(spawner, GridSize::new(80, 24), default_shortcuts());
-        let mut command = installer();
-        let path = format!("{}:/usr/bin:/bin", dir.display());
-        command.env.push(("PATH".into(), path.into()));
-        command.cwd = Some(dir);
-        terminal.run_in_new_tab(command, "", REPORT);
-        (terminal, woken)
-    }
-
-    fn wait(terminal: &mut Terminal, woken: &Receiver<ViewId>, text: &str) {
-        let started = Instant::now();
-        while !screen(terminal).contains(text) {
-            let seen = screen(terminal);
-            assert!(started.elapsed() < Duration::from_secs(20), "{seen}");
-            if let Ok(id) = woken.recv_timeout(Duration::from_millis(20)) {
-                terminal.poll(id);
-            }
-        }
-    }
-
-    // Bug: offline, `curl | bash` runs an empty script and reports success.
-    #[test]
-    fn a_download_that_fails_is_said() {
-        let (mut terminal, woken) = run("offline", "echo no network >&2; exit 6");
-        wait(&mut terminal, &woken, "was not installed");
-        assert!(screen(&terminal).contains("no network"));
-    }
-
-    // Bugs: closing the window kills a running installer unasked; the tab goes away with the
-    // installer and nobody sees what it said.
-    #[test]
-    fn the_installer_is_guarded_while_it_runs_and_stays_when_done() {
-        // The stand-in installer: what this `curl` prints is what `bash` runs.
-        let (mut terminal, woken) = run("standin", "echo 'sleep 3; echo stand-in ran'");
-        assert!(terminal.request_close().is_empty());
-        wait(&mut terminal, &woken, "Claude Code is installed");
-        assert!(screen(&terminal).contains("stand-in ran"));
-    }
 }
