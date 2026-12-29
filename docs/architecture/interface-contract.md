@@ -433,16 +433,16 @@ SkillSupport { folder: Option<&str>, reads_shared: bool }           // folder un
 enum WebTransport { Http, Sse }                                     // NewMcpTarget::Web { transport, address, headers }
 ```
 
-| Agent (word) | Program | MCP: file, how changed | Web address key | Plugins |
-|---|---|---|---|---|
-| Claude Code (`claude`) | `claude` | `~/.claude.json`, `.mcp.json`; own command, values on stdin | as 0.5.0 | own command |
-| Codex (`codex`) | `codex` | `~/.codex/config.toml`; file | `url` | own command; on and off by file |
-| Grok (`grok`) | `grok` | `~/.grok/config.toml`, `[mcp_servers.x]`; file | CHECK | CHECK |
-| Gemini CLI (`gemini`) | `gemini` | `~/.gemini/settings.json`; file | `httpUrl`, SSE `url` | `gemini extensions` install, list |
-| Antigravity (`antigravity`) | `agy` | `~/.gemini/config/mcp_config.json`; file | `serverUrl` | `agy` install, list |
-| Copilot CLI (`copilot`) | `copilot` | `~/.copilot/mcp-config.json`; file | `url` with `type` `http` or `sse`; a command is `local` | own command, all actions |
-| Devin (`devin`) | `devin` | `~/.config/devin/mcp_config.json`; file | CHECK | `devin` install, list, update; remove CHECK |
-| Cursor (`cursor`) | CHECK | `~/.cursor/mcp.json` CHECK; file | CHECK | none: in Cursor |
+| Agent (word) | Program | MCP: file, how changed | Web address key | Plugins | Skills under home (`reads_shared`) |
+|---|---|---|---|---|---|
+| Claude Code (`claude`) | `claude` | `~/.claude.json`, `.mcp.json`; own command, values on stdin | as 0.5.0 | own command | `.claude/skills` (no) |
+| Codex (`codex`) | `codex` | `~/.codex/config.toml`; file | `url` | own command; on and off by file | none: in Codex |
+| Grok (`grok`) | `grok` | `~/.grok/config.toml`, `[mcp_servers.x]`; file | `url`, SSE with `type` `sse` | none: in Grok | `.grok/skills` (yes) |
+| Gemini CLI (`gemini`) | `gemini` | `~/.gemini/settings.json`; file | `httpUrl`, SSE `url` | `gemini extensions` `list -o json`, `install <address or folder> --consent`, uninstall, enable, disable, update | `.gemini/skills` (yes) |
+| Antigravity (`antigravity`) | `agy` | `~/.gemini/config/mcp_config.json`; file | `serverUrl` | `agy plugin` `list --json`, install (name@marketplace, GitHub address or folder), uninstall, enable, disable | `.gemini/config/skills` (yes) |
+| Copilot CLI (`copilot`) | `copilot` | `~/.copilot/mcp-config.json`; file | `url` with `type` `http` or `sse`; a command is `local` | `copilot plugin` `list --json`, install (name@marketplace, git address or folder), uninstall, enable, disable, update | `.copilot/skills` (yes) |
+| Devin (`devin`) | `devin` | `~/.config/devin/mcp_config.json`; file | none: commands only | none: in Devin (its list cannot be read) | `.config/devin/skills` (yes) |
+| Cursor (`cursor`) | `cursor-agent` | `~/.cursor/mcp.json`; file | `url` (HTTP) | none: in Cursor | none: in Cursor |
 
 JSON files have the root key `mcpServers`. CHECK is not known. Slice A8 checks it against the real program and
 notes its version in the table's comment; until then it is `Elsewhere`, or the kind is left out of

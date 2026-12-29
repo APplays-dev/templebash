@@ -47,6 +47,7 @@ use tb_core::input::{CellSide, KeyEvent, Modifiers, MouseButton, MouseEvent, Mou
 use crate::limit::Limited;
 use crate::marks::{Mark, OscLimit, Phase, Prompt, Scanner};
 use crate::opening::Opening;
+pub use crate::opening::Space;
 use crate::pty::Pty;
 
 /// The longest one `poll_events` draws output, so that input stays quick in a flood (NF-scope-05).
@@ -211,7 +212,7 @@ pub struct View {
     grab: Option<Grab>,
     last_motion: Option<CellPos>,
     exit_sent: bool,
-    /// Set until a command runs.
+    /// Set until something other than templebash changes it.
     opening: Option<Opening>,
     _integration: Option<tempfile::TempDir>,
 }
@@ -363,8 +364,10 @@ impl View {
                         self.local_parser
                             .advance(&mut Limited(&mut self.term), b"\x1b[?2004l");
                     }
-                    if matches!(mark, Mark::Running) {
-                        self.opening = None;
+                    if matches!(mark, Mark::Running)
+                        && let Some(opening) = &mut self.opening
+                    {
+                        opening.command_ran(true);
                     }
                     let cursor = self.cursor_in_history();
                     self.prompt.mark(&mark, cursor);
@@ -429,8 +432,12 @@ impl View {
     fn type_in(&mut self, bytes: Vec<u8>) -> Result<(), TermError> {
         // Enter runs the line, for a shell that gives no marks. A bracketed paste runs nothing.
         let enter = bytes.contains(&b'\r') && !bytes.starts_with(b"\x1b");
-        if enter && self.opening.is_some() && !(bytes == b"\r" && self.at_empty_prompt()) {
-            self.opening = None;
+        if enter
+            && self.has_opening()
+            && !(bytes == b"\r" && self.at_empty_prompt())
+            && let Some(opening) = &mut self.opening
+        {
+            opening.command_ran(false);
         }
         self.pty.write(bytes)?;
         self.prompt.sent();
@@ -640,13 +647,12 @@ impl View {
         let was_empty =
             self.empty_prompt() && (cfg!(windows) || !self.pty.other_program_in_front());
         let changed = size.0 != self.size();
-        self.term.resize(size);
+        if changed {
+            self.resize_grid(size);
+        }
         // Reflow moves the prompt.
         if was_empty {
             self.prompt.start = self.cursor_in_history();
-        }
-        if changed {
-            self.opening_resized();
         }
         self.pty.resize(size.0)
     }

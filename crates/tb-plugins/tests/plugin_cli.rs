@@ -30,7 +30,10 @@ fn a_known_list_allows_a_change_and_an_unknown_one_changes_nothing() {
         Err(PluginError::Failed(why)) => assert!(why.contains("unknown format"), "{why}"),
         other => panic!("expected a refusal, got {other:?}"),
     }
-    assert_eq!(fs::read_to_string(file("calls")).unwrap(), "plugin list\n");
+    assert_eq!(
+        fs::read_to_string(file("calls")).unwrap(),
+        "plugin list --json\n"
+    );
 
     fs::write(file("list"), "[]").unwrap();
     copilot.run(&add).unwrap();
