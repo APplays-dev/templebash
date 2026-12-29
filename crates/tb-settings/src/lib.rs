@@ -7,8 +7,6 @@ mod layout_art;
 mod layout_box;
 mod layout_canvas;
 mod layout_screen;
-mod plugins;
-mod plugins_view;
 mod setup;
 mod shortcuts;
 mod templates;
@@ -30,10 +28,6 @@ use tb_core::settings::Settings;
 use tb_core::theme::ThemeColors;
 
 pub use egui;
-pub use plugins::{
-    PluginCommand, PluginOffer, PluginPart, PluginRequest, PluginRow, PluginSource, PluginTool,
-    PluginUpdate,
-};
 pub use setup::{Claude, Found};
 pub use text_art::{ArtJob, ArtOptions, ArtPaint, ArtStyle, PREVIEW_ID};
 
@@ -47,13 +41,12 @@ pub enum Section {
     Cursor,
     Window,
     Shortcuts,
-    Plugins,
 }
 
 type Show = fn(&mut Ui, &mut SettingsUi, &Settings, &mut Vec<Request>);
 
 /// The sections there are, in the order of the list. A new one is a line here.
-const SECTIONS: [(Section, &str, Show); 8] = [
+const SECTIONS: [(Section, &str, Show); 7] = [
     (Section::Layout, "Layout", layout::show),
     (Section::Templates, "Templates", templates::show),
     (Section::TextArt, "Text art", text_art::show),
@@ -61,7 +54,6 @@ const SECTIONS: [(Section, &str, Show); 8] = [
     (Section::Cursor, "Cursor", cursor::show),
     (Section::Window, "Window", window::show),
     (Section::Shortcuts, "Shortcuts", shortcuts::show),
-    (Section::Plugins, "Plugins", plugins_view::show),
 ];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -84,7 +76,6 @@ pub enum Request {
     ImportImage,
     /// Open the system's file dialog for images.
     ChooseImages,
-    Plugins(PluginRequest),
     /// Show first-run setup.
     RunSetup,
     /// Run Anthropic's installer of Claude Code.
@@ -120,7 +111,6 @@ pub struct SettingsUi {
     layout: layout::State,
     templates: templates::State,
     art: text_art::State,
-    plugins: plugins::State,
     /// The shortcut that waits for its new keys.
     capture: Option<Action>,
     /// What happened last, and whether it is a warning.
@@ -145,23 +135,12 @@ impl SettingsUi {
         self.typing = kit::Typing::default();
         self.layout = layout::State::default();
         self.templates = templates::State::default();
-        self.plugins.reopen();
         self.capture = None;
         self.message = None;
         self.moved = Vec2::ZERO;
         self.in_text = false;
         self.in_popup = false;
         self.setup = None;
-    }
-
-    /// Opens the Plugins section, for one tool or both (BH-plug-01).
-    pub fn open_plugins(&mut self, only: Option<PluginTool>) {
-        self.open(Section::Plugins);
-        self.plugins.only = only;
-    }
-
-    pub fn plugins_update(&mut self, update: PluginUpdate) {
-        self.plugins.update(update);
     }
 
     pub fn close(&mut self) {
@@ -209,10 +188,7 @@ impl SettingsUi {
         }
         // A pop-up closes on Esc by itself.
         if event.key == Key::Escape && event.mods.is_empty() && !self.in_popup {
-            // A question in Plugins is answered "no" first.
-            if self.section != Section::Plugins || !self.plugins.dismiss() {
-                self.close();
-            }
+            self.close();
             return Some(Vec::new());
         }
         if self.in_text {
@@ -384,29 +360,13 @@ impl SettingsUi {
                     .max_rect(foot.shrink2(vec2(12.0, 2.0)))
                     .layout(Layout::left_to_right(Align::Center)),
             );
-            // Plugins keeps its Cancel button here whatever the line says.
-            let usual = if self.section == Section::Plugins {
-                plugins_view::footer(&mut child, &self.plugins, out)
-            } else {
-                (
-                    "Changes apply at once and are saved. Esc closes.".into(),
-                    false,
-                )
-            };
-            let said = self.message.clone();
-            // A running plugin action keeps its line beside its Cancel button, however old
-            // what was said is; that follows it.
-            let running = self.section == Section::Plugins && self.plugins.busy.is_some();
-            let (first, second) = if running {
-                (usual, said)
-            } else {
-                (said.unwrap_or(usual), None)
-            };
-            for (text, warning) in std::iter::once(first).chain(second) {
-                let ink = if warning { kit::WARN } else { kit::DIM };
-                let text = egui::RichText::new(text).size(12.0).color(ink);
-                child.add(egui::Label::new(text).truncate());
-            }
+            let (text, warning) = self.message.clone().unwrap_or_else(|| {
+                let usual = "Changes apply at once and are saved. Esc closes.";
+                (usual.into(), false)
+            });
+            let ink = if warning { kit::WARN } else { kit::DIM };
+            let text = egui::RichText::new(text).size(12.0).color(ink);
+            child.add(egui::Label::new(text).truncate());
         }
     }
 

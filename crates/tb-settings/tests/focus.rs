@@ -7,10 +7,7 @@ use tb_settings::egui::{
     self, Color32, Event, Id, Key, Modifiers, Pos2, RawInput, Rect, Shape, epaint::ClippedShape,
     style::ScrollAnimation, vec2,
 };
-use tb_settings::{
-    Claude, Found, History, PluginOffer, PluginPart, PluginRow, PluginSource, PluginTool,
-    PluginUpdate, Section, SettingsUi,
-};
+use tb_settings::{Claude, Found, History, Section, SettingsUi};
 
 /// The width of the ring round the control that has the keyboard.
 const RING: f32 = 2.0;
@@ -139,37 +136,6 @@ impl Screen {
     }
 }
 
-/// Something of every kind in Plugins, so that all its controls are there.
-fn plugins(ui: &mut SettingsUi) {
-    let tool = PluginTool::Claude;
-    let row = PluginRow {
-        id: "a@market".into(),
-        name: "a".into(),
-        version: Some("1.0".into()),
-        enabled: true,
-        account: false,
-    };
-    let offer = PluginOffer {
-        id: "b@market".into(),
-        name: "b".into(),
-        about: None,
-        marketplace: "market".into(),
-    };
-    let source = PluginSource {
-        name: "market".into(),
-        from: Some("sample/market".into()),
-    };
-    for update in [
-        PluginUpdate::Tools(vec![tool]),
-        PluginUpdate::Installed(tool, PluginPart::Listed(vec![row])),
-        PluginUpdate::Offers(tool, PluginPart::Listed(vec![offer])),
-        PluginUpdate::Sources(tool, PluginPart::Listed(vec![source])),
-        PluginUpdate::Idle,
-    ] {
-        ui.plugins_update(update);
-    }
-}
-
 #[test]
 fn every_tab_stop_in_settings_has_a_ring() {
     let mut lost = Vec::new();
@@ -183,17 +149,12 @@ fn every_tab_stop_in_settings_has_a_ring() {
             Section::Cursor,
             Section::Window,
             Section::Shortcuts,
-            Section::Plugins,
         ] {
             let mut screen = Screen::new(size);
             screen.ui.open(section);
-            if section == Section::Plugins {
-                screen.settle();
-                plugins(&mut screen.ui);
-            }
             let (stops, unmarked) = screen.walk();
-            // Close, undo, redo and the eight sections are there in each.
-            assert!(stops > 11, "{section:?} has only {stops} stops");
+            // Close, undo, redo and the seven sections are there in each.
+            assert!(stops > 10, "{section:?} has only {stops} stops");
             let found = unmarked.into_iter();
             lost.extend(found.map(|at| format!("{section:?} at {size:?}: {at}")));
         }
