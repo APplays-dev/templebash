@@ -207,6 +207,7 @@ impl Library {
             Some((Screen::Error(_) | Screen::Results { .. }, _)) => None,
             Some((Screen::AddSource(..) | Screen::Targets(..), _)) => Some("add"),
             Some((Screen::SkillTargets(_), _)) => Some("install"),
+            Some((Screen::AddFrom(..), _)) => Some("next"),
             None if source || form && typed => Some("next"),
             _ if rows == 0 => None,
             None if !form => Some("open"),

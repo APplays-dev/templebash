@@ -1,4 +1,5 @@
-//! The skill screen. Each test is one way it could fail the user.
+//! The skill screen, and a plugin added by its address. Each test is one way they could fail the
+//! user.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,7 +11,7 @@ use tb_plugins::Tool;
 use tb_plugins::skills::{list, skill_places};
 
 use super::skills::stage;
-use super::{Job, Library, Page, SkillChange, Update};
+use super::{Change, Job, Library, Page, SkillChange, Update};
 
 const AGENTS: [Tool; 3] = [Tool::Claude, Tool::Codex, Tool::Gemini];
 
@@ -212,4 +213,41 @@ fn a_skill_of_the_same_name_is_replaced_only_after_a_yes() {
     let results = change.make(|| false);
     assert!(results.iter().all(|(_, r)| r.is_ok()), "{results:?}");
     assert!(home.text(".claude/skills/demo").contains("New one"));
+}
+
+// Bug: Gemini, which is told not to ask, gets a plugin from an address the user never confirmed;
+// or the question shows a password.
+#[test]
+fn a_plugin_by_address_is_added_only_after_a_yes() {
+    let mut library = Library::new(Page::Plugins, Some(Tool::Gemini), vec![Tool::Gemini]);
+    library.take_jobs();
+    for update in [
+        Update::Installed(Tool::Gemini, Ok(tb_plugins::Listing::Plugins(Vec::new()))),
+        Update::Catalog(Tool::Gemini, Ok(tb_plugins::Catalog::Plugins(Vec::new()))),
+    ] {
+        library.update(update);
+    }
+    for _ in 0..3 {
+        if shown(&mut library).contains("by its address") {
+            break;
+        }
+        press(&mut library, Key::Tab);
+    }
+    choose(&mut library, "by its address");
+    let address = "https://me:hunter2@host.test/o/r";
+    library.paste(address);
+    press(&mut library, Key::Enter);
+    let question = shown(&mut library);
+    assert!(
+        question.contains("host.test/o/r") && !question.contains("hunter2"),
+        "{question}"
+    );
+    assert!(library.take_jobs().is_empty(), "added without a question");
+    choose(&mut library, "Yes, add it");
+    let jobs = library.take_jobs();
+    assert!(
+        matches!(jobs.as_slice(), [Job::Change { change: Change::PluginFrom(from), tools }]
+            if from == address && *tools == [Tool::Gemini]),
+        "{jobs:?}"
+    );
 }

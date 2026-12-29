@@ -2,10 +2,13 @@
 
 use tb_core::input::{Key, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseKind};
 use tb_plugins::{
-    ACCOUNT_PLUGINS_URL, MCP_REGISTRY_URL, MarketplaceAction, McpAction, Origin, PluginAction, Tool,
+    ACCOUNT_PLUGINS_URL, MCP_REGISTRY_URL, MarketplaceAction, McpAction, Origin, PluginAction,
+    Tool, shown_source,
 };
 
-use super::state::{Act, Cursor, Input, Load, REMOVE_ANSWERS, RowId, Screen, Step, Tab, Target};
+use super::state::{
+    Act, Cursor, Input, Load, REMOVE_ANSWERS, RowId, Screen, Step, Tab, Target, tool_name,
+};
 use super::view::{REVIEW_ADD, REVIEW_SKIP, REVIEW_SSE, SCOPES};
 use super::{Change, Job, Library, Outcome, SkillChange};
 
@@ -191,7 +194,7 @@ impl Library {
         let (search, form) = (self.tab_is_search(), self.on_form());
         let skill = self.on_skill_source();
         match self.stack.last_mut() {
-            Some((Screen::AddSource(_, typed), _)) => Some(typed),
+            Some((Screen::AddSource(_, typed) | Screen::AddFrom(_, typed), _)) => Some(typed),
             Some(_) => None,
             None if search => Some(&mut self.query),
             None if skill => Some(&mut self.skills.source),
@@ -286,6 +289,13 @@ impl Library {
         match self.stack.last() {
             Some((Screen::Targets(..), _)) => return self.add_to_targets(),
             Some((Screen::SkillTargets(..), _)) => return self.install_skill(),
+            Some((Screen::AddFrom(tool, typed), _)) => {
+                let (tool, from) = (*tool, typed.0.trim().to_owned());
+                if !from.is_empty() {
+                    self.ask_add_from(tool, from);
+                }
+                return;
+            }
             None if self.on_skill_source() => return self.stage(),
             Some((Screen::AddSource(tool, typed), _)) => {
                 let (tool, from) = (*tool, typed.0.trim().to_owned());
@@ -332,6 +342,7 @@ impl Library {
             }
             RowId::Source(tool, name) => self.push(Screen::Source(tool, name)),
             RowId::Server(tool, name, scope) => self.push(Screen::Server(tool, name, scope)),
+            RowId::AddFrom(tool) => self.push(Screen::AddFrom(tool, Input::default())),
             RowId::Everyone => self.tick_everyone(),
             RowId::Skill(place, name) => self.push(Screen::Skill(place, name)),
             RowId::AddSource(tool) => self.push(Screen::AddSource(tool, Input::default())),
@@ -352,6 +363,20 @@ impl Library {
             RowId::Choice(choice) => self.choose(choice),
             RowId::Do(act) => self.act(act),
         }
+    }
+
+    /// Asks before a plugin is added by address: the agent itself may not ask (BR-plug-08).
+    fn ask_add_from(&mut self, tool: Tool, from: String) {
+        let name = tool_name(tool);
+        self.push(Screen::Confirm {
+            question: format!(
+                "Add the plugin from {} to {name}? A plugin can run programs on this computer, \
+                 and {name} may not ask again.",
+                shown_source(&from)
+            ),
+            job: one(tool, Change::PluginFrom(from)),
+            answers: ["Not now", "Yes, add it"],
+        });
     }
 
     fn choose(&mut self, choice: usize) {
@@ -461,7 +486,14 @@ impl Library {
                 let job = job.clone();
                 self.pop();
                 if act == Act::Yes {
-                    let adds = matches!(&job, Job::Skill(SkillChange::Install { .. }));
+                    let adds = matches!(
+                        &job,
+                        Job::Skill(SkillChange::Install { .. })
+                            | Job::Change {
+                                change: Change::PluginFrom(_),
+                                ..
+                            }
+                    );
                     if self.start(job) && adds {
                         self.leave_added();
                     }
@@ -493,6 +525,7 @@ impl Library {
                 }
             }
             Screen::AddSource(..)
+            | Screen::AddFrom(..)
             | Screen::SkillPick(_)
             | Screen::SkillTargets(_)
             | Screen::Targets(..)

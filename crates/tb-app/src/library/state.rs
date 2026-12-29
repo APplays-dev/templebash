@@ -155,6 +155,8 @@ pub(super) enum RowId {
     Source(Tool, String),
     Server(Tool, String, McpScope),
     AddSource(Tool),
+    /// Adding a plugin to this agent by its address.
+    AddFrom(Tool),
     ClaudeAccount,
     AddServer,
     /// Adding a server from pasted JSON.
@@ -225,6 +227,8 @@ pub(super) enum Screen {
         /// By agent, or by folder for a skill.
         results: Vec<(String, Result<(), String>)>,
     },
+    /// The plugin's address being typed.
+    AddFrom(Tool, Input),
     Skill(PathBuf, String),
     /// Which of the skills of one source is looked at.
     SkillPick(Preview),
@@ -631,6 +635,7 @@ fn words<'a>(job: &'a Job, named: impl Fn(Tool, &'a str) -> &'a str) -> Option<W
             };
             (verb, "", "", named(first, id))
         }
+        Change::PluginFrom(source) => (ADD, "", "", source.as_str()),
         Change::Marketplace(action) => {
             let (verb, what) = match action {
                 MarketplaceAction::Add(from) => (ADD, from),

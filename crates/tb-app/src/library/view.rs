@@ -259,6 +259,10 @@ impl Library {
             for (_, id, name, about, note) in found {
                 page.columns(id, name, about, note);
             }
+            if can.is_some_and(|c| c.address.here().is_some()) {
+                let add = format!("+ Add a {} plugin by its address", tool_name(side.tool));
+                page.row(RowId::AddFrom(side.tool), add);
+            }
         }
     }
 
@@ -394,6 +398,16 @@ impl Library {
                 page.text(Tone::Plain, question.clone());
                 page.act(Act::No, answers[0]);
                 page.act(Act::Yes, answers[1]);
+            }
+            Screen::AddFrom(tool, typed) => {
+                page.field = Some(("From: ", typed.0.clone()));
+                page.text(
+                    Tone::Dim,
+                    format!(
+                        "A plugin for {}: its git address, or a folder's full path.",
+                        tool_name(*tool)
+                    ),
+                );
             }
             Screen::Skill(place, name) => self.skill_details(page, place, name),
             Screen::SkillPick(staged) => staged.list(page),

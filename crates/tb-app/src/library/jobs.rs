@@ -367,6 +367,7 @@ fn make(
 ) -> Result<(), PluginError> {
     match change {
         Change::Plugin(action) => made.plugin(tools, tool)?.run(action),
+        Change::PluginFrom(source) => made.plugin(tools, tool)?.add_from(source),
         Change::Marketplace(action) => made.plugin(tools, tool)?.run_marketplace(action),
         // Each agent has scopes of its own.
         Change::Server(McpAction::Add(new)) => {

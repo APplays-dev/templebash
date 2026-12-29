@@ -91,6 +91,8 @@ pub enum Job {
 pub enum Change {
     /// `PluginAdapter::run`.
     Plugin(PluginAction),
+    /// `PluginAdapter::add_from`: the user has seen this address or folder and said yes.
+    PluginFrom(String),
     /// `PluginAdapter::run_marketplace`.
     Marketplace(MarketplaceAction),
     /// `McpAdapter::run`.
@@ -100,7 +102,7 @@ pub enum Change {
 impl Change {
     fn name(&self) -> ChangeName {
         match self {
-            Self::Plugin(_) => ChangeName::Plugin,
+            Self::Plugin(_) | Self::PluginFrom(_) => ChangeName::Plugin,
             Self::Marketplace(_) => ChangeName::Marketplace,
             Self::Server(_) => ChangeName::Server,
         }
