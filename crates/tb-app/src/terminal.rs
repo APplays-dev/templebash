@@ -408,6 +408,7 @@ impl Terminal {
             Command::Settings => return vec![Effect::OpenSettings],
             Command::Plugins(only) => self.open_screen(Page::Plugins, only),
             Command::Mcp(only) => self.open_screen(Page::Mcp, only),
+            Command::Skills(only) => self.open_screen(Page::Skills, only),
             Command::Scroll(to) => {
                 let rows = self.view().map_or(0, |v| v.snapshot().size().rows);
                 let page = i32::from(rows.saturating_sub(1).max(1));
