@@ -8,7 +8,7 @@ use tb_core::geom::{CellPos, GridSize};
 use tb_core::grid::{Attrs, CellColor, CursorState, GridSnapshot};
 use tb_core::input::{Key, Modifiers};
 
-use super::state::{Hit, RowId, Screen, Step, Target, tool_name};
+use super::state::{Hit, RowId, Screen, Step, Tab, Target, tool_name};
 use super::view::{Content, Item, Tone};
 use super::{Library, Page};
 use crate::chrome::{cut, drawable, outline, put, tail, text_width, width};
@@ -115,8 +115,8 @@ impl Library {
 
     fn title(&mut self, grid: &mut GridSnapshot) {
         let cols = grid.size().cols;
-        let only = match self.sides.as_slice() {
-            [side] => Some(tool_name(side.tool)),
+        let only = match self.shown_tools().as_slice() {
+            [tool] => Some(tool_name(*tool)),
             _ => None,
         };
         let title = match (self.page, only) {
@@ -125,8 +125,8 @@ impl Library {
             (Page::Mcp, Some(tool)) => format!(" {tool} MCP "),
             (Page::Mcp, None) => " MCP ".into(),
         };
-        let names = self.tab_names();
-        let wanted: u16 = names.iter().map(|n| text_width(n) + 3).sum();
+        let tabs = self.tab_list();
+        let wanted: u16 = tabs.iter().map(|t| text_width(t.name()) + 3).sum();
         let right = cols - 1;
         let mut col = 1;
         if 1 + text_width(&title) + wanted <= right {
@@ -137,13 +137,13 @@ impl Library {
                 &title,
                 (ACCENT, Attrs::BOLD),
             );
-            for (tab, name) in names.iter().enumerate() {
+            for &tab in tabs {
                 let look = if tab == self.tab {
                     (ACCENT, Attrs::INVERSE | Attrs::BOLD)
                 } else {
                     (DIM, Attrs::empty())
                 };
-                let label = format!(" {name} ");
+                let label = format!(" {} ", tab.name());
                 let end = write(
                     grid,
                     (col + 1, 0),
@@ -158,11 +158,12 @@ impl Library {
                 });
                 col = end;
             }
-        } else {
+        } else if let Some(at) = tabs.iter().position(|&t| t == self.tab) {
             // No room for them all: the one shown, with arrows to the others.
-            let before = (self.tab + names.len() - 1) % names.len();
-            let after = (self.tab + 1) % names.len();
-            for (text, tab) in [("‹ ", before), (names[self.tab], self.tab), (" ›", after)] {
+            let before = tabs[(at + tabs.len() - 1) % tabs.len()];
+            let after = tabs[(at + 1) % tabs.len()];
+            let parts = [("‹ ", before), (self.tab.name(), self.tab), (" ›", after)];
+            for (text, tab) in parts {
                 let end = write(
                     grid,
                     (col, 0),
@@ -184,7 +185,7 @@ impl Library {
     fn keys_here(&self, content: &Content, size: GridSize) -> Vec<Shortcut> {
         let top = self.stack.is_empty();
         let form = self.on_form();
-        let searching = self.page == Page::Plugins && self.tab == 0 && !self.query.0.is_empty();
+        let searching = self.tab == Tab::Discover && !self.query.0.is_empty();
         let back = if top && !form && !searching {
             "close"
         } else {
@@ -201,12 +202,15 @@ impl Library {
         );
         let enter = match self.stack.last() {
             Some((Screen::Error(_) | Screen::Results { .. }, _)) => None,
-            Some((Screen::AddSource(..), _)) => Some("add"),
+            Some((Screen::AddSource(..) | Screen::Targets(..), _)) => Some("add"),
             None if form && typed => Some("next"),
             _ if rows == 0 => None,
             None if !form => Some("open"),
             _ => Some("choose"),
         };
+        if matches!(self.stack.last(), Some((Screen::Targets(..), _))) {
+            keys.push(("space", "tick", Some((Key::Char(' '), Modifiers::empty()))));
+        }
         keys.extend(enter.map(|does| ("enter", does, Some((Key::Enter, Modifiers::empty())))));
         // The border, and the field above the text.
         let high = usize::from(size.rows).saturating_sub(2 + usize::from(content.field.is_some()));
@@ -217,7 +221,7 @@ impl Library {
         }
         if top {
             keys.push(("tab", "next tab", Some((Key::Tab, Modifiers::empty()))));
-            if self.page == Page::Plugins && self.tab == 0 {
+            if self.tab == Tab::Discover {
                 keys.push(("type", "search", None));
             }
         }

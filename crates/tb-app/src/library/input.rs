@@ -5,9 +5,9 @@ use tb_plugins::{
     ACCOUNT_PLUGINS_URL, MCP_REGISTRY_URL, MarketplaceAction, McpAction, Origin, PluginAction, Tool,
 };
 
-use super::state::{Act, Cursor, Input, Load, RowId, Screen, Step, Target};
+use super::state::{Act, Cursor, Input, Load, RowId, Screen, Step, Tab, Target};
 use super::view::SCOPES;
-use super::{Change, Job, Library, Outcome, Page};
+use super::{Change, Job, Library, Outcome};
 
 /// The text a key press types. Ctrl with Alt is AltGr, which types too.
 fn typed(event: &KeyEvent) -> Option<&str> {
@@ -60,6 +60,9 @@ impl Library {
             Key::F(5) => {
                 self.refresh();
                 self.note = Some("Listing again.".into());
+            }
+            Key::Char(' ') if matches!(self.stack.last(), Some((Screen::Targets(..), _))) => {
+                self.tick_highlighted();
             }
             Key::Backspace => {
                 if let Some(field) = self.field() {
@@ -132,13 +135,13 @@ impl Library {
     pub(super) fn cursor(&self) -> &Cursor {
         self.stack
             .last()
-            .map_or(&self.tabs[self.tab], |(_, cursor)| cursor)
+            .map_or(&self.tabs[self.tab as usize], |(_, cursor)| cursor)
     }
 
     pub(super) fn cursor_mut(&mut self) -> &mut Cursor {
         match self.stack.last_mut() {
             Some((_, cursor)) => cursor,
-            None => &mut self.tabs[self.tab],
+            None => &mut self.tabs[self.tab as usize],
         }
     }
 
@@ -147,7 +150,7 @@ impl Library {
         self.fresh();
     }
 
-    fn pop(&mut self) {
+    pub(super) fn pop(&mut self) {
         self.stack.pop();
         self.fresh();
     }
@@ -159,21 +162,22 @@ impl Library {
         self.refusal = None;
     }
 
-    pub(super) fn switch_tab(&mut self, tab: usize) {
+    pub(super) fn switch_tab(&mut self, tab: Tab) {
         self.stack.clear();
         self.fresh();
-        self.tab = tab.min(self.tab_names().len() - 1);
-        self.tabs[self.tab].free = false;
+        self.tab = tab;
+        self.tabs[tab as usize].free = false;
     }
 
     fn step_tab(&mut self, by: isize) {
-        let tabs = self.tab_names().len();
-        let tab = self.tab.saturating_add_signed(by + tabs as isize) % tabs;
-        self.switch_tab(tab);
+        let tabs = self.tab_list();
+        let at = tabs.iter().position(|&t| t == self.tab).unwrap_or(0);
+        let to = at.saturating_add_signed(by + tabs.len() as isize) % tabs.len();
+        self.switch_tab(tabs[to]);
     }
 
     fn tab_is_search(&self) -> bool {
-        self.page == Page::Plugins && self.tab == 0
+        self.tab == Tab::Discover
     }
 
     /// The text field in front.
@@ -202,7 +206,7 @@ impl Library {
     /// A new search starts at its first result.
     fn typed_into_field(&mut self) {
         if self.stack.is_empty() && self.tab_is_search() {
-            self.tabs[0] = Cursor::default();
+            self.tabs[Tab::Discover as usize] = Cursor::default();
         }
     }
 
@@ -214,11 +218,11 @@ impl Library {
             self.query.0.clear();
             self.typed_into_field();
         } else if self.on_form() {
-            if self.form.back(self.sides.len()) {
-                self.tabs[1] = Cursor::default();
+            if self.form.back(self.shown_tools().len()) {
+                self.tabs[Tab::Add as usize] = Cursor::default();
                 self.fresh();
             } else {
-                self.switch_tab(0);
+                self.switch_tab(Tab::Servers);
             }
         } else {
             return Outcome::Close;
@@ -268,6 +272,7 @@ impl Library {
             return;
         }
         match self.stack.last() {
+            Some((Screen::Targets(..), _)) => return self.add_to_targets(),
             Some((Screen::AddSource(tool, typed), _)) => {
                 let (tool, from) = (*tool, typed.0.trim().to_owned());
                 if !from.is_empty()
@@ -280,7 +285,7 @@ impl Library {
             None if self.on_form() && self.form.field().is_some() => {
                 if let Some(tool) = self.form.tool {
                     self.refusal = self.form.next(tool);
-                    self.tabs[1] = Cursor::default();
+                    self.tabs[Tab::Add as usize] = Cursor::default();
                 }
                 return;
             }
@@ -304,7 +309,8 @@ impl Library {
             RowId::Server(tool, name, scope) => self.push(Screen::Server(tool, name, scope)),
             RowId::AddSource(tool) => self.push(Screen::AddSource(tool, Input::default())),
             RowId::ClaudeAccount => self.push(Screen::SignIn),
-            RowId::AddServer => self.switch_tab(1),
+            RowId::AddServer => self.switch_tab(Tab::Add),
+            RowId::Target(tool) => self.tick(tool),
             RowId::Check => self.push(Screen::StartCheck),
             RowId::Find => {
                 self.jobs.push(Job::Open(MCP_REGISTRY_URL));
@@ -340,7 +346,7 @@ impl Library {
             }
             Step::Name | Step::Target | Step::Key | Step::Value => return,
         }
-        self.tabs[1] = Cursor::default();
+        self.tabs[Tab::Add as usize] = Cursor::default();
         self.fresh();
     }
 
@@ -352,7 +358,7 @@ impl Library {
             Screen::Plugin(tool, id) => {
                 let (tool, id) = (*tool, id.clone());
                 let action = match act {
-                    Act::Add => PluginAction::Add(id),
+                    Act::Add => return self.open_targets(id),
                     Act::TurnOn => PluginAction::Enable(id),
                     Act::TurnOff => PluginAction::Disable(id),
                     Act::Update => PluginAction::Update(id),
@@ -424,7 +430,26 @@ impl Library {
                     self.start_check();
                 }
             }
-            Screen::AddSource(..) | Screen::Error(_) | Screen::Results { .. } => {}
+            Screen::AddSource(..)
+            | Screen::Targets(..)
+            | Screen::Error(_)
+            | Screen::Results { .. } => {}
+        }
+    }
+
+    /// Ticks or unticks the highlighted agent of the pick list.
+    fn tick_highlighted(&mut self) {
+        // Nothing is done to a row that is out of sight.
+        if self.hidden {
+            (self.hidden, self.cursor_mut().free) = (false, false);
+            return;
+        }
+        let content = self.content();
+        let ids = content.ids();
+        if let Some(at) = self.cursor().among(&ids) {
+            let id = ids[at].clone();
+            self.choose_row(id.clone(), at);
+            self.activate(id);
         }
     }
 

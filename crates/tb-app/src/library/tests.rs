@@ -126,10 +126,9 @@ fn installed(library: &mut Library, plugins: Vec<Plugin>) {
 
 /// The Installed tab of Claude with these plugins, the first highlighted.
 fn with_installed(names: &[&str]) -> Library {
-    let mut library = Library::new(Page::Plugins, vec![Tool::Claude]);
+    let mut library = Library::new(Page::Plugins, Some(Tool::Claude), vec![Tool::Claude]);
     installed(&mut library, names.iter().map(|n| plugin(n)).collect());
     library.take_jobs();
-    press(&mut library, Key::Tab);
     library
 }
 
@@ -153,7 +152,7 @@ fn servers(tool: Tool, names: &[&str]) -> Update {
 #[test]
 fn every_screen_draws_at_any_size_while_scrolled() {
     let long = "describes 世界 a plugin ".repeat(40);
-    let mut library = Library::new(Page::Plugins, vec![Tool::Claude, Tool::Codex]);
+    let mut library = Library::new(Page::Plugins, None, vec![Tool::Claude, Tool::Codex]);
     let offers = (0..60).map(|i| offer(&format!("p{i:02}"), &long)).collect();
     library.update(Update::Catalog(Tool::Claude, Ok(Catalog::Plugins(offers))));
     let sizes = [
@@ -166,6 +165,7 @@ fn every_screen_draws_at_any_size_while_scrolled() {
         (6, 5),
         (80, 30),
     ];
+    press(&mut library, Key::Tab);
     for screen in 0..3 {
         press(&mut library, Key::End);
         for (cols, rows) in sizes {
@@ -178,7 +178,7 @@ fn every_screen_draws_at_any_size_while_scrolled() {
             _ => {}
         }
     }
-    let mut form = Library::new(Page::Mcp, vec![Tool::Claude]);
+    let mut form = Library::new(Page::Mcp, Some(Tool::Claude), vec![Tool::Claude]);
     press(&mut form, Key::Tab);
     type_in(&mut form, &"n".repeat(100));
     for (cols, rows) in sizes {
@@ -249,7 +249,7 @@ fn removing_waits_for_a_yes() {
         vec![change(Tool::Claude, Change::Plugin(remove))]
     );
 
-    let mut library = Library::new(Page::Mcp, vec![Tool::Codex]);
+    let mut library = Library::new(Page::Mcp, Some(Tool::Codex), vec![Tool::Codex]);
     library.update(servers(Tool::Codex, &["docs"]));
     library.take_jobs();
     click(&mut library, "docs");
@@ -276,6 +276,7 @@ fn removing_waits_for_a_yes() {
     let shops = Ok(Marketplaces::Listed(vec![shop]));
     library.update(Update::Marketplaces(Tool::Claude, shops));
     press(&mut library, Key::Tab);
+    press(&mut library, Key::Tab);
     press(&mut library, Key::Enter);
     click(&mut library, "Remove…");
     assert!(shown(&mut library).contains("alpha."));
@@ -285,7 +286,7 @@ fn removing_waits_for_a_yes() {
 // Bug: a check starts the servers without saying so, or never stops running with two tools.
 #[test]
 fn a_check_says_it_starts_the_servers_and_ends() {
-    let mut library = Library::new(Page::Mcp, vec![Tool::Claude, Tool::Codex]);
+    let mut library = Library::new(Page::Mcp, None, vec![Tool::Claude, Tool::Codex]);
     library.update(servers(Tool::Claude, &["web"]));
     library.update(servers(Tool::Codex, &["docs"]));
     library.take_jobs();
@@ -336,9 +337,10 @@ fn one_change_at_a_time_and_a_failure_shows_the_tools_text() {
 #[test]
 fn a_tools_text_cannot_leave_its_cells() {
     let nasty = "\u{1b}[2J\r\u{7}\u{202e}世界世界世界世界世界世界世界世界世界世界世界世界 end";
-    let mut library = Library::new(Page::Plugins, vec![Tool::Claude]);
+    let mut library = Library::new(Page::Plugins, Some(Tool::Claude), vec![Tool::Claude]);
     let offers = vec![offer(nasty, nasty)];
     library.update(Update::Catalog(Tool::Claude, Ok(Catalog::Plugins(offers))));
+    press(&mut library, Key::Tab);
     for cols in 20..45 {
         for open in [false, true] {
             if open {
@@ -365,7 +367,7 @@ fn a_tools_text_cannot_leave_its_cells() {
 #[test]
 fn a_secret_is_never_shown() {
     for paste in [false, true] {
-        let mut library = Library::new(Page::Mcp, vec![Tool::Claude]);
+        let mut library = Library::new(Page::Mcp, Some(Tool::Claude), vec![Tool::Claude]);
         press(&mut library, Key::Tab);
         type_in(&mut library, "docs");
         press(&mut library, Key::Enter);
@@ -421,13 +423,14 @@ fn a_secret_is_never_shown() {
 // Bug: search misses a description, or a plugin shows as addable when it is already installed.
 #[test]
 fn search_covers_descriptions_and_marks_installed() {
-    let mut library = Library::new(Page::Plugins, vec![Tool::Claude]);
+    let mut library = Library::new(Page::Plugins, Some(Tool::Claude), vec![Tool::Claude]);
     installed(&mut library, vec![plugin("linter")]);
     let offers = vec![
         offer("alpha", "Formats SQL files"),
         offer("beta", "Deploys"),
     ];
     library.update(Update::Catalog(Tool::Claude, Ok(Catalog::Plugins(offers))));
+    press(&mut library, Key::Tab);
     assert!(shown(&mut library).contains("✓ linter"));
     type_in(&mut library, "sql");
     let screen = shown(&mut library);
@@ -437,6 +440,8 @@ fn search_covers_descriptions_and_marks_installed() {
         "{screen}"
     );
     press(&mut library, Key::Enter);
+    press(&mut library, Key::Enter);
+    // The pick list, with the screen's own agent ticked.
     press(&mut library, Key::Enter);
     assert!(library.take_jobs().contains(&change(
         Tool::Claude,

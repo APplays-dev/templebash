@@ -60,6 +60,8 @@ pub struct Tools {
     pub plugins: Arc<dyn Fn() -> Plugins + Send + Sync>,
     /// Takes the folder of the view, for the servers saved in it.
     pub mcp: Arc<dyn Fn(Option<PathBuf>) -> Mcp + Send + Sync>,
+    /// The agents installed here, in the table's order (BR-agent-02).
+    pub agents: Arc<dyn Fn() -> Vec<Tool> + Send + Sync>,
 }
 
 impl Default for Tools {
@@ -67,6 +69,7 @@ impl Default for Tools {
         Self {
             plugins: Arc::new(tb_plugins::installed),
             mcp: Arc::new(tb_plugins::installed_mcp),
+            agents: Arc::new(|| tb_plugins::installed_agents(&tb_plugins::search_dirs())),
         }
     }
 }

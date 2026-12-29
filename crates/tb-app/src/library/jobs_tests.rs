@@ -37,6 +37,7 @@ fn runner(dir: &Path, script: &str) -> Runner {
             vec![Box::new(Claude { program, limits }) as Box<dyn PluginAdapter>]
         }),
         mcp: Arc::new(|_| Vec::new()),
+        agents: Arc::new(Vec::new),
     };
     Runner::new(tools, None, || {}).unwrap()
 }

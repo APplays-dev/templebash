@@ -12,6 +12,7 @@ use tb_plugins::{
 };
 
 use super::jobs::Permit;
+use super::targets::Targets;
 use super::{CANCELLED, Change, ChangeName, Job, Library};
 
 pub(super) fn tool_name(tool: Tool) -> &'static str {
@@ -107,6 +108,28 @@ pub(super) enum Act {
     Yes,
 }
 
+/// The tabs, each with its own place in its list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Tab {
+    Installed,
+    Discover,
+    Marketplaces,
+    Servers,
+    Add,
+}
+
+impl Tab {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Installed => "Installed",
+            Self::Discover => "Discover",
+            Self::Marketplaces => "Marketplaces",
+            Self::Servers => "Servers",
+            Self::Add => "Add",
+        }
+    }
+}
+
 /// What a row stands for. Selection and clicks go by this, not by where the row stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum RowId {
@@ -117,6 +140,8 @@ pub(super) enum RowId {
     AddSource(Tool),
     ClaudeAccount,
     AddServer,
+    /// An agent of the pick list.
+    Target(Tool),
     Check,
     Find,
     /// A choice of the form.
@@ -154,6 +179,8 @@ pub(super) enum Screen {
     /// The marketplace being typed.
     AddSource(Tool, Input),
     Server(Tool, String, McpScope),
+    /// Which agents the plugin with this id is added to.
+    Targets(String, Targets),
     /// A removal waiting for a yes (BR-plug-08, BH-mcp-07).
     Confirm {
         question: String,
@@ -175,7 +202,7 @@ pub(super) enum Screen {
 #[derive(Debug)]
 pub(super) enum Target {
     Row(RowId),
-    Tab(usize),
+    Tab(Tab),
     Key(Key, Modifiers),
 }
 
@@ -243,9 +270,9 @@ pub(super) struct Form {
 
 impl Form {
     /// Empties the form. With one tool there is nothing to ask about it.
-    pub fn restart(&mut self, sides: &[Side]) {
-        let only = match sides {
-            [side] => Some(side.tool),
+    pub fn restart(&mut self, tools: &[Tool]) {
+        let only = match tools {
+            [tool] => Some(*tool),
             _ => None,
         };
         *self = Self {
@@ -661,10 +688,10 @@ impl Library {
             }),
         }
         if all_done && busy.adds_server {
-            self.form.restart(&self.sides);
+            self.form.restart(&self.shown_tools());
             // Only from the form: wherever else the user went, they stay.
             if self.stack.is_empty() && self.on_form() {
-                self.switch_tab(0);
+                self.switch_tab(Tab::Servers);
             }
         }
         for tool in tools {

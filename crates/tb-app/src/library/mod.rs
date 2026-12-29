@@ -12,6 +12,7 @@ mod review_tests;
 #[cfg(test)]
 mod screen_tests;
 mod state;
+mod targets;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -21,10 +22,10 @@ pub use jobs::{Changes, Runner, Tools};
 use tb_core::geom::GridSize;
 use tb_plugins::{
     Catalog, Listing, MarketplaceAction, Marketplaces, McpAction, McpChecks, McpListing,
-    PluginAction, PluginError, Tool,
+    PluginAction, PluginError, Tool, agents,
 };
 
-use state::{Busy, Cursor, Form, Hit, Input, Screen, Side};
+use state::{Busy, Cursor, Form, Hit, Input, Screen, Side, Tab};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -113,10 +114,13 @@ pub enum Update {
 #[derive(Debug)]
 pub struct Library {
     page: Page,
+    /// Every agent the screen knows, shown or only offered as a target.
     sides: Vec<Side>,
-    tab: usize,
+    /// The one agent the screen was opened for.
+    start: Option<Tool>,
+    tab: Tab,
     /// Where the list of each tab was left.
-    tabs: [Cursor; 3],
+    tabs: [Cursor; 5],
     /// What is open over the list, the way back last.
     stack: Vec<(Screen, Cursor)>,
     query: Input,
@@ -139,12 +143,24 @@ pub struct Library {
 }
 
 impl Library {
-    /// `tools` are the ones to show: one for `/plugins claude`, both for `/plugins`.
-    pub fn new(page: Page, tools: Vec<Tool>) -> Self {
+    /// `installed` are the agents of this computer. `start` is the one asked for by its word,
+    /// which may be missing: then the screen says so.
+    pub fn new(page: Page, start: Option<Tool>, installed: Vec<Tool>) -> Self {
+        let wanted = agents().iter().filter(|a| {
+            let there = installed.contains(&a.tool);
+            match page {
+                Page::Plugins => start == Some(a.tool) || there && a.plugins.here().is_some(),
+                Page::Mcp => start.map_or(there && a.mcp.here().is_some(), |s| s == a.tool),
+            }
+        });
         let mut library = Self {
             page,
-            sides: tools.into_iter().map(Side::new).collect(),
-            tab: 0,
+            sides: wanted.map(|a| Side::new(a.tool)).collect(),
+            start,
+            tab: match page {
+                Page::Plugins => Tab::Installed,
+                Page::Mcp => Tab::Servers,
+            },
             tabs: Default::default(),
             stack: Vec::new(),
             query: Input::default(),
@@ -159,7 +175,7 @@ impl Library {
             page_rows: 1,
             hidden: false,
         };
-        library.form.restart(&library.sides);
+        library.form.restart(&library.shown_tools());
         library.refresh();
         library
     }
@@ -181,7 +197,12 @@ impl Library {
 
     /// Lists everything again.
     pub fn refresh(&mut self) {
-        for tool in self.sides.iter().map(|side| side.tool).collect::<Vec<_>>() {
+        // Those not shown are listed again only if a pick list has asked them.
+        let asked = self
+            .sides
+            .iter()
+            .filter(|s| self.shows(s.tool) || !matches!(s.offers, state::Load::Waiting));
+        for tool in asked.map(|s| s.tool).collect::<Vec<_>>() {
             self.list(tool);
         }
     }
@@ -201,12 +222,26 @@ impl Library {
             Update::Checks(tool, result) => self.checked(tool, result),
             Update::Done { change, results } => self.done(change, results),
         }
+        self.fill_targets();
         self.prune();
     }
 
     /// The tab with the form that adds a server is chosen.
     fn on_form(&self) -> bool {
-        self.page == Page::Mcp && self.tab == 1
+        self.tab == Tab::Add
+    }
+
+    /// The agent's own lists are on this screen.
+    fn shows(&self, tool: Tool) -> bool {
+        self.start.is_none_or(|start| start == tool)
+    }
+
+    fn shown_sides(&self) -> impl Iterator<Item = &Side> {
+        self.sides.iter().filter(|side| self.shows(side.tool))
+    }
+
+    fn shown_tools(&self) -> Vec<Tool> {
+        self.shown_sides().map(|side| side.tool).collect()
     }
 
     fn list(&mut self, tool: Tool) {

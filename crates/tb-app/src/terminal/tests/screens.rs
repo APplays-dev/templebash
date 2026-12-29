@@ -111,6 +111,8 @@ fn open(bash: bool, tools: &[(Tool, &'static str)]) -> (Window, Arc<AtomicBool>)
     let mut window = shell(bash);
     let go = Arc::new(AtomicBool::new(false));
     let (tools, theirs) = (tools.to_vec(), Arc::clone(&go));
+    let agents: Vec<Tool> = tools.iter().map(|&(tool, _)| tool).collect();
+    window.terminal.tools.agents = Arc::new(move || agents.clone());
     window.terminal.tools.plugins = Arc::new(move || {
         let made = tools.iter().map(|&(tool, name)| {
             Box::new(Fake {
@@ -142,7 +144,8 @@ fn the_shell_under_a_screen_runs_on_and_gets_nothing() {
     window.shows("alpha");
     window.run("sleep 1; echo late$((1+1))");
     window.act(Action::OpenPlugins);
-    window.shows("✓ notes");
+    window.shows("notes");
+    window.press(Key::Tab, Modifiers::empty(), None);
 
     for c in "typed".chars() {
         window.press(Key::Char(c), Modifiers::empty(), Some(&c.to_string()));
@@ -196,7 +199,7 @@ fn each_view_of_a_split_has_its_own_screen_and_input() {
     at_prompt(&mut window, "/plugins codex");
 
     window.wait("both lists", |w| {
-        pane_text(w, left).contains("✓ clyde") && pane_text(w, right).contains("✓ dexter")
+        pane_text(w, left).contains("clyde") && pane_text(w, right).contains("dexter")
     });
     let (a, b) = (pane_text(&window, left), pane_text(&window, right));
     assert!(!a.contains("dexter") && !b.contains("clyde"), "{a}\n{b}");
@@ -207,11 +210,7 @@ fn each_view_of_a_split_has_its_own_screen_and_input() {
 #[test]
 fn closing_asks_while_a_change_runs_and_the_screen_keeps_how_it_went() {
     let (mut window, go) = open(false, &[(Tool::Claude, "notes")]);
-    window.act(Action::OpenPlugins);
-    window.shows("✓ notes");
-    // The first plugin's page, then "Add".
-    window.press(Key::Enter, Modifiers::empty(), None);
-    window.press(Key::Enter, Modifiers::empty(), None);
+    add_from_screen(&mut window);
 
     let asks = |window: &mut Window, last_view: bool| {
         window.terminal.read_plugin_job();
@@ -261,8 +260,13 @@ fn a_command_script_is_signed_in_without_its_folder_on_the_command_line() {
 /// Opens the plugin screen of the view in front, goes to the first plugin's page and picks "Add".
 fn add_from_screen(window: &mut Window) {
     window.act(Action::OpenPlugins);
-    window.shows("✓ notes");
+    window.shows("notes");
+    // Discover, the first plugin's page, "Add", then this agent in the pick list.
+    window.press(Key::Tab, Modifiers::empty(), None);
+    window.shows("aaa");
     window.press(Key::Enter, Modifiers::empty(), None);
+    window.press(Key::Enter, Modifiers::empty(), None);
+    window.press(Key::Char(' '), Modifiers::empty(), Some(" "));
     window.press(Key::Enter, Modifiers::empty(), None);
 }
 
@@ -303,7 +307,7 @@ fn one_change_runs_at_a_time_in_the_whole_app() {
 
     go.store(true, Ordering::Relaxed);
     first.wait("end of the change", |w| changes_running(w) == 0);
-    // Still on the plugin's page: "Add" again.
+    // Still on the pick list: confirm again.
     second.press(Key::Enter, Modifiers::empty(), None);
     assert_eq!(changes_running(&second), 1);
 }
