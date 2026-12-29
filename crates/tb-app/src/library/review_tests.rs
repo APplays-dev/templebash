@@ -33,7 +33,7 @@ fn the_review_shows_no_argument_and_nothing_past_the_host() {
         ),
     ];
     for (kind, target, shown) in cases {
-        let mut library = Library::new(Page::Mcp, vec![Tool::Codex]);
+        let mut library = Library::new(Page::Mcp, Some(Tool::Codex), vec![Tool::Codex]);
         press(&mut library, Key::Tab, None);
         typed(&mut library, "docs");
         press(&mut library, Key::Enter, None);

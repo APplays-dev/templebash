@@ -2,7 +2,9 @@
 
 use tb_plugins::{McpScope, McpState, McpTarget, Origin, Plugin, Support, Tool, agent};
 
-use super::state::{Act, Load, RowId, Screen, Side, Step, new_target_line, target_line, tool_name};
+use super::state::{
+    Act, Load, RowId, Screen, Side, Step, Tab, new_target_line, target_line, tool_name,
+};
 use super::{Library, Page};
 
 const SIGN_IN_NOTICE: &str = "This is Claude Code's own sign-in, so it also signs in Claude Code \
@@ -14,8 +16,8 @@ const RAW_SHOWN: usize = 2000;
 /// What stands for a value: always as wide, so that its length is not told.
 const MASK: &str = "••••••••";
 
-pub(super) const PLUGIN_TABS: [&str; 3] = ["Discover", "Installed", "Marketplaces"];
-pub(super) const MCP_TABS: [&str; 2] = ["Servers", "Add"];
+const PLUGIN_TABS: [Tab; 3] = [Tab::Installed, Tab::Discover, Tab::Marketplaces];
+const MCP_TABS: [Tab; 2] = [Tab::Servers, Tab::Add];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tone {
@@ -56,15 +58,15 @@ impl Content {
         ids.collect()
     }
 
-    fn text(&mut self, tone: Tone, text: impl Into<String>) {
+    pub fn text(&mut self, tone: Tone, text: impl Into<String>) {
         self.items.push(Item::Text(tone, text.into()));
     }
 
-    fn row(&mut self, id: RowId, label: impl Into<String>) {
+    pub fn row(&mut self, id: RowId, label: impl Into<String>) {
         self.columns(id, label, String::new(), String::new());
     }
 
-    fn columns(&mut self, id: RowId, label: impl Into<String>, about: String, note: String) {
+    pub fn columns(&mut self, id: RowId, label: impl Into<String>, about: String, note: String) {
         self.items.push(Item::Row {
             id,
             label: label.into(),
@@ -87,7 +89,7 @@ impl Content {
     }
 
     /// The line for a list that has no rows to show: not there yet, or not readable.
-    fn state<T>(&mut self, tool: Tool, what: &str, load: &Load<T>) {
+    pub fn state<T>(&mut self, tool: Tool, what: &str, load: &Load<T>) {
         let name = tool_name(tool);
         match load {
             Load::Listed(_) => {}
@@ -153,7 +155,10 @@ fn check_word(side: &Side, name: &str) -> Option<&'static str> {
 }
 
 impl Library {
-    pub(super) fn tab_names(&self) -> &'static [&'static str] {
+    pub(super) fn tab_list(&self) -> &'static [Tab] {
+        if self.tab == Tab::Agents || self.elsewhere().is_some() {
+            return &[];
+        }
         match self.page {
             Page::Plugins => &PLUGIN_TABS,
             Page::Mcp => &MCP_TABS,
@@ -167,21 +172,26 @@ impl Library {
             page.text(Tone::Dim, "The tool is not installed.");
             return page;
         }
+        if let Some(line) = self.elsewhere() {
+            page.text(Tone::Plain, line);
+            return page;
+        }
         match self.stack.last() {
             Some((screen, _)) => self.screen(screen, &mut page),
-            None => match (self.page, self.tab) {
-                (Page::Plugins, 0) => self.discover(&mut page),
-                (Page::Plugins, 1) => self.installed_list(&mut page),
-                (Page::Plugins, _) => self.source_list(&mut page),
-                (Page::Mcp, 0) => self.server_list(&mut page),
-                (Page::Mcp, _) => self.form_page(&mut page),
+            None => match self.tab {
+                Tab::Agents => self.agent_list(&mut page),
+                Tab::Installed => self.installed_list(&mut page),
+                Tab::Discover => self.discover(&mut page),
+                Tab::Marketplaces => self.source_list(&mut page),
+                Tab::Servers => self.server_list(&mut page),
+                Tab::Add => self.form_page(&mut page),
             },
         }
         page
     }
 
     fn head(&self, page: &mut Content, tool: Tool) {
-        if self.sides.len() > 1 {
+        if self.shown_sides().count() > 1 {
             page.text(Tone::Head, tool_name(tool));
         }
     }
@@ -192,7 +202,7 @@ impl Library {
         let matches = |texts: &[&str]| {
             query.is_empty() || texts.iter().any(|t| t.to_lowercase().contains(&query))
         };
-        for side in &self.sides {
+        for side in self.shown_sides() {
             self.head(page, side.tool);
             if side.missing() {
                 page.missing(side.tool);
@@ -244,7 +254,7 @@ impl Library {
     }
 
     fn installed_list(&self, page: &mut Content) {
-        for side in &self.sides {
+        for side in self.shown_sides() {
             self.head(page, side.tool);
             page.state(side.tool, "plugins", &side.installed);
             if matches!(&side.installed, Load::Listed(rows) if rows.is_empty()) {
@@ -267,7 +277,7 @@ impl Library {
     }
 
     fn source_list(&self, page: &mut Content) {
-        for side in &self.sides {
+        for side in self.shown_sides() {
             self.head(page, side.tool);
             if side.missing() {
                 page.missing(side.tool);
@@ -292,9 +302,12 @@ impl Library {
 
     fn server_list(&self, page: &mut Content) {
         page.row(RowId::AddServer, "+ Add a server");
-        page.row(RowId::Check, "Check the servers…");
+        let mcp = self.picked.and_then(|tool| agent(tool).mcp.here());
+        if mcp.is_some_and(|m| m.check.here().is_some()) {
+            page.row(RowId::Check, "Check the servers…");
+        }
         page.row(RowId::Find, "Find servers (opens the browser)");
-        for side in &self.sides {
+        for side in self.shown_sides() {
             self.head(page, side.tool);
             page.state(side.tool, "servers", &side.servers);
             match &side.checks {
@@ -355,6 +368,7 @@ impl Library {
                 );
             }
             Screen::Server(tool, name, scope) => self.server_page(page, *tool, name, *scope),
+            Screen::Targets(id, targets) => self.targets_page(page, id, targets),
             Screen::Confirm { question, .. } => {
                 page.text(Tone::Plain, question.clone());
                 page.act(Act::No, "Keep");
@@ -379,6 +393,16 @@ impl Library {
             Screen::Error(error) => {
                 page.text(Tone::Head, "That did not work.");
                 page.text(Tone::Bad, error.clone());
+            }
+            Screen::Results { what, results } => {
+                page.text(Tone::Plain, what.clone());
+                for (tool, result) in results {
+                    page.text(Tone::Head, tool_name(*tool));
+                    match result {
+                        Ok(()) => page.text(Tone::Plain, "Done."),
+                        Err(why) => page.text(Tone::Bad, why.clone()),
+                    }
+                }
             }
         }
     }
@@ -513,16 +537,6 @@ impl Library {
             page.missing(tool);
         }
         match form.step {
-            Step::Tool => {
-                page.text(Tone::Head, "Add a server: which tool?");
-                for (i, side) in self.sides.iter().enumerate() {
-                    if side.missing() {
-                        page.missing(side.tool);
-                    } else {
-                        page.row(RowId::Choice(i), tool_name(side.tool));
-                    }
-                }
-            }
             Step::Name => {
                 page.field = Some(("Name: ", form.name.0.clone()));
                 page.help(

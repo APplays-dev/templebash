@@ -2,6 +2,9 @@
 //! state machine that takes keys, paste, the mouse and what jobs answered, and draws cells. It
 //! runs nothing itself: [`Library::take_jobs`] says what to run.
 
+mod agents;
+#[cfg(test)]
+mod agents_tests;
 mod draw;
 mod input;
 mod jobs;
@@ -12,18 +15,20 @@ mod review_tests;
 #[cfg(test)]
 mod screen_tests;
 mod state;
+mod targets;
 #[cfg(test)]
 mod tests;
 mod view;
 
+use jobs::CANCELLED;
 pub use jobs::{Changes, Runner, Tools};
 use tb_core::geom::GridSize;
 use tb_plugins::{
     Catalog, Listing, MarketplaceAction, Marketplaces, McpAction, McpChecks, McpListing,
-    PluginAction, PluginError, Tool,
+    PluginAction, PluginError, Support, Tool, agent, agents,
 };
 
-use state::{Busy, Cursor, Form, Hit, Input, Screen, Side};
+use state::{Busy, Cursor, Form, Hit, Input, Screen, Side, Tab};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -52,12 +57,8 @@ pub enum Job {
     ListServers(Tool),
     /// `McpAdapter::check` → [`Update::Checks`].
     Check(Tool),
-    /// `PluginAdapter::run` → [`Update::Done`].
-    Plugin(Tool, PluginAction),
-    /// `PluginAdapter::run_marketplace` → [`Update::Done`].
-    Marketplace(Tool, MarketplaceAction),
-    /// `McpAdapter::run` → [`Update::Done`].
-    Mcp(Tool, McpAction),
+    /// The change, for one agent after the other → [`Update::Done`].
+    Change { change: Change, tools: Vec<Tool> },
     /// Open this address in the browser.
     Open(&'static str),
     /// Run `claude auth login` in a new tab (BR-plug-05).
@@ -68,6 +69,35 @@ pub enum Job {
     Cancel,
 }
 
+/// What is changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    /// `PluginAdapter::run`.
+    Plugin(PluginAction),
+    /// `PluginAdapter::run_marketplace`.
+    Marketplace(MarketplaceAction),
+    /// `McpAdapter::run`.
+    Server(McpAction),
+}
+
+impl Change {
+    fn name(&self) -> ChangeName {
+        match self {
+            Self::Plugin(_) => ChangeName::Plugin,
+            Self::Marketplace(_) => ChangeName::Marketplace,
+            Self::Server(_) => ChangeName::Server,
+        }
+    }
+}
+
+/// The kind of a change, without what was typed for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeName {
+    Plugin,
+    Marketplace,
+    Server,
+}
+
 /// What a job answered.
 #[derive(Debug)]
 pub enum Update {
@@ -76,18 +106,26 @@ pub enum Update {
     Marketplaces(Tool, Result<Marketplaces, PluginError>),
     Servers(Tool, Result<McpListing, PluginError>),
     Checks(Tool, Result<McpChecks, PluginError>),
-    /// How a change went (BR-plug-07, BR-mcp-10).
-    Done(Result<(), PluginError>),
+    /// How a change went for each agent (BR-plug-07, BR-plug-20, BR-mcp-10).
+    Done {
+        change: ChangeName,
+        results: Vec<(Tool, Result<(), String>)>,
+    },
 }
 
 /// The screen of one view.
 #[derive(Debug)]
 pub struct Library {
     page: Page,
+    /// Every agent the screen knows, shown or only offered as a target.
     sides: Vec<Side>,
-    tab: usize,
+    /// The one agent the screen was opened for.
+    start: Option<Tool>,
+    /// The agent whose MCP screen is on show.
+    picked: Option<Tool>,
+    tab: Tab,
     /// Where the list of each tab was left.
-    tabs: [Cursor; 3],
+    tabs: [Cursor; 6],
     /// What is open over the list, the way back last.
     stack: Vec<(Screen, Cursor)>,
     query: Input,
@@ -110,12 +148,28 @@ pub struct Library {
 }
 
 impl Library {
-    /// `tools` are the ones to show: one for `/plugins claude`, both for `/plugins`.
-    pub fn new(page: Page, tools: Vec<Tool>) -> Self {
+    /// `installed` are the agents of this computer. `start` is the one asked for by its word,
+    /// which may be missing: then the screen says so.
+    pub fn new(page: Page, start: Option<Tool>, installed: Vec<Tool>) -> Self {
+        let wanted = agents().iter().filter(|a| {
+            let there = installed.contains(&a.tool);
+            start == Some(a.tool)
+                || match page {
+                    Page::Plugins => there && a.plugins.here().is_some(),
+                    // The agent list names every one, also those that do it elsewhere.
+                    Page::Mcp => there && start.is_none(),
+                }
+        });
         let mut library = Self {
             page,
-            sides: tools.into_iter().map(Side::new).collect(),
-            tab: 0,
+            sides: wanted.map(|a| Side::new(a.tool)).collect(),
+            start,
+            picked: start,
+            tab: match page {
+                Page::Plugins => Tab::Installed,
+                Page::Mcp if start.is_none() => Tab::Agents,
+                Page::Mcp => Tab::Servers,
+            },
             tabs: Default::default(),
             stack: Vec::new(),
             query: Input::default(),
@@ -130,7 +184,14 @@ impl Library {
             page_rows: 1,
             hidden: false,
         };
-        library.form.restart(&library.sides);
+        library.form.restart(start);
+        // Nothing asks about an agent this screen can do nothing for, so note here that it is
+        // missing.
+        if let Some(tool) = start.filter(|t| !installed.contains(t) && !library.supports(*t))
+            && let Some(side) = library.sides.iter_mut().find(|s| s.tool == tool)
+        {
+            side.installed = state::Load::Missing;
+        }
         library.refresh();
         library
     }
@@ -152,7 +213,13 @@ impl Library {
 
     /// Lists everything again.
     pub fn refresh(&mut self) {
-        for tool in self.sides.iter().map(|side| side.tool).collect::<Vec<_>>() {
+        // Plugins of an agent not shown are listed again only if a pick list has asked for them;
+        // the list of agents counts the servers of each.
+        let asked = self.sides.iter().filter(|s| match self.page {
+            Page::Plugins => self.shows(s.tool) || !matches!(s.offers, state::Load::Waiting),
+            Page::Mcp => self.start.is_none_or(|start| start == s.tool),
+        });
+        for tool in asked.map(|s| s.tool).collect::<Vec<_>>() {
             self.list(tool);
         }
     }
@@ -170,17 +237,65 @@ impl Library {
             Update::Marketplaces(tool, result) => self.marketplaces(tool, result),
             Update::Servers(tool, result) => self.servers(tool, result),
             Update::Checks(tool, result) => self.checked(tool, result),
-            Update::Done(result) => self.done(result),
+            Update::Done { change, results } => self.done(change, results),
         }
+        self.fill_targets();
         self.prune();
     }
 
     /// The tab with the form that adds a server is chosen.
     fn on_form(&self) -> bool {
-        self.page == Page::Mcp && self.tab == 1
+        self.tab == Tab::Add
+    }
+
+    /// The agent's own lists are on this screen.
+    fn shows(&self, tool: Tool) -> bool {
+        match self.page {
+            Page::Plugins => self.start.is_none_or(|start| start == tool),
+            Page::Mcp => self.picked == Some(tool),
+        }
+    }
+
+    /// Whether this screen can do anything for the agent here (BR-agent-03).
+    fn supports(&self, tool: Tool) -> bool {
+        match self.page {
+            Page::Plugins => agent(tool).plugins.here().is_some(),
+            Page::Mcp => agent(tool).mcp.here().is_some(),
+        }
+    }
+
+    /// The one agent on show, when it is all done somewhere else: where.
+    fn elsewhere(&self) -> Option<String> {
+        let tool = match self.page {
+            Page::Plugins => self.start?,
+            Page::Mcp => self.picked?,
+        };
+        let a = agent(tool);
+        let missing = self.side(tool).is_some_and(Side::missing);
+        let (what, place) = match (self.page, a.plugins, a.mcp) {
+            (Page::Plugins, Support::Elsewhere(place), _) => ("plugins", place),
+            (Page::Mcp, _, Support::Elsewhere(place)) => ("MCP servers", place),
+            _ => return None,
+        };
+        Some(if missing {
+            a.missing.into()
+        } else {
+            format!("{}: {what} are managed {place}.", a.name)
+        })
+    }
+
+    fn shown_sides(&self) -> impl Iterator<Item = &Side> {
+        self.sides.iter().filter(|side| self.shows(side.tool))
+    }
+
+    fn shown_tools(&self) -> Vec<Tool> {
+        self.shown_sides().map(|side| side.tool).collect()
     }
 
     fn list(&mut self, tool: Tool) {
+        if !self.supports(tool) {
+            return;
+        }
         match self.page {
             Page::Plugins => self.jobs.extend([
                 Job::ListPlugins(tool),

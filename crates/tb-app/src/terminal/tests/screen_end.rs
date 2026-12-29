@@ -68,13 +68,14 @@ fn open() -> (Window, Arc<AtomicBool>) {
         };
         vec![Box::new(tool) as Box<dyn PluginAdapter>]
     });
+    window.terminal.tools.agents = Arc::new(|| vec![Tool::Claude]);
     (window, go)
 }
 
 /// Starts "Turn off" on the plugin screen of the view in front.
 fn start_a_change(window: &mut Window) {
     window.act(Action::OpenPlugins);
-    window.shows("✓ notes");
+    window.shows("notes");
     window.press(Key::Enter, Modifiers::empty(), None);
     window.press(Key::Enter, Modifiers::empty(), None);
     window.terminal.read_plugin_job();
