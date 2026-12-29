@@ -58,3 +58,4 @@ the project uses them), constraint (scope, limits).
 | U-49 | "Go, build it. I build all seven parts in order, after the 0.5.0 fixes, and stop only for emergencies" | working | active, approves the 0.6.0 plan (three sizes, live resizing, 12 templates, library changes, JSON, new agents, skills) and its choices | rules/, docs/session/state.md |
 | U-50 | "next time run subagents in sonnet 5.6 for simple to upper medium tasks" | working | active, refines U-31; opus only for really complex work | docs/ledger.md |
 | U-51 | "we are less on limit. so u keep focusing on streamlined release and mainly on 0.6 release" | working | active, refines U-48 and U-49: fewer, larger agent jobs, one reviewer only, 0.6.0 first | docs/ledger.md, docs/session/state.md |
+| U-52 | "now save all state bcz another agent might takeover on your limit hit" | working | active | docs/session/HANDOFF.md, docs/session/state.md |
