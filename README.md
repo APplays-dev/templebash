@@ -215,7 +215,7 @@ If the file already exists, change its `"shell"` line only.
 
 - The files are unsigned, so Windows and macOS warn you.
 - Windows and macOS have not been tried by hand. Only the automatic tests run there.
-- A built-in Bash and GNU tools are not in this version.
+- The released files do not include a built-in Bash or GNU tools yet: their licence check is not done.
 - The setup does not install Claude Code. It links to Anthropic's install page.
 - The `/` menu works in bash, zsh, Command Prompt and PowerShell, not in other shells.
 - On Windows, the `/` menu stays closed while a background job runs.
