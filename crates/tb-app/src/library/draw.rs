@@ -198,7 +198,7 @@ impl Library {
         let rows = content.ids().len();
         let typed = matches!(
             self.form.step,
-            Step::Name | Step::Target | Step::Key | Step::Value
+            Step::Agents | Step::Name | Step::Target | Step::Key | Step::Value
         );
         let enter = match self.stack.last() {
             Some((Screen::Error(_) | Screen::Results { .. }, _)) => None,
@@ -208,7 +208,7 @@ impl Library {
             None if !form => Some("open"),
             _ => Some("choose"),
         };
-        if matches!(self.stack.last(), Some((Screen::Targets(..), _))) {
+        if self.on_ticks() {
             keys.push(("space", "tick", Some((Key::Char(' '), Modifiers::empty()))));
         }
         keys.extend(enter.map(|does| ("enter", does, Some((Key::Enter, Modifiers::empty())))));

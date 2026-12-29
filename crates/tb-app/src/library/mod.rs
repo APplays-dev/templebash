@@ -6,6 +6,8 @@ mod agents;
 #[cfg(test)]
 mod agents_tests;
 mod draw;
+#[cfg(test)]
+mod form_tests;
 mod input;
 mod jobs;
 #[cfg(all(test, unix))]
@@ -119,6 +121,8 @@ pub struct Library {
     page: Page,
     /// Every agent the screen knows, shown or only offered as a target.
     sides: Vec<Side>,
+    /// The agents installed on this computer.
+    agents: Vec<Tool>,
     /// The one agent the screen was opened for.
     start: Option<Tool>,
     /// The agent whose MCP screen is on show.
@@ -136,7 +140,7 @@ pub struct Library {
     /// One line about the last thing done, until the next key or click.
     note: Option<String>,
     /// Why what was typed into the form will not do, until the next key or click.
-    refusal: Option<&'static str>,
+    refusal: Option<String>,
     jobs: Vec<Job>,
     /// What can be clicked, as last drawn.
     hits: Vec<Hit>,
@@ -163,6 +167,7 @@ impl Library {
         let mut library = Self {
             page,
             sides: wanted.map(|a| Side::new(a.tool)).collect(),
+            agents: installed,
             start,
             picked: start,
             tab: match page {
@@ -184,10 +189,10 @@ impl Library {
             page_rows: 1,
             hidden: false,
         };
-        library.form.restart(start);
+        library.restart_form(start);
         // Nothing asks about an agent this screen can do nothing for, so note here that it is
         // missing.
-        if let Some(tool) = start.filter(|t| !installed.contains(t) && !library.supports(*t))
+        if let Some(tool) = start.filter(|t| !library.agents.contains(t) && !library.supports(*t))
             && let Some(side) = library.sides.iter_mut().find(|s| s.tool == tool)
         {
             side.installed = state::Load::Missing;
@@ -293,7 +298,8 @@ impl Library {
     }
 
     fn list(&mut self, tool: Tool) {
-        if !self.supports(tool) {
+        // A server can be added to an agent that is not on this screen.
+        if !self.supports(tool) || self.side(tool).is_none() {
             return;
         }
         match self.page {

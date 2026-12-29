@@ -1,9 +1,11 @@
 //! What each screen says and lists. Drawing and input both work from this.
 
-use tb_plugins::{McpScope, McpState, McpTarget, Origin, Plugin, Support, Tool, agent};
+use tb_plugins::{
+    McpScope, McpState, McpTarget, NewMcpTarget, Origin, Plugin, Support, Tool, agent,
+};
 
 use super::state::{
-    Act, Load, RowId, Screen, Side, Step, Tab, new_target_line, target_line, tool_name,
+    Act, Load, RowId, Screen, Side, Step, Tab, new_target_line, scope_in, target_line, tool_name,
 };
 use super::{Library, Page};
 
@@ -522,6 +524,36 @@ impl Library {
         }
     }
 
+    /// The server as it will be added, and to which agents.
+    fn review(&self, page: &mut Content, pair: &str) {
+        let form = &self.form;
+        if form.takers().is_empty() {
+            page.text(Tone::Bad, "None of the ticked agents can get it.");
+        } else {
+            page.row(RowId::Choice(REVIEW_ADD), "Add the server");
+        }
+        let server = form.server();
+        for tool in form.targets.ticked() {
+            let name = tool_name(tool);
+            if form.added.contains(&tool) {
+                page.text(Tone::Dim, format!("{name}: it has the server now."));
+            } else if let Some(why) = form.cannot(tool) {
+                page.text(Tone::Bad, format!("{why}. It is left out."));
+            } else {
+                let place = scope_about(scope_in(tool, server.scope));
+                page.text(Tone::Dim, format!("{name}: applies to {place}"));
+            }
+        }
+        let target = new_target_line(&server.target);
+        page.text(Tone::Dim, format!("Target: {target}"));
+        let (NewMcpTarget::Command { env: pairs, .. } | NewMcpTarget::Web { headers: pairs, .. }) =
+            &server.target;
+        for (name, value) in pairs {
+            let dots = if value.is_empty() { "" } else { MASK };
+            page.text(Tone::Dim, format!("{pair} {name}: {dots}"));
+        }
+    }
+
     fn form_page(&self, page: &mut Content) {
         let form = &self.form;
         let (pair, pairs) = if form.web {
@@ -531,18 +563,23 @@ impl Library {
         };
         let dots = |value: &str| if value.is_empty() { "" } else { MASK };
         let entered: Vec<&str> = form.pairs.iter().map(|(n, _)| n.as_str()).collect();
-        if let Some(tool) = form.tool
+        if let Some(tool) = form.own
             && self.side(tool).is_some_and(Side::missing)
         {
             page.missing(tool);
         }
+        let refusal = self.refusal.as_deref();
         match form.step {
+            Step::Agents => {
+                page.text(Tone::Head, "Add a server: to which agents?");
+                form.targets.list(page);
+                if form.targets.rows.is_empty() {
+                    page.text(Tone::Dim, "No agent that can hold a server is installed.");
+                }
+            }
             Step::Name => {
                 page.field = Some(("Name: ", form.name.0.clone()));
-                page.help(
-                    self.refusal,
-                    "The new server's name: letters, numbers, - and _.",
-                );
+                page.help(refusal, "The new server's name: letters, numbers, - and _.");
             }
             Step::Kind => {
                 page.text(Tone::Head, "Add a server: how is it reached?");
@@ -559,7 +596,7 @@ impl Library {
                     )
                 };
                 page.field = Some((field, form.target.0.clone()));
-                page.help(self.refusal, help);
+                page.help(refusal, help);
             }
             Step::Key => {
                 page.field = Some((
@@ -567,7 +604,7 @@ impl Library {
                     form.key.0.clone(),
                 ));
                 page.help(
-                    self.refusal,
+                    refusal,
                     format!("Names of {pairs}. Leave it empty when there are no more."),
                 );
                 if !entered.is_empty() {
@@ -588,22 +625,14 @@ impl Library {
             }
             Step::Review => {
                 page.text(Tone::Head, format!("Add {}?", form.name.0.trim()));
-                page.row(RowId::Choice(0), "Add the server");
-                if let Some(tool) = form.tool {
-                    page.text(Tone::Dim, format!("Tool: {}", tool_name(tool)));
-                }
-                if let Some(scope) = form.scope {
-                    page.text(Tone::Dim, format!("Applies to: {}", scope_about(scope)));
-                }
-                let target = new_target_line(&form.server().target);
-                page.text(Tone::Dim, format!("Target: {target}"));
-                for (name, value) in &form.pairs {
-                    page.text(Tone::Dim, format!("{pair} {name}: {}", dots(&value.0)));
-                }
+                self.review(page, pair);
             }
         }
     }
 }
+
+/// What the choices of the review do.
+pub(super) const REVIEW_ADD: usize = 0;
 
 /// The order of the form's scope choices.
 pub(super) const SCOPES: [McpScope; 3] = [McpScope::Local, McpScope::User, McpScope::Project];

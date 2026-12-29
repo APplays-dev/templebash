@@ -7,7 +7,7 @@ use tb_core::input::{Key, Modifiers};
 use tb_plugins::{
     AvailablePlugin, Catalog, Listing, Marketplace, MarketplaceAction, Marketplaces, McpAction,
     McpCheck, McpChecks, McpListing, McpScope, McpServer, McpTarget, NewMcpServer, NewMcpTarget,
-    Plugin, PluginAction, PluginError, Tool, WebTransport, agent, is_server_address,
+    Plugin, PluginAction, PluginError, Tool, WebTransport, agent, holds, is_server_address,
     is_server_name, shown_address, shown_source,
 };
 
@@ -23,6 +23,17 @@ pub(super) fn tool_name(tool: Tool) -> &'static str {
 fn asks_scope(tool: Tool) -> bool {
     let mcp = agent(tool).mcp.here();
     mcp.is_some_and(|m| m.scopes.len() > 1)
+}
+
+/// The scope a server gets in `tool` when `wanted` was chosen: an agent without that one saves it
+/// for every folder.
+pub(super) fn scope_in(tool: Tool, wanted: McpScope) -> McpScope {
+    let mcp = agent(tool).mcp.here();
+    if mcp.is_some_and(|m| m.scopes.contains(&wanted)) {
+        wanted
+    } else {
+        McpScope::User
+    }
 }
 
 /// One list of a tool, as far as it is known.
@@ -226,8 +237,6 @@ pub(super) struct Busy {
     done: String,
     /// The change in a few words, with the tool that makes it.
     change: Option<String>,
-    /// A server is being added with the form.
-    adds_server: bool,
     /// A change's, until the runner takes it along.
     permit: Option<Permit>,
 }
@@ -244,6 +253,8 @@ impl Busy {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum Step {
+    /// Which agents get the server (BH-mcp-12).
+    Agents,
     #[default]
     Name,
     Kind,
@@ -258,7 +269,9 @@ pub(super) enum Step {
 #[derive(Debug, Default)]
 pub(super) struct Form {
     pub step: Step,
-    pub tool: Option<Tool>,
+    /// The agent whose screen the form is on.
+    pub own: Option<Tool>,
+    pub targets: Targets,
     pub name: Input,
     pub web: bool,
     /// The command line or the web address.
@@ -268,15 +281,59 @@ pub(super) struct Form {
     pub key: Input,
     pub value: Input,
     pub scope: Option<McpScope>,
+    /// The agents that already got this server, when another one failed.
+    pub added: Vec<Tool>,
+    /// The server on review is being added.
+    sent: bool,
 }
 
 impl Form {
-    /// Empties the form, for the agent the server is added to.
-    pub fn restart(&mut self, tool: Option<Tool>) {
+    /// Empties the form, for the screen of `own`. `can` are the agents that can get a server.
+    pub fn restart(&mut self, own: Option<Tool>, can: impl Iterator<Item = Tool>) {
         *self = Self {
-            tool,
+            own,
             ..Self::default()
         };
+        self.targets.offer(can, own);
+        self.step = self.first();
+    }
+
+    /// Whether the agents are asked for: not when there is only the one the screen is about.
+    fn asks_agents(&self) -> bool {
+        !matches!(self.targets.rows.as_slice(), [only] if Some(only.tool) == self.own)
+    }
+
+    fn first(&self) -> Step {
+        if self.asks_agents() {
+            Step::Agents
+        } else {
+            Step::Name
+        }
+    }
+
+    pub fn asks_scope(&self) -> bool {
+        self.targets.ticked().any(asks_scope)
+    }
+
+    fn scope_or_review(&self) -> Step {
+        if self.asks_scope() {
+            Step::Scope
+        } else {
+            Step::Review
+        }
+    }
+
+    /// Why a ticked agent does not get the server on review: it cannot hold it (BR-mcp-15).
+    pub fn cannot(&self, tool: Tool) -> Option<String> {
+        holds(agent(tool), &self.server().target).err()
+    }
+
+    /// The ticked agents that are still to get the server.
+    pub fn takers(&self) -> Vec<Tool> {
+        let ticked = self.targets.ticked();
+        ticked
+            .filter(|tool| !self.added.contains(tool) && self.cannot(*tool).is_none())
+            .collect()
     }
 
     /// The field the current step types into.
@@ -286,7 +343,7 @@ impl Form {
             Step::Target => Some(&mut self.target),
             Step::Key => Some(&mut self.key),
             Step::Value => Some(&mut self.value),
-            Step::Kind | Step::Scope | Step::Review => None,
+            Step::Agents | Step::Kind | Step::Scope | Step::Review => None,
         }
     }
 
@@ -315,7 +372,7 @@ impl Form {
     }
 
     /// Goes on from a typed step. The reason when what is there will not do.
-    pub fn next(&mut self, tool: Tool) -> Option<&'static str> {
+    pub fn next(&mut self) -> Option<&'static str> {
         match self.step {
             Step::Name => {
                 let name = self.name.0.trim();
@@ -336,11 +393,7 @@ impl Form {
                 self.step = Step::Key;
             }
             Step::Key if self.key.0.trim().is_empty() => {
-                self.step = if asks_scope(tool) {
-                    Step::Scope
-                } else {
-                    Step::Review
-                };
+                self.step = self.scope_or_review();
             }
             Step::Key => self.step = Step::Value,
             Step::Value => {
@@ -348,15 +401,16 @@ impl Form {
                 self.pairs.push((name, std::mem::take(&mut self.value)));
                 self.step = Step::Key;
             }
-            Step::Kind | Step::Scope | Step::Review => {}
+            Step::Agents | Step::Kind | Step::Scope | Step::Review => {}
         }
         None
     }
 
     /// One step back. False at the first.
     pub fn back(&mut self) -> bool {
-        let scoped = self.tool.is_some_and(asks_scope);
         self.step = match self.step {
+            Step::Agents => return false,
+            Step::Name if self.asks_agents() => Step::Agents,
             Step::Name => return false,
             Step::Kind => Step::Name,
             Step::Target => Step::Kind,
@@ -369,7 +423,7 @@ impl Form {
             },
             Step::Value => Step::Key,
             Step::Scope => Step::Key,
-            Step::Review if scoped => Step::Scope,
+            Step::Review if self.asks_scope() => Step::Scope,
             Step::Review => Step::Key,
         };
         true
@@ -494,6 +548,25 @@ fn words<'a>(job: &'a Job, named: impl Fn(Tool, &'a str) -> &'a str) -> Option<W
 }
 
 impl Library {
+    pub(super) fn restart_form(&mut self, own: Option<Tool>) {
+        let can = self.agents.iter().copied();
+        let can = can.filter(|&tool| agent(tool).mcp.here().is_some());
+        self.form.restart(own, can);
+        self.tabs[Tab::Add as usize] = Cursor::default();
+    }
+
+    /// Adds the server on review to the ticked agents that can hold it.
+    pub(super) fn add_server(&mut self) {
+        let tools = self.form.takers();
+        if tools.is_empty() {
+            return;
+        }
+        let change = Change::Server(McpAction::Add(self.form.server()));
+        if self.start(Job::Change { change, tools }) {
+            self.form.sent = true;
+        }
+    }
+
     pub(super) fn side(&self, tool: Tool) -> Option<&Side> {
         self.sides.iter().find(|side| side.tool == tool)
     }
@@ -555,13 +628,6 @@ impl Library {
             label,
             done,
             change: Some(change),
-            adds_server: matches!(
-                &job,
-                Job::Change {
-                    change: Change::Server(McpAction::Add(_)),
-                    ..
-                }
-            ),
             permit: Some(permit),
         });
         self.note = None;
@@ -586,7 +652,6 @@ impl Library {
             label: "Checking the servers…".into(),
             done: "Checked.".into(),
             change: None,
-            adds_server: false,
             permit: None,
         });
     }
@@ -660,6 +725,8 @@ impl Library {
         self.note = None;
         let all_done = results.iter().all(|(_, result)| result.is_ok());
         let tools: Vec<Tool> = results.iter().map(|&(tool, _)| tool).collect();
+        let went_well = results.iter().filter(|(_, result)| result.is_ok());
+        let added: Vec<Tool> = went_well.map(|&(tool, _)| tool).collect();
         match results.as_slice() {
             [(_, Ok(()))] => self.note = Some(busy.done),
             [(_, Err(why))] if why == CANCELLED => self.note = Some(why.clone()),
@@ -669,12 +736,15 @@ impl Library {
                 results,
             }),
         }
-        let added_to = tools.first().copied();
-        if all_done && busy.adds_server && self.form.tool == added_to {
-            self.form.restart(added_to);
-            // Only from the form: wherever else the user went, they stay.
-            if self.stack.is_empty() && self.on_form() && self.picked == added_to {
-                self.switch_tab(Tab::Servers);
+        if change == ChangeName::Server && std::mem::take(&mut self.form.sent) {
+            self.form.added.extend(added);
+            if all_done {
+                let own = self.form.own;
+                self.restart_form(own);
+                // Only from the form: wherever else the user went, they stay.
+                if self.stack.is_empty() && self.on_form() {
+                    self.switch_tab(Tab::Servers);
+                }
             }
         }
         for tool in tools {

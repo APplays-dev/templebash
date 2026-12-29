@@ -121,8 +121,11 @@ impl Library {
     }
 
     pub(super) fn tick(&mut self, tool: Tool) {
-        if let Some((Screen::Targets(_, targets), _)) = self.stack.last_mut() {
-            targets.toggle(tool);
+        let on_form = self.on_form();
+        match self.stack.last_mut() {
+            Some((Screen::Targets(_, targets), _)) => targets.toggle(tool),
+            None if on_form => self.form.targets.toggle(tool),
+            _ => {}
         }
     }
 

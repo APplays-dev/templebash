@@ -6,7 +6,7 @@ use tb_plugins::{
 };
 
 use super::state::{Act, Cursor, Input, Load, RowId, Screen, Step, Tab, Target};
-use super::view::SCOPES;
+use super::view::{REVIEW_ADD, SCOPES};
 use super::{Change, Job, Library, Outcome};
 
 /// The text a key press types. Ctrl with Alt is AltGr, which types too.
@@ -61,7 +61,7 @@ impl Library {
                 self.refresh();
                 self.note = Some("Listing again.".into());
             }
-            Key::Char(' ') if matches!(self.stack.last(), Some((Screen::Targets(..), _))) => {
+            Key::Char(' ') if self.on_ticks() => {
                 self.tick_highlighted();
             }
             Key::Backspace => {
@@ -197,7 +197,7 @@ impl Library {
 
     fn type_text(&mut self, text: &str) {
         if self.stack.is_empty() && self.on_form() {
-            self.refusal = self.form.type_text(text);
+            self.refusal = self.form.type_text(text).map(Into::into);
         } else if let Some(field) = self.field() {
             field.0.push_str(text);
         } else {
@@ -287,11 +287,19 @@ impl Library {
                 }
                 return;
             }
-            None if self.on_form() && self.form.field().is_some() => {
-                if let Some(tool) = self.form.tool {
-                    self.refusal = self.form.next(tool);
-                    self.tabs[Tab::Add as usize] = Cursor::default();
+            None if self.on_form() && self.form.step == Step::Agents => {
+                if self.form.targets.picked().is_none() {
+                    self.note = Some("Tick an agent first, with space.".into());
+                    return;
                 }
+                self.form.step = Step::Name;
+                self.tabs[Tab::Add as usize] = Cursor::default();
+                self.fresh();
+                return;
+            }
+            None if self.on_form() && self.form.field().is_some() => {
+                self.refusal = self.form.next().map(Into::into);
+                self.tabs[Tab::Add as usize] = Cursor::default();
                 return;
             }
             _ => {}
@@ -338,13 +346,14 @@ impl Library {
                 self.form.step = Step::Review;
             }
             Step::Review => {
-                if let Some(tool) = self.form.tool {
-                    let server = self.form.server();
-                    self.change(tool, Change::Server(McpAction::Add(server)));
+                if choice == REVIEW_ADD {
+                    self.add_server();
                 }
                 return;
             }
-            Step::Name | Step::Target | Step::Key | Step::Value => return,
+            Step::Agents | Step::Name | Step::Target | Step::Key | Step::Value => {
+                return;
+            }
         }
         self.tabs[Tab::Add as usize] = Cursor::default();
         self.fresh();
@@ -434,6 +443,14 @@ impl Library {
             | Screen::Targets(..)
             | Screen::Error(_)
             | Screen::Results { .. } => {}
+        }
+    }
+
+    /// A pick list of agents is in front.
+    pub(super) fn on_ticks(&self) -> bool {
+        match self.stack.last() {
+            Some((screen, _)) => matches!(screen, Screen::Targets(..)),
+            None => self.on_form() && self.form.step == Step::Agents,
         }
     }
 

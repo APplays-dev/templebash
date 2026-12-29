@@ -9,8 +9,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tb_plugins::{Cancel, McpAdapter, PluginAdapter, PluginError, Tool, agent};
+use tb_plugins::{
+    Cancel, McpAction, McpAdapter, NewMcpServer, PluginAdapter, PluginError, Tool, agent,
+};
 
+use super::state::scope_in;
 use super::{Change, Job, Update};
 
 /// The longest that closing waits for a stopped job to end.
@@ -345,6 +348,15 @@ fn make(
     match change {
         Change::Plugin(action) => made.plugin(tools, tool)?.run(action),
         Change::Marketplace(action) => made.plugin(tools, tool)?.run_marketplace(action),
+        // Each agent has scopes of its own.
+        Change::Server(McpAction::Add(new)) => {
+            let scope = scope_in(tool, new.scope);
+            let new = NewMcpServer {
+                scope,
+                ..new.clone()
+            };
+            made.mcp(tools, folder, tool)?.run(&McpAction::Add(new))
+        }
         Change::Server(action) => made.mcp(tools, folder, tool)?.run(action),
     }
 }
