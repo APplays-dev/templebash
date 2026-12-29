@@ -1,12 +1,14 @@
-templebash @LABEL@ is a pre-release. It fixes the missing app icon on Windows and Linux and describes the app in the same words everywhere. The files are not signed. It has been tried by hand only on Linux; automatic tests run on Linux, Windows and macOS.
+templebash @LABEL@ is a pre-release. It adds a screen in the terminal for the plugins and MCP servers of Claude Code and Codex, installs from the setup, and a choice of shell. The files are not signed. It has been tried by hand only on Linux; automatic tests run on Linux, Windows and macOS.
 
 ## What is in it
 
 - Tabs, windows and split views, with a `/` command menu and a right-click menu.
 - Five themes, a start screen made of text art with a layout editor, and your own images turned into characters.
-- A Settings window, a first-run setup, and pages for Claude and Codex plugins.
+- **New:** `/plugins` and `/mcp` turn a view into a screen for Claude Code and Codex plugins and MCP servers.
+- **New:** the first-run setup can install Claude Code, and WSL on Windows, when you tick their boxes. It installs Git when it is missing.
+- A Settings window. **New:** it picks the default shell.
 
-It runs the shell on your computer. On Windows that is bash from Git for Windows if it is installed, else Command Prompt. A built-in Bash is not in this version.
+It runs the shell on your computer. On Windows that is bash from Git for Windows if it is installed, else Command Prompt. You can pick another one in Settings, Window. A built-in Bash is not in this version.
 
 The [changelog](https://github.com/imhasnainizhar/templebash/blob/v@LABEL@/CHANGELOG.md) has the full list.
 
@@ -37,11 +39,11 @@ To remove it: on Windows, **Settings**, **Apps**, **Installed apps**; on macOS, 
 ## Known limits
 
 - Windows and macOS have not been tried by hand.
-- The setup does not install Claude Code. It links to Anthropic's install page.
-- The `/` menu works in bash and zsh, not in other shells.
+- The installs that the setup starts have been tested only with stand-in programs, not with the real installers.
+- The `/` menu works in bash, zsh, Command Prompt and PowerShell, not in other shells.
 - On Windows, the `/` menu stays closed while a background job runs.
-- In Command Prompt and PowerShell, templebash does not see built-in commands as running, so it can close without asking.
-- On Windows, the paste question can stay off after a program ends without switching bracketed paste off.
+- In Command Prompt and PowerShell, a built-in command typed while another command is still running is not seen, so the view can close without asking.
+- On Windows, with a shell that sends no prompt marks, the paste question can stay off after a program ends without switching bracketed paste off.
 - With WSL, templebash always asks before it closes a view, and the `/` menu needs a distribution whose shell sends prompt marks.
 - Plugin changes can fail when npm's global folder is on a Windows network share.
 - Some SVG images are refused: those with filter effects, patterns, markers or text references, clip paths or masks inside each other, two elements with the same ID, a path with more than 50,000 segments, or very many elements.
