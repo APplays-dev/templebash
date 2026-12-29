@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/hero-midnight.png" width="800" alt="templebash in the Midnight theme with a start screen arranged in the Layout editor: a moon over mountains drawn in characters, beside boxes for hardware, software and session, above the prompt">
+  <img src="docs/images/hero-midnight.png" width="800" alt="templebash in the Midnight theme with a customized start screen: a moon over mountains drawn in characters, beside boxes for hardware, software and session, above the prompt">
 </p>
 
 <h1 align="center">templebash</h1>
