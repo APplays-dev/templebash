@@ -7,18 +7,21 @@ use tb_core::input::{Key, Modifiers};
 use tb_plugins::{
     AvailablePlugin, Catalog, Listing, Marketplace, MarketplaceAction, Marketplaces, McpAction,
     McpCheck, McpChecks, McpListing, McpScope, McpServer, McpTarget, NewMcpServer, NewMcpTarget,
-    Plugin, PluginAction, PluginError, Tool, is_server_address, is_server_name, shown_address,
-    shown_source,
+    Plugin, PluginAction, PluginError, Tool, agent, is_server_address, is_server_name,
+    shown_address, shown_source,
 };
 
 use super::jobs::Permit;
 use super::{Job, Library};
 
 pub(super) fn tool_name(tool: Tool) -> &'static str {
-    match tool {
-        Tool::Claude => "Claude",
-        Tool::Codex => "Codex",
-    }
+    agent(tool).name
+}
+
+/// Whether adding a server to it asks where the server applies.
+fn asks_scope(tool: Tool) -> bool {
+    let mcp = agent(tool).mcp.here();
+    mcp.is_some_and(|m| m.scopes.len() > 1)
 }
 
 /// One list of a tool, as far as it is known.
@@ -308,7 +311,7 @@ impl Form {
                 self.step = Step::Key;
             }
             Step::Key if self.key.0.trim().is_empty() => {
-                self.step = if tool == Tool::Claude {
+                self.step = if asks_scope(tool) {
                     Step::Scope
                 } else {
                     Step::Review
@@ -327,7 +330,7 @@ impl Form {
 
     /// One step back. False at the first.
     pub fn back(&mut self, tools: usize) -> bool {
-        let claude = self.tool == Some(Tool::Claude);
+        let scoped = self.tool.is_some_and(asks_scope);
         self.step = match self.step {
             Step::Tool => return false,
             Step::Name if tools > 1 => Step::Tool,
@@ -343,7 +346,7 @@ impl Form {
             },
             Step::Value => Step::Key,
             Step::Scope => Step::Key,
-            Step::Review if claude => Step::Scope,
+            Step::Review if scoped => Step::Scope,
             Step::Review => Step::Key,
         };
         true
