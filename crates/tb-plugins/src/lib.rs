@@ -18,7 +18,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-pub use catalog::{AvailablePlugin, Catalog, Marketplace, MarketplaceAction, Marketplaces};
+pub use catalog::{
+    AvailablePlugin, Catalog, Marketplace, MarketplaceAction, Marketplaces, shown_source,
+};
 pub use claude::Claude;
 pub use codex::Codex;
 pub use find::{claude_program, claude_settings, codex_config, search_dirs};

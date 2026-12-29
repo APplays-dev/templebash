@@ -7,7 +7,7 @@ use tb_core::input::{Key, Modifiers};
 use tb_plugins::{
     AvailablePlugin, Catalog, Listing, Marketplace, MarketplaceAction, Marketplaces, McpAction,
     McpCheck, McpChecks, McpListing, McpScope, McpServer, McpTarget, NewMcpServer, NewMcpTarget,
-    Plugin, PluginAction, PluginError, Tool, shown_address,
+    Plugin, PluginAction, PluginError, Tool, shown_address, shown_source,
 };
 
 use super::jobs::Permit;
@@ -219,6 +219,8 @@ impl Busy {
             },
             _ => return None,
         };
+        // A marketplace's source can hold a token; a name or an id is shown as it is.
+        let what = shown_source(what);
         Some(format!("{}: {does} {what}", tool_name(*tool)))
     }
 }
@@ -427,7 +429,11 @@ fn words(job: &Job) -> (String, String) {
             PluginAction::Update(id) => say("Updating", "Updated", id),
         },
         Job::Marketplace(_, action) => match action {
-            MarketplaceAction::Add(from) => say("Adding", "Added", &format!("marketplace {from}")),
+            MarketplaceAction::Add(from) => say(
+                "Adding",
+                "Added",
+                &format!("marketplace {}", shown_source(from)),
+            ),
             MarketplaceAction::Remove(name) => {
                 say("Removing", "Removed", &format!("marketplace {name}"))
             }

@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use toml_edit::{DocumentMut, Item, Table, TableLike, value};
 
-use crate::catalog::{added, change_marketplace, parse_catalog};
+use crate::catalog::{
+    added, change_marketplace, credentials, parse_catalog, shown_source, without_credentials,
+};
+use crate::process::{Call, run_with};
 use crate::{
     Catalog, Limits, Listing, Marketplace, MarketplaceAction, Marketplaces, Origin, Plugin,
     PluginAction, PluginAdapter, PluginError, Tool, change, process,
@@ -38,7 +41,7 @@ struct Entry {
 
 fn parse(text: String) -> Listing {
     let Ok(list) = serde_json::from_str::<List>(&text) else {
-        return Listing::Unknown(text);
+        return Listing::Unknown(without_credentials(&text));
     };
     Listing::Plugins(
         list.installed
@@ -76,7 +79,7 @@ struct From {
 
 fn parse_marketplaces(text: String) -> Marketplaces {
     let Ok(list) = serde_json::from_str::<Sources>(&text) else {
-        return Marketplaces::Unknown(text);
+        return Marketplaces::Unknown(without_credentials(&text));
     };
     Marketplaces::Listed(
         list.marketplaces
@@ -84,7 +87,7 @@ fn parse_marketplaces(text: String) -> Marketplaces {
             .map(|s| Marketplace {
                 tool: Tool::Codex,
                 name: s.name,
-                source: s.marketplace_source.map(|from| from.source),
+                source: s.marketplace_source.map(|from| shown_source(&from.source)),
             })
             .collect(),
     )
@@ -106,7 +109,8 @@ struct Upgraded {
 fn upgraded(answer: &str) -> Result<(), PluginError> {
     let Ok(Upgraded { errors }) = serde_json::from_str(answer) else {
         return Err(PluginError::Failed(format!(
-            "the answer is in an unknown format, so the change is not confirmed:\n{answer}"
+            "the answer is in an unknown format, so the change is not confirmed:\n{}",
+            without_credentials(answer)
         )));
     };
     if errors.is_empty() {
@@ -120,7 +124,7 @@ fn upgraded(answer: &str) -> Result<(), PluginError> {
                 .map_or_else(|| e.to_string(), str::to_owned)
         })
         .collect();
-    Err(PluginError::Failed(said.join("\n")))
+    Err(PluginError::Failed(without_credentials(&said.join("\n"))))
 }
 
 impl Codex {
@@ -171,7 +175,12 @@ impl PluginAdapter for Codex {
     fn run_marketplace(&self, action: &MarketplaceAction) -> Result<(), PluginError> {
         change_marketplace(self, action, || match action {
             MarketplaceAction::Add(source) => {
-                let out = self.command(&["plugin", "marketplace", "add", "--json", source])?;
+                let args = ["plugin", "marketplace", "add", "--json", source];
+                let call = Call {
+                    hide: &credentials(source),
+                    ..Call::default()
+                };
+                let out = run_with(Tool::Codex, &self.program, &args, &self.limits, call)?;
                 added(&out, |a: Added| a.marketplace_name)
             }
             MarketplaceAction::Remove(name) => {

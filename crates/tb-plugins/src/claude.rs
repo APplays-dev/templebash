@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::catalog::{added, change_marketplace, parse_catalog};
+use crate::catalog::{
+    added, change_marketplace, credentials, parse_catalog, shown_source, without_credentials,
+};
+use crate::process::{Call, run_with};
 use crate::{
     Catalog, Limits, Listing, Marketplace, MarketplaceAction, Marketplaces, Origin, Plugin,
     PluginAction, PluginAdapter, PluginError, Tool, change, process,
@@ -58,7 +61,7 @@ fn description(folder: &Path) -> Option<String> {
 
 fn parse(text: String) -> Listing {
     let Ok(entries) = serde_json::from_str::<Vec<Entry>>(&text) else {
-        return Listing::Unknown(text);
+        return Listing::Unknown(without_credentials(&text));
     };
     Listing::Plugins(
         entries
@@ -90,14 +93,14 @@ struct Source {
 
 fn parse_marketplaces(text: String) -> Marketplaces {
     let Ok(all) = serde_json::from_str::<Vec<Source>>(&text) else {
-        return Marketplaces::Unknown(text);
+        return Marketplaces::Unknown(without_credentials(&text));
     };
     Marketplaces::Listed(
         all.into_iter()
             .map(|s| Marketplace {
                 tool: Tool::Claude,
                 name: s.name,
-                source: s.repo.or(s.url).or(s.path),
+                source: s.repo.or(s.url).or(s.path).map(|from| shown_source(&from)),
             })
             .collect(),
     )
@@ -155,7 +158,12 @@ impl PluginAdapter for Claude {
     fn run_marketplace(&self, action: &MarketplaceAction) -> Result<(), PluginError> {
         change_marketplace(self, action, || match action {
             MarketplaceAction::Add(source) => {
-                let out = self.command(&["plugin", "marketplace", "add", "--json", source])?;
+                let args = ["plugin", "marketplace", "add", "--json", source];
+                let call = Call {
+                    hide: &credentials(source),
+                    ..Call::default()
+                };
+                let out = run_with(Tool::Claude, &self.program, &args, &self.limits, call)?;
                 let last = out.trim().lines().next_back().unwrap_or_default();
                 added(last, |a: Added| a.marketplace)
             }

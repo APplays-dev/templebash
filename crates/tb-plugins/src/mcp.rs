@@ -290,6 +290,12 @@ fn keys_of(args: &[String], url: Option<&str>, values: &[(String, String)]) -> V
     keys
 }
 
+/// A password holding `/`, `?` or `#` written plain ends the host early: what then stands where
+/// the port should be is part of it, and the `@` comes later.
+pub(crate) fn password_runs_on(authority: &str, tail: &str) -> bool {
+    authority.contains(':') && tail.contains('@')
+}
+
 /// An address's scheme, host and port, and whether it has a path: all of it that is safe to show,
 /// because a key can stand anywhere else (BR-mcp-06).
 pub fn shown_address(url: &str) -> String {
@@ -301,6 +307,9 @@ pub fn shown_address(url: &str) -> String {
     let (authority, tail) = rest.split_at(end);
     let path = tail.split(['?', '#']).next().unwrap_or_default();
     let path = if path.len() > 1 { "/…" } else { path };
+    if password_runs_on(authority, tail) {
+        return format!("{scheme}[hidden]");
+    }
     let host = match authority.rsplit_once('@') {
         Some((_, host)) => host,
         None => {
