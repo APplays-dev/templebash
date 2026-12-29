@@ -1,10 +1,10 @@
-Rev: 2 | Updated: 2026-12-30
+Rev: 3 | Updated: 2026-12-30
 
 # Shell and commands (U-01, U-06, U-07, U-12, U-24, U-33 to U-36)
 
 - BR-shell-01 On Linux, a view runs the user's own installed shell and commands.
 - BR-shell-02 On Windows and macOS, a view runs real bash and the GNU tools that come with templebash; nothing else has to be installed.
-- BR-shell-03 The command test in `spikes/commands` gives the same output as Linux, except for the differences listed in "Known differences".
+- BR-shell-03 The command test in `packaging/bundle/commands` gives the same output as Linux, except for the differences listed in "Known differences".
 - BR-shell-04 The bundled tools never replace or change the system's own tools outside templebash.
 - BR-shell-05 Git works on a fresh Windows install without a separate Git install. On Linux and macOS the installed Git is used; if there is none, setup says how to get it. ASSUMED 2026-12-28
 - BR-shell-06 On Windows, a WSL profile is offered only when WSL is installed. It is never the default unless the user picks it.
@@ -19,3 +19,4 @@ Rev: 2 | Updated: 2026-12-30
 
 ## Known differences
 Windows: file permission bits, `ln -s` may copy instead of link, "not executable" exit code, `env -i` with some programs, width of some emoji.
+macOS: `grep -P` is not available, and `cut -c` counts characters where older Linux versions count bytes. ASSUMED 2026-12-30

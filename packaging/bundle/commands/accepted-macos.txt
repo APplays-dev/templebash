@@ -1,3 +1,3 @@
-# What the proof measured. Neither is in "Known differences" of rules/shell.md yet.
+# What the proof measured. Both are in "Known differences" of rules/shell.md.
 grep-perl       # grep is built without PCRE, so there is no grep -P
 text-cut-chars  # Ubuntu 24.04's older cut counts bytes; coreutils 9.12 counts characters
