@@ -113,7 +113,9 @@ On Windows with WSL, you can run a WSL distribution instead. Pick it in [**Setti
 
 ### Start screen and text art
 
-The start screen shows in the first view of a new window. Six templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
+The start screen shows in the first view of a new window. Twelve templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
+
+A start screen has a wide, a medium and a small size, for windows and splits of different widths. Pick the size in **Layout** and edit it by itself. A size you have not edited follows the wide one. On Linux and macOS the start screen rearranges while you resize.
 
 <p align="center">
   <img src="docs/images/layout-editor.png" width="800" alt="The Layout page of Settings with the start screen as pieces you can drag, the temple art selected">
@@ -145,16 +147,30 @@ To close a tab, click its close mark or middle-click it. To rename one, right-cl
   <img src="docs/images/commands.png" width="800" alt="The command menu open above the prompt, listing commands such as /new, /split right, /theme and /plugins with their shortcuts">
 </p>
 
-The menu needs bash or zsh. It never opens while a program such as `vim` runs, and a path such as `/usr/bin/ls` goes to your shell unchanged.
+The menu works in bash, zsh, Command Prompt and PowerShell. It never opens while a program such as `vim` runs, and a path such as `/usr/bin/ls` goes to your shell unchanged.
 
-### Claude and Codex plugins and MCP servers
+### Plugins, MCP servers and skills of your agents
 
-`/plugins` and `/mcp` turn the view you typed them in into a screen for managing plugins and MCP servers. Add `claude` or `codex` to the command to see one tool. Esc goes back a step and then gives you your shell back, as you left it. Other views keep working meanwhile.
+`/plugins`, `/mcp` and `/skills` turn the view you typed them in into a screen for the coding agents on your computer. Add an agent to the command, such as `/mcp gemini`, to go straight to it. Esc goes back a step and then gives you your shell back, as you left it. Other views keep working meanwhile.
 
-- **Plugins.** Search every marketplace, add, remove, turn on and turn off plugins, update Claude plugins, and add, update and remove marketplaces.
-- **MCP servers.** See the saved servers without starting them, check them, add and remove them, turn Codex servers on and off, and sign in to them. Values of keys are never shown.
+- **Plugins.** See what is installed, search every marketplace, add, remove, update and turn plugins on and off, and manage marketplaces.
+- **MCP servers.** Pick an agent to see its saved servers without starting them. Add a server by filling in a form or pasting JSON, and tick the agents that get it. Values of keys are never shown.
+- **Skills.** See what is installed, and install a skill from a folder or a git address. You see its source and every file first.
 
-templebash drives the Claude Code and Codex on your computer. The setup can install Claude Code; you install Codex yourself, and it appears only once you have. **Claude account: sign in** runs `claude auth login` in a new tab, so templebash never sees your password.
+| Agent | Plugins | MCP servers | Skills |
+|---|---|---|---|
+| Claude Code | yes | yes | yes |
+| Codex | yes, updates in Codex | yes | in Codex |
+| Gemini CLI | by address or folder | yes | yes |
+| Antigravity | by address or folder, updates in Antigravity | yes | yes |
+| Copilot CLI | by address or folder | yes | yes |
+| Grok | in Grok | yes | yes |
+| Devin | in Devin | yes | yes |
+| Cursor | in Cursor | yes | in Cursor |
+
+Marketplaces, checking a server and signing in to it work for Claude Code and Codex. Turning a server on or off works for Codex. For the other agents, the screen says where to do it.
+
+templebash drives the agents on your computer. The setup can install Claude Code; you install the others yourself, and each appears only once you have. **Claude account: sign in** runs `claude auth login` in a new tab, so templebash never sees your password.
 
 ### Also
 
@@ -210,6 +226,11 @@ Change settings in the Settings window. They are saved to `settings.json`.
 
 - The files are unsigned, so Windows and macOS warn you.
 - Windows and macOS have not been tried by hand. Only the automatic tests run there.
+- The `/plugins`, `/mcp`, `/skills` and setup screens have not been tried by hand on any system yet.
+- For Grok and Cursor, only listing, adding and removing MCP servers was tried with the real programs. Gemini CLI, Antigravity, Copilot CLI and Devin follow their documents and were never tried.
+- Servers with headers can be added to Claude Code, Codex and Grok only.
+- A skill cannot come from a private `https` git address. An `ssh` address works. A source with one broken skill is refused whole.
+- On Windows the start screen does not rearrange after a resize. In a shell that does not mark its commands (sh, bash before 4.4 such as the one of macOS, fish before 4), it cannot grow back after a command has run.
 - The released files do not include a built-in Bash or GNU tools yet: their licence check is not done.
 - The installs that the setup starts have been tested only with stand-in programs, not with the real installers.
 - The `/` menu works in bash, zsh, Command Prompt and PowerShell, not in other shells.
