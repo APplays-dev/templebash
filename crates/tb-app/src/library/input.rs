@@ -19,7 +19,7 @@ fn typed(event: &KeyEvent) -> Option<&str> {
 
 impl Library {
     pub fn key(&mut self, event: &KeyEvent) -> Outcome {
-        self.note = None;
+        (self.note, self.refusal) = (None, None);
         let base = self.stack.is_empty();
         match event.key {
             Key::Escape => return self.back(),
@@ -65,7 +65,7 @@ impl Library {
 
     /// Text from the clipboard goes into the field in front, as one line.
     pub fn paste(&mut self, text: &str) {
-        self.note = None;
+        (self.note, self.refusal) = (None, None);
         let line: String = text.chars().filter(|c| !c.is_control()).collect();
         self.type_text(&line);
     }
@@ -143,6 +143,7 @@ impl Library {
     fn fresh(&mut self) {
         self.hits.clear();
         self.hidden = false;
+        self.refusal = None;
     }
 
     pub(super) fn switch_tab(&mut self, tab: usize) {
@@ -176,7 +177,7 @@ impl Library {
 
     fn type_text(&mut self, text: &str) {
         if self.stack.is_empty() && self.on_form() {
-            self.form.type_text(text);
+            self.refusal = self.form.type_text(text);
         } else if let Some(field) = self.field() {
             field.0.push_str(text);
         } else {
@@ -265,7 +266,7 @@ impl Library {
             }
             None if self.on_form() && self.form.field().is_some() => {
                 if let Some(tool) = self.form.tool {
-                    self.note = self.form.next(tool).map(Into::into);
+                    self.refusal = self.form.next(tool);
                     self.tabs[1] = Cursor::default();
                 }
                 return;

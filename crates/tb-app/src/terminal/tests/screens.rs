@@ -219,7 +219,7 @@ fn closing_asks_while_a_change_runs_and_the_screen_keeps_how_it_went() {
             assert!(window.terminal.request_close().is_empty());
         }
         let seen = window.screen();
-        assert!(seen.contains("Claude: add aaa@shop"), "{seen}");
+        assert!(seen.contains("Claude: add aaa"), "{seen}");
         window.press(Key::Char('n'), Modifiers::empty(), Some("n"));
         assert!(window.effects.is_empty(), "{:?}", window.effects);
     };
@@ -239,7 +239,7 @@ fn closing_asks_while_a_change_runs_and_the_screen_keeps_how_it_went() {
     });
     window.act(Action::OpenPlugins);
     let seen = window.view_text();
-    assert!(seen.contains("Added aaa@shop."), "{seen}");
+    assert!(seen.contains("Added aaa."), "{seen}");
     window.terminal.read_plugin_job();
     assert!(!window.terminal.request_close().is_empty());
 }
@@ -382,7 +382,7 @@ fn the_question_about_a_view_or_tab_names_its_change() {
     window.act(Action::NewTab);
     assert!(window.terminal.close_tab(0).is_empty());
     let seen = window.screen();
-    assert!(seen.contains("Claude: add aaa@shop"), "{seen}");
+    assert!(seen.contains("Claude: add aaa"), "{seen}");
     assert!(!seen.contains("A program is"), "{seen}");
 }
 
@@ -405,7 +405,7 @@ fn a_view_whose_shell_ends_stays_for_its_change() {
     assert!(!seen.contains("close window"), "{seen}");
 
     go.store(true, Ordering::Relaxed);
-    window.shows("Added aaa@shop.");
+    window.shows("Added aaa.");
     // As the window does before it hands over what woke it.
     window.terminal.read_plugin_job();
     assert!(window.terminal.owns(view) && window.effects.is_empty());

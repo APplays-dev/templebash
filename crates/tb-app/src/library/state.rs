@@ -183,6 +183,8 @@ pub(super) struct Hit {
 pub(super) struct Busy {
     pub label: String,
     done: String,
+    /// The change in a few words, with the tool that makes it.
+    change: Option<String>,
     /// `None` for a check.
     job: Option<Job>,
     /// Answers still to come.
@@ -196,9 +198,8 @@ impl Busy {
         self.job.is_some()
     }
 
-    /// The change in a few words, with the tool that makes it.
     pub fn change(&self) -> Option<String> {
-        words(self.job.as_ref()?).map(|words| words.change)
+        self.change.clone()
     }
 }
 
@@ -261,18 +262,27 @@ impl Form {
     }
 
     /// Takes typed or pasted text. In a variable or header, what follows `=` or `:` goes to the
-    /// hidden value at once, so that a whole `NAME=value` never stands in the open.
-    pub fn type_text(&mut self, text: &str) {
+    /// hidden value at once, so that a whole `NAME=value` never stands in the open. A value with
+    /// no name before it is not taken, and the reason returned.
+    pub fn type_text(&mut self, text: &str) -> Option<&'static str> {
         let separator = if self.web { ':' } else { '=' };
         if self.step == Step::Key
             && let Some((name, value)) = text.split_once(separator)
         {
+            if self.key.0.trim().is_empty() && name.trim().is_empty() {
+                return Some(if self.web {
+                    "A header's name comes before the colon."
+                } else {
+                    "A variable's name comes before =."
+                });
+            }
             self.key.0.push_str(name);
             self.value.0 = value.to_owned();
             self.step = Step::Value;
         } else if let Some(field) = self.field() {
             field.0.push_str(text);
         }
+        None
     }
 
     /// Goes on from a typed step. The reason when what is there will not do.
@@ -413,8 +423,8 @@ const TURN_ON: Verb = ["turn on", "Turning on", "Turned on"];
 const TURN_OFF: Verb = ["turn off", "Turning off", "Turned off"];
 const UPDATE: Verb = ["update", "Updating", "Updated"];
 
-/// `None` for a job that changes nothing.
-fn words(job: &Job) -> Option<Words> {
+/// `None` for a job that changes nothing. `named` says what a plugin is called.
+fn words<'a>(job: &'a Job, named: impl Fn(Tool, &'a str) -> &'a str) -> Option<Words> {
     // The kind stands before the name: in the question, and on the screen where it says more.
     let (tool, [does, doing, did], kind, shown_kind, what) = match job {
         Job::Plugin(tool, action) => {
@@ -425,7 +435,7 @@ fn words(job: &Job) -> Option<Words> {
                 PluginAction::Disable(id) => (TURN_OFF, id),
                 PluginAction::Update(id) => (UPDATE, id),
             };
-            (tool, verb, "", "", id)
+            (tool, verb, "", "", named(*tool, id))
         }
         Job::Marketplace(tool, action) => {
             let (verb, what) = match action {
@@ -433,7 +443,7 @@ fn words(job: &Job) -> Option<Words> {
                 MarketplaceAction::Remove(name) => (REMOVE, name),
                 MarketplaceAction::Update(name) => (UPDATE, name),
             };
-            (tool, verb, "marketplace ", "marketplace ", what)
+            (tool, verb, "marketplace ", "marketplace ", what.as_str())
         }
         Job::Mcp(tool, action) => {
             let (verb, name) = match action {
@@ -442,7 +452,7 @@ fn words(job: &Job) -> Option<Words> {
                 McpAction::Enable(name) => (TURN_ON, name),
                 McpAction::Disable(name) => (TURN_OFF, name),
             };
-            (tool, verb, "server ", "", name)
+            (tool, verb, "server ", "", name.as_str())
         }
         _ => return None,
     };
@@ -477,6 +487,13 @@ impl Library {
         rows.iter().find(|s| s.name == name && s.scope == scope)
     }
 
+    /// A plugin's name, or its id when no list holds it.
+    fn plugin_name<'a>(&'a self, tool: Tool, id: &'a str) -> &'a str {
+        let installed = self.plugin(tool, id).map(|p| p.name.as_str());
+        let name = installed.or_else(|| self.offer(tool, id).map(|o| o.name.as_str()));
+        name.unwrap_or(id)
+    }
+
     fn busy_note(&self) -> Option<String> {
         let busy = self.busy.as_ref()?;
         Some(format!("Wait (ctrl+c stops it): {}", busy.label))
@@ -498,10 +515,16 @@ impl Library {
             self.note = Some("A change is still running.".into());
             return false;
         };
-        let Words { label, done, .. } = words(&job).unwrap_or_default();
+        let words = words(&job, |tool, id| self.plugin_name(tool, id));
+        let Words {
+            label,
+            done,
+            change,
+        } = words.unwrap_or_default();
         self.busy = Some(Busy {
             label,
             done,
+            change: Some(change),
             job: Some(job.clone()),
             left: 1,
             permit: Some(permit),
@@ -531,6 +554,7 @@ impl Library {
         self.busy = Some(Busy {
             label: "Checking the servers…".into(),
             done: "Checked.".into(),
+            change: None,
             job: None,
             left,
             permit: None,
@@ -610,6 +634,8 @@ impl Library {
             Some(Job::Mcp(tool, action)) => (tool, matches!(action, McpAction::Add(_))),
             _ => return,
         };
+        // A note to wait for it has had its day.
+        self.note = None;
         match result {
             Ok(()) => {
                 self.note = Some(busy.done);

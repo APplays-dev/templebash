@@ -12,6 +12,8 @@ const CHECK_NOTICE: &str = "A check connects to each server through the tool its
 const CLAUDE_SWITCH: &str = "To turn a server on or off, use /mcp inside Claude Code.";
 /// The most of an unknown answer that is shown.
 const RAW_SHOWN: usize = 2000;
+/// What stands for a value: always as wide, so that its length is not told.
+const MASK: &str = "••••••••";
 
 pub(super) const PLUGIN_TABS: [&str; 3] = ["Discover", "Installed", "Marketplaces"];
 pub(super) const MCP_TABS: [&str; 2] = ["Servers", "Add"];
@@ -33,6 +35,8 @@ pub(super) enum Item {
         label: String,
         about: String,
         note: String,
+        /// What the last check said, or nothing. It is shown whole, after the note.
+        checked: &'static str,
     },
 }
 
@@ -67,7 +71,16 @@ impl Content {
             label: label.into(),
             about,
             note,
+            checked: "",
         });
+    }
+
+    /// The help of a form's step, or why what was typed will not do.
+    fn help(&mut self, refusal: Option<&str>, help: impl Into<String>) {
+        match refusal {
+            Some(why) => self.text(Tone::Bad, why),
+            None => self.text(Tone::Dim, help),
+        }
     }
 
     fn act(&mut self, act: Act, label: &str) {
@@ -96,11 +109,11 @@ impl Content {
     }
 
     fn missing(&mut self, tool: Tool) {
-        let program = match tool {
-            Tool::Claude => "Claude Code",
-            Tool::Codex => "Codex",
+        let line = match tool {
+            Tool::Claude => "Claude Code is not installed. Run /setup to install it.",
+            Tool::Codex => "Codex is not installed. Install it, then open this screen again.",
         };
-        self.text(Tone::Dim, format!("{program} is not installed."));
+        self.text(Tone::Dim, line);
     }
 }
 
@@ -231,7 +244,7 @@ impl Library {
                 page.text(
                     Tone::Dim,
                     if query.is_empty() {
-                        "Nothing to add. Add a marketplace."
+                        "Nothing to add. Add a marketplace on the Marketplaces tab."
                     } else {
                         "Nothing matches."
                     },
@@ -313,11 +326,13 @@ impl Library {
                 if let Some(on) = server.enabled {
                     note.push_str(if on { " · on" } else { " · off" });
                 }
-                if let Some(word) = check_word(side, &server.name) {
-                    note = format!("{note} · {word}");
-                }
-                let id = RowId::Server(side.tool, server.name.clone(), server.scope);
-                page.columns(id, &*server.name, about, note);
+                page.items.push(Item::Row {
+                    id: RowId::Server(side.tool, server.name.clone(), server.scope),
+                    label: server.name.clone(),
+                    about,
+                    note,
+                    checked: check_word(side, &server.name).unwrap_or_default(),
+                });
             }
         }
     }
@@ -361,7 +376,7 @@ impl Library {
                 page.text(Tone::Plain, SIGN_IN_NOTICE);
                 page.act(Act::No, "Not now");
                 page.act(Act::Yes, "Start sign-in");
-                page.text(Tone::Dim, "It runs `claude auth login` in a new tab.");
+                page.text(Tone::Dim, "It runs claude auth login in a new tab.");
                 page.text(
                     Tone::Dim,
                     "Plugins of your Claude account are marked account. They are changed only \
@@ -495,7 +510,7 @@ impl Library {
         } else {
             ("Variable", "variables")
         };
-        let dots = "•".repeat(form.value.0.chars().count());
+        let dots = |value: &str| if value.is_empty() { "" } else { MASK };
         let entered: Vec<&str> = form.pairs.iter().map(|(n, _)| n.as_str()).collect();
         if let Some(tool) = form.tool
             && self.side(tool).is_some_and(Side::missing)
@@ -515,8 +530,8 @@ impl Library {
             }
             Step::Name => {
                 page.field = Some(("Name: ", form.name.0.clone()));
-                page.text(
-                    Tone::Dim,
+                page.help(
+                    self.refusal,
                     "The new server's name: letters, numbers, - and _.",
                 );
             }
@@ -535,15 +550,15 @@ impl Library {
                     )
                 };
                 page.field = Some((field, form.target.0.clone()));
-                page.text(Tone::Dim, help);
+                page.help(self.refusal, help);
             }
             Step::Key => {
                 page.field = Some((
                     if form.web { "Header: " } else { "Variable: " },
                     form.key.0.clone(),
                 ));
-                page.text(
-                    Tone::Dim,
+                page.help(
+                    self.refusal,
                     format!("Names of {pairs}. Leave it empty when there are no more."),
                 );
                 if !entered.is_empty() {
@@ -551,7 +566,7 @@ impl Library {
                 }
             }
             Step::Value => {
-                page.field = Some(("Value: ", dots));
+                page.field = Some(("Value: ", dots(&form.value.0).to_owned()));
                 let name = &form.key.0;
                 page.text(Tone::Dim, format!("The value of {name}. It is not shown."));
             }
@@ -574,8 +589,7 @@ impl Library {
                 let target = new_target_line(&form.server().target);
                 page.text(Tone::Dim, format!("Target: {target}"));
                 for (name, value) in &form.pairs {
-                    let dots = "•".repeat(value.0.chars().count().min(12));
-                    page.text(Tone::Dim, format!("{pair} {name}: {dots}"));
+                    page.text(Tone::Dim, format!("{pair} {name}: {}", dots(&value.0)));
                 }
             }
         }

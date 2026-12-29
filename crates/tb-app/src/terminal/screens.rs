@@ -73,14 +73,37 @@ impl Terminal {
     /// Keeps back the end of `view`'s shell while its change runs, and shows the screen again if
     /// the user had left it (BR-plug-17). [`Terminal::due_exit`] hands it on later.
     pub(super) fn holds_exit(&mut self, view: ViewId, status: ExitStatus) -> bool {
-        let shown = self.screen_of(view).is_some();
-        let mut screens = self.screens.iter_mut();
-        let Some(panel) = screens.find(|p| p.view == view && p.changing().is_some()) else {
+        let changing = |p: &Panel| p.view == view && p.changing().is_some();
+        let Some(at) = self.screens.iter().position(changing) else {
+            return false;
+        };
+        // The change's result is what must be seen, not another screen of the view.
+        if let Some(other) = self.screen_of(view).filter(|&other| other != at) {
+            self.close_screen(other);
+        }
+        let Some(panel) = self.screens.get_mut(at) else {
             return false;
         };
         panel.exit = Some(status);
-        panel.shown |= !shown;
+        panel.shown = true;
         self.slash = None;
+        self.dirty = true;
+        true
+    }
+
+    /// True when `view`'s shell has ended and its change still runs: its screen is not left then,
+    /// and says so.
+    fn waits(&mut self, view: ViewId) -> bool {
+        let ended = self
+            .screens
+            .iter()
+            .any(|p| p.view == view && p.exit.is_some());
+        if !ended || self.change_in(view).is_none() {
+            return false;
+        }
+        if let Some(panel) = self.screen_of(view).and_then(|at| self.screens.get_mut(at)) {
+            panel.say("Waiting for the change to finish.".into());
+        }
         self.dirty = true;
         true
     }
@@ -106,6 +129,9 @@ impl Terminal {
     /// Turns the focused view into the plugin or MCP screen, for one tool or both.
     pub(super) fn open_screen(&mut self, page: Page, only: Option<Tool>) {
         let view = self.tabs.panes.focused();
+        if self.waits(view) {
+            return;
+        }
         if let Some(index) = self.screen_of(view) {
             self.close_screen(index);
         }
@@ -203,10 +229,11 @@ impl Terminal {
         let Some(panel) = self.screens.get_mut(index) else {
             return;
         };
+        let view = panel.view;
         for job in panel.send() {
             self.outside(index, job);
         }
-        if outcome == Outcome::Close {
+        if outcome == Outcome::Close && !self.waits(view) {
             self.close_screen(index);
         }
     }
@@ -220,7 +247,7 @@ impl Terminal {
         let command = match job {
             Job::Open(url) => {
                 if let Err(e) = platform::open_url(url) {
-                    panel.say(format!("Cannot open the browser: {e}. The page is {url}"));
+                    panel.say(format!("Cannot open the browser. The page is {url} ({e})"));
                 }
                 return;
             }

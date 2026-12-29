@@ -152,8 +152,9 @@ impl Tabs {
 
 /// What a yes would do.
 enum Ask {
-    CloseView(ViewId),
-    CloseTab(TabId),
+    /// The `bool`: the question names a running change.
+    CloseView(ViewId, bool),
+    CloseTab(TabId, bool),
     /// `plugin`: it names a running plugin command.
     CloseWindow {
         plugin: bool,
@@ -634,6 +635,7 @@ mod tests {
     mod menus;
     mod plugin_close;
     mod review;
+    mod screen_end;
     mod screens;
     mod slash;
     mod splits;

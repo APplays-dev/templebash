@@ -11,7 +11,7 @@ use tb_core::input::{Key, Modifiers};
 use super::state::{Hit, RowId, Screen, Step, Target, tool_name};
 use super::view::{Content, Item, Tone};
 use super::{Library, Page};
-use crate::chrome::{cut, outline, put, tail, text_width, width};
+use crate::chrome::{cut, drawable, outline, put, tail, text_width, width};
 
 const TEXT: CellColor = CellColor::Role(ColorRole::Text);
 const DIM: CellColor = CellColor::Role(ColorRole::Dim);
@@ -20,15 +20,16 @@ const ACCENT: CellColor = CellColor::Role(ColorRole::Accent);
 const BAD: CellColor = CellColor::Role(ColorRole::Red);
 /// The narrowest list that has room for a row's note.
 const NOTE_FROM: usize = 34;
+/// A list at least this wide keeps its second column and cuts the few names that are longer.
+const WIDE: u16 = 60;
+/// The least room that makes a second column worth having.
+const ABOUT_MIN: usize = 8;
 
-/// Text from a tool without what could steer the screen: control characters and the marks that
-/// turn the reading direction.
+/// Text from a tool without what could steer the screen.
 fn clean(text: &str) -> String {
     text.chars()
         .map(|c| if c == '\t' || c == '\n' { ' ' } else { c })
-        .filter(|&c| {
-            !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-        })
+        .filter(|&c| drawable(c))
         .collect()
 }
 
@@ -82,10 +83,14 @@ fn write(
     put(grid, col, row, &cut(&clean(text), room), fg, attrs)
 }
 
+/// A key, what it does, and what a click on it presses.
+type Shortcut = (&'static str, &'static str, Option<(Key, Modifiers)>);
+
 /// One line of the scrolling part.
 enum Line<'a> {
     Text(Tone, String),
-    Row(&'a RowId, &'a str, &'a str, &'a str),
+    /// Its label, about, note and check result.
+    Row(&'a RowId, [&'a str; 4]),
 }
 
 impl Library {
@@ -102,23 +107,24 @@ impl Library {
         }
         outline(&mut grid, FAINT);
         self.title(&mut grid);
-        self.keys(&mut grid);
         let content = self.content();
-        self.body(&mut grid, &content);
+        let end = self.keys(&mut grid, &content);
+        self.body(&mut grid, &content, end);
         grid
     }
 
     fn title(&mut self, grid: &mut GridSnapshot) {
         let cols = grid.size().cols;
         let only = match self.sides.as_slice() {
-            [side] => format!("{} ", tool_name(side.tool)),
-            _ => String::new(),
+            [side] => Some(tool_name(side.tool)),
+            _ => None,
         };
-        let name = match self.page {
-            Page::Plugins => " plugins ",
-            Page::Mcp => " MCP ",
+        let title = match (self.page, only) {
+            (Page::Plugins, Some(tool)) => format!(" {tool} plugins "),
+            (Page::Plugins, None) => " Plugins ".into(),
+            (Page::Mcp, Some(tool)) => format!(" {tool} MCP "),
+            (Page::Mcp, None) => " MCP ".into(),
         };
-        let title = format!(" {only}{}", name.trim_start());
         let names = self.tab_names();
         let wanted: u16 = names.iter().map(|n| text_width(n) + 3).sum();
         let right = cols - 1;
@@ -174,9 +180,8 @@ impl Library {
         }
     }
 
-    /// The keys that work here, in the bottom border, the needed ones first.
-    fn keys(&mut self, grid: &mut GridSnapshot) {
-        let GridSize { cols, rows } = grid.size();
+    /// The keys that work on this screen, the needed ones first.
+    fn keys_here(&self, content: &Content, size: GridSize) -> Vec<Shortcut> {
         let top = self.stack.is_empty();
         let form = self.on_form();
         let searching = self.page == Page::Plugins && self.tab == 0 && !self.query.0.is_empty();
@@ -189,61 +194,89 @@ impl Library {
         if self.busy.is_some() {
             keys.push(("ctrl+c", "cancel", Some((Key::Char('c'), Modifiers::CTRL))));
         }
+        let rows = content.ids().len();
+        let typed = matches!(
+            self.form.step,
+            Step::Name | Step::Target | Step::Key | Step::Value
+        );
         let enter = match self.stack.last() {
             Some((Screen::Error(_), _)) => None,
             Some((Screen::AddSource(..), _)) => Some("add"),
-            Some(_) => Some("choose"),
-            None if form => Some(match self.form.step {
-                Step::Name | Step::Target | Step::Key | Step::Value => "next",
-                Step::Tool | Step::Kind | Step::Scope | Step::Review => "choose",
-            }),
-            None => Some("open"),
+            None if form && typed => Some("next"),
+            _ if rows == 0 => None,
+            None if !form => Some("open"),
+            _ => Some("choose"),
         };
         keys.extend(enter.map(|does| ("enter", does, Some((Key::Enter, Modifiers::empty())))));
-        keys.push(("↑↓", "move", None));
+        // The border, and the field above the text.
+        let high = usize::from(size.rows).saturating_sub(2 + usize::from(content.field.is_some()));
+        if rows > 1 {
+            keys.push(("↑↓", "move", None));
+        } else if lines(content, size.cols - 4).len() > high {
+            keys.push(("↑↓", "scroll", None));
+        }
         if top {
-            keys.push(("tab", "tabs", Some((Key::Tab, Modifiers::empty()))));
+            keys.push(("tab", "next tab", Some((Key::Tab, Modifiers::empty()))));
             if self.page == Page::Plugins && self.tab == 0 {
                 keys.push(("type", "search", None));
             }
         }
         keys.push(("f5", "refresh", Some((Key::F(5), Modifiers::empty()))));
-
-        let row = rows - 1;
-        let mut col = 2;
-        for (key, does, press) in keys {
-            let wide = text_width(key) + text_width(does) + 1;
-            if col + wide > cols - 1 {
-                continue;
-            }
-            let start = col;
-            col = put(grid, col, row, key, ACCENT, Attrs::BOLD);
-            col = put(grid, col + 1, row, does, DIM, Attrs::empty());
-            if let Some((key, mods)) = press {
-                self.hits.push(Hit {
-                    row,
-                    cols: start..col,
-                    target: Target::Key(key, mods),
-                });
-            }
-            col += 2;
-        }
+        keys
     }
 
-    fn body(&mut self, grid: &mut GridSnapshot, content: &Content) {
-        let rows = grid.size().rows;
+    /// Writes the keys into the bottom border, and into the lines above it when they do not fit
+    /// there. Returns the first row they take.
+    fn keys(&mut self, grid: &mut GridSnapshot, content: &Content) -> u16 {
+        let GridSize { cols, rows } = grid.size();
+        let mut lines = vec![Vec::new()];
+        let mut col = 2;
+        for (key, does, press) in self.keys_here(content, grid.size()) {
+            let wide = text_width(key) + text_width(does) + 1;
+            if 2 + wide > cols - 1 {
+                continue;
+            }
+            if col + wide > cols - 1 {
+                lines.push(Vec::new());
+                col = 2;
+            }
+            if let Some(line) = lines.last_mut() {
+                line.push((col, key, does, press));
+            }
+            col += wide + 2;
+        }
+        // In a view this low the list matters more.
+        lines.truncate(usize::from(rows.saturating_sub(5)).max(1));
+        let first = rows - u16::try_from(lines.len()).unwrap_or(1);
+        for (line, row) in lines.into_iter().zip(first..rows) {
+            for (start, key, does, press) in line {
+                let col = put(grid, start, row, key, ACCENT, Attrs::BOLD);
+                let end = put(grid, col + 1, row, does, DIM, Attrs::empty());
+                if let Some((key, mods)) = press {
+                    self.hits.push(Hit {
+                        row,
+                        cols: start..end,
+                        target: Target::Key(key, mods),
+                    });
+                }
+            }
+        }
+        first
+    }
+
+    fn body(&mut self, grid: &mut GridSnapshot, content: &Content, end: u16) {
         let mut row = 1;
         if let Some((label, typed)) = &content.field
-            && row < rows - 1
+            && row < end
         {
             field(grid, label, typed);
             row += 1;
         }
-        let end = self.status(grid, row, rows - 1);
+        let end = self.status(grid, row, end);
         self.scrolling(grid, content, row..end);
     }
 
-    /// The line about the last thing done, or what runs, below the list. Returns the row the
+    /// The lines about the last thing done, or what runs, below the list. Returns the row the
     /// list ends before.
     fn status(&self, grid: &mut GridSnapshot, row: u16, end: u16) -> u16 {
         let status = self
@@ -254,9 +287,16 @@ impl Library {
         let Some(status) = status.filter(|_| end.saturating_sub(row) >= 2) else {
             return end;
         };
-        let room = usize::from(grid.size().cols - 4);
-        write(grid, (2, end - 1), room, &status, (ACCENT, Attrs::empty()));
-        end - 1
+        let room = grid.size().cols - 4;
+        let mut lines = wrap(&status, room);
+        // One line stays for the list.
+        lines.truncate(usize::from(end - row - 1));
+        let first = end - u16::try_from(lines.len()).unwrap_or(0);
+        for (line, at) in lines.iter().zip(first..end) {
+            let look = (ACCENT, Attrs::empty());
+            write(grid, (2, at), usize::from(room), line, look);
+        }
+        first
     }
 
     /// The part that scrolls, in `rows`.
@@ -269,7 +309,10 @@ impl Library {
             Item::Row { label, about, .. } if !about.is_empty() => Some(text_width(label)),
             _ => None,
         });
-        let name_room = names.max().unwrap_or(0).min(room.saturating_mul(2) / 5);
+        let longest = names.max().unwrap_or(0);
+        let most = room.saturating_mul(2) / 5;
+        // In a narrow view the second column goes before a name is cut.
+        let second = (longest <= most || room >= WIDE).then_some(longest.min(most));
 
         let ids = content.ids();
         let chosen = self.cursor().among(&ids);
@@ -292,8 +335,8 @@ impl Library {
                     };
                     write(grid, (2, row), usize::from(room), text.as_str(), look);
                 }
-                Line::Row(id, label, about, note) => {
-                    row_line(grid, row, [label, about, note], name_room);
+                Line::Row(id, texts) => {
+                    row_line(grid, row, *texts, second);
                     if Some(index) == chosen_line {
                         highlight(grid, row);
                     }
@@ -370,7 +413,8 @@ fn lines(content: &Content, room: u16) -> Vec<Line<'_>> {
                 label,
                 about,
                 note,
-            } => lines.push(Line::Row(id, label, about, note)),
+                checked,
+            } => lines.push(Line::Row(id, [label, about, note, checked])),
         }
     }
     lines
@@ -387,27 +431,51 @@ fn highlight(grid: &mut GridSnapshot, row: u16) {
     }
 }
 
-/// A row: its name, what it is, and a note at the right, in columns.
-fn row_line(grid: &mut GridSnapshot, row: u16, [label, about, note]: [&str; 3], names: u16) {
+/// The note of a checked server. Where there is no room, what it starts with goes, the scope
+/// first, and what the check said stays whole.
+fn checked_note(note: &str, checked: &str, room: usize) -> String {
+    let mut parts: Vec<&str> = note.split(" · ").chain([checked]).collect();
+    while parts.len() > 1 && usize::from(text_width(&parts.join(" · "))) > room {
+        parts.remove(0);
+    }
+    parts.join(" · ")
+}
+
+/// A row: its name, what it is, and a note at the right, in columns. `second` is the width of the
+/// names beside what they are, or `None` in a list that has no room to say that.
+fn row_line(
+    grid: &mut GridSnapshot,
+    row: u16,
+    [label, about, note, checked]: [&str; 4],
+    second: Option<u16>,
+) {
     let room = usize::from(grid.size().cols - 4);
-    let note = clean(note);
-    // A short note, such as `off`, fits anywhere; a long one only where there is room.
-    let wanted = usize::from(text_width(&note));
-    let note_wide = if wanted <= room / 3 || room >= NOTE_FROM {
-        wanted.min(room / 2)
+    // What the name leaves of the row.
+    let spare = room.saturating_sub(usize::from(text_width(label)) + 1);
+    let (note, note_wide) = if checked.is_empty() {
+        let note = clean(note);
+        // A short note, such as `off`, fits anywhere; a long one only where there is room, and
+        // it gives way to the name down to a third of the row.
+        let wanted = usize::from(text_width(&note));
+        let wide = if wanted <= room / 3 || room >= NOTE_FROM {
+            wanted.min(room / 2).min(spare.max(room / 3))
+        } else {
+            0
+        };
+        (note, wide)
     } else {
-        0
+        let note = checked_note(note, checked, spare);
+        let wide = usize::from(text_width(&note)).min(room);
+        (note, wide)
     };
-    let left = room - note_wide - usize::from(note_wide > 0);
-    let name_room = if about.is_empty() {
-        left
-    } else {
-        usize::from(names).min(left)
-    };
+    let left = room.saturating_sub(note_wide + usize::from(note_wide > 0));
+    let names =
+        second.filter(|&names| !about.is_empty() && left >= usize::from(names) + 2 + ABOUT_MIN);
+    let name_room = names.map_or(left, usize::from);
     write(grid, (2, row), name_room, label, (TEXT, Attrs::empty()));
-    if !about.is_empty() {
+    if let Some(names) = names {
         let at = 2 + names + 2;
-        let about_room = left.saturating_sub(usize::from(names) + 2);
+        let about_room = left - usize::from(names) - 2;
         write(grid, (at, row), about_room, about, (DIM, Attrs::empty()));
     }
     if note_wide > 0 {
