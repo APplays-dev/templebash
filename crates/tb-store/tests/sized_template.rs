@@ -21,6 +21,8 @@ fn an_own_size_is_loaded_and_saved() {
     open().apply(duplicate()).unwrap();
     let mut file = read();
     let own = &mut file["own_templates"][0];
+    own["layout"]["mode"] = json!("responsive");
+    own["layout"].as_object_mut().unwrap().remove("wide_mode");
     own["medium"] = json!({ "layout": own["layout"], "pieces": own["pieces"] });
     own["layout"]["mode"] = json!("by_size");
     own["layout"]["wide_mode"] = json!("responsive");
