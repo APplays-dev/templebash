@@ -178,11 +178,6 @@ impl App {
                         window.open_settings();
                     }
                 }
-                Effect::OpenPlugins(only) => {
-                    if let Some(window) = self.windows.get_mut(&from) {
-                        window.open_plugins(only);
-                    }
-                }
                 Effect::Setup => {
                     if let Some(window) = self.windows.get_mut(&from) {
                         window.open_setup();

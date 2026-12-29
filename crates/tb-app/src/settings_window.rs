@@ -22,7 +22,6 @@ use crate::egui_layer::EguiLayer;
 use crate::keys;
 
 mod art_import;
-pub mod plugins;
 
 /// The largest theme file that is read; the store refuses anything over 64 KiB.
 const READ_AT_MOST: u64 = 64 * 1024 + 1;
@@ -58,7 +57,6 @@ pub struct SettingsWindow {
     gui: Option<Gui>,
     requests: Vec<Request>,
     art: art_import::Importer,
-    pub plugins: plugins::Plugins,
 }
 
 impl SettingsWindow {
@@ -78,7 +76,6 @@ impl SettingsWindow {
             gui: None,
             requests: Vec::new(),
             art: art_import::Importer::default(),
-            plugins: plugins::Plugins::default(),
         }
     }
 
@@ -267,8 +264,6 @@ impl SettingsWindow {
             *again = Some(again.map_or(at, |a| a.min(at)));
         }
         self.art.poll(&mut self.ui, again);
-        self.plugins.take(&mut self.ui, &mut self.requests);
-        self.plugins.poll(&mut self.ui, again);
         true
     }
 
@@ -385,7 +380,7 @@ pub fn carry_out(
             Request::ImportTheme => import(store, ui.theme_path(), home).map(Some),
             Request::ExportTheme(id) => export(store, &id, ui.theme_path(), home).map(Some),
             Request::ImportImage => art_import::add(ui, home).map(|()| None),
-            // Done by `plugins`, which takes them out first.
+            // The section asks for nothing that is carried out any more.
             Request::Plugins(_) => Ok(None),
             // Setup's own, done before this.
             Request::RunSetup | Request::InstallClaude | Request::OpenInstallPage => Ok(None),

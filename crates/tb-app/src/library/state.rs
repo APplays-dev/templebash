@@ -192,6 +192,32 @@ impl Busy {
     pub fn is_change(&self) -> bool {
         self.job.is_some()
     }
+
+    /// The change in a few words, with the tool that makes it.
+    pub fn change(&self) -> Option<String> {
+        let (tool, does, what) = match self.job.as_ref()? {
+            Job::Plugin(tool, action) => match action {
+                PluginAction::Add(id) => (tool, "add", id),
+                PluginAction::Remove(id) => (tool, "remove", id),
+                PluginAction::Enable(id) => (tool, "turn on", id),
+                PluginAction::Disable(id) => (tool, "turn off", id),
+                PluginAction::Update(id) => (tool, "update", id),
+            },
+            Job::Marketplace(tool, action) => match action {
+                MarketplaceAction::Add(from) => (tool, "add marketplace", from),
+                MarketplaceAction::Remove(name) => (tool, "remove marketplace", name),
+                MarketplaceAction::Update(name) => (tool, "update marketplace", name),
+            },
+            Job::Mcp(tool, action) => match action {
+                McpAction::Add(new) => (tool, "add server", &new.name),
+                McpAction::Remove { name, .. } => (tool, "remove server", name),
+                McpAction::Enable(name) => (tool, "turn on server", name),
+                McpAction::Disable(name) => (tool, "turn off server", name),
+            },
+            _ => return None,
+        };
+        Some(format!("{}: {does} {what}", tool_name(*tool)))
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -575,6 +601,11 @@ impl Library {
             Err(PluginError::Cancelled) => {
                 self.note = Some("Cancelled. The change may be partly made.".into());
             }
+            Err(PluginError::TimedOut(after)) => self.push(Screen::Error(format!(
+                "{} did not answer within {} seconds. The change may be partly made.",
+                tool_name(tool),
+                after.as_secs()
+            ))),
             Err(e) => self.push(Screen::Error(e.to_string())),
         }
         if let Some(side) = self.side_mut(tool) {

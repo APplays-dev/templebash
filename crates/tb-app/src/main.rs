@@ -7,7 +7,6 @@ mod app;
 mod chrome;
 mod egui_layer;
 mod keys;
-#[cfg_attr(not(test), expect(dead_code, reason = "wired by the next slice"))]
 mod library;
 mod menu_window;
 mod platform;

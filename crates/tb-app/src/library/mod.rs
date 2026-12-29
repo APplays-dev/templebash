@@ -4,6 +4,9 @@
 
 mod draw;
 mod input;
+mod jobs;
+#[cfg(all(test, unix))]
+mod jobs_tests;
 #[cfg(test)]
 mod review_tests;
 mod state;
@@ -11,6 +14,7 @@ mod state;
 mod tests;
 mod view;
 
+pub use jobs::{Runner, Tools};
 use tb_core::geom::GridSize;
 use tb_plugins::{
     Catalog, Listing, MarketplaceAction, Marketplaces, McpAction, McpChecks, McpListing,
@@ -129,9 +133,20 @@ impl Library {
     }
 
     /// The change that is running, in words: closing the window now would cut it off.
-    pub fn running(&self) -> Option<&str> {
-        let change = self.busy.as_ref().filter(|busy| busy.is_change());
-        change.map(|busy| busy.label.as_str())
+    pub fn running(&self) -> Option<String> {
+        self.busy.as_ref()?.change()
+    }
+
+    /// Lists everything again.
+    pub fn refresh(&mut self) {
+        for tool in self.sides.iter().map(|side| side.tool).collect::<Vec<_>>() {
+            self.list(tool);
+        }
+    }
+
+    /// One line about something done for the screen, until the next key or click.
+    pub fn say(&mut self, line: String) {
+        self.note = Some(line);
     }
 
     /// Takes what a job answered.
@@ -145,12 +160,6 @@ impl Library {
             Update::Done(result) => self.done(result),
         }
         self.prune();
-    }
-
-    fn refresh(&mut self) {
-        for tool in self.sides.iter().map(|side| side.tool).collect::<Vec<_>>() {
-            self.list(tool);
-        }
     }
 
     fn list(&mut self, tool: Tool) {

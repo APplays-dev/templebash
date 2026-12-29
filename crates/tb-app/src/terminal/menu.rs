@@ -64,7 +64,9 @@ impl Terminal {
         self.menu_tab = tab;
         self.grab = None;
         self.drag = None;
-        let view = self.view();
+        // Under a screen the shell's selection and prompt are out of reach.
+        let screen = self.screen_of(self.tabs.panes.focused()).is_some();
+        let view = self.view().filter(|_| !screen);
         let has_selection = view.and_then(View::selection_text).is_some();
         let commands = view.is_some_and(View::at_empty_prompt);
         let offer = Offer {
