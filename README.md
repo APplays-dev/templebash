@@ -89,7 +89,7 @@ Get-FileHash .\templebash-0.4.1-windows-x86_64-setup.exe -Algorithm SHA256
 
 ## First steps
 
-1. **Open templebash.** A short setup asks for a theme and a start screen, and shows where to get Claude Code. You can skip any step.
+1. **Open templebash.** A short setup asks for a theme and a start screen. It then offers an **Install Claude Code** box, unticked, with a link to Anthropic's policies, and on Windows without WSL an **Install WSL** box. If Git is missing, setup says so and starts the system's own way of installing it when you go on. You can skip any step, or leave setup with Esc.
 2. **Type a command.** The start screen scrolls away like other output.
 3. **Type `/` on an empty prompt.** The command menu opens. Type to filter it, press Enter to run a command, or press Esc to close it.
 4. **Right-click.** The menu has copy, paste, new tab, splits, theme, plugins and Settings.
@@ -107,7 +107,7 @@ templebash does not ship a shell or Linux commands. A built-in Bash is not in th
 | Windows | bash from Git for Windows, if it is installed | Linux commands work. |
 | Windows without Git | Command Prompt (`cmd.exe`) | Linux commands are missing, and templebash says so. |
 
-On Windows with WSL, you can run a WSL distribution instead. Set it in [`settings.json`](#settings-and-log).
+On Windows with WSL, you can run a WSL distribution instead. Pick it in [**Settings**, **Window**](#settings-and-log).
 
 ## What you can do
 
@@ -154,7 +154,7 @@ The menu needs bash or zsh. It never opens while a program such as `vim` runs, a
 - **Plugins.** Search every marketplace, add, remove, turn on and turn off plugins, update Claude plugins, and add, update and remove marketplaces.
 - **MCP servers.** See the saved servers without starting them, check them, add and remove them, turn Codex servers on and off, and sign in to them. Values of keys are never shown.
 
-templebash drives the tools you installed. Codex appears only when you have installed it. **Claude account: sign in** runs `claude auth login` in a new tab, so templebash never sees your password.
+templebash drives the Claude Code and Codex on your computer. The setup can install Claude Code; you install Codex yourself, and it appears only once you have. **Claude account: sign in** runs `claude auth login` in a new tab, so templebash never sees your password.
 
 ### Also
 
@@ -204,15 +204,7 @@ Change settings in the Settings window. They are saved to `settings.json`.
 
 `templebash.log` holds the reason for the last failed start.
 
-The window has no control for the shell. To run a WSL distribution on Windows, close templebash and set `shell` in `settings.json`, with the name that `wsl -l` shows:
-
-```json
-{
-  "shell": { "wsl": "Ubuntu" }
-}
-```
-
-If the file already exists, change its `"shell"` line only.
+**Settings**, **Window** picks the default shell: the system's, one found on this computer (on Windows that includes WSL distributions), or a program by its path. New tabs, splits and windows use it. Views already open keep theirs.
 
 ## Known limits
 
@@ -221,7 +213,6 @@ If the file already exists, change its `"shell"` line only.
 - A built-in Bash and GNU tools are not in this version.
 - The installs that the setup starts have been tested only with stand-in programs, not with the real installers.
 - The `/` menu works in bash and zsh, not in other shells.
-- A shell picked in **Settings**, **Window** is used by new windows. Windows already open keep theirs.
 - On Windows, the `/` menu stays closed while a background job runs.
 - In Command Prompt and PowerShell, templebash does not see built-in commands as running, so it can close without asking.
 - On Windows, the paste question can stay off after a program ends without switching bracketed paste off.
