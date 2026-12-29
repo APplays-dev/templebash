@@ -10,6 +10,7 @@ use tb_plugins::{
     Plugin, PluginAction, PluginError, Tool, shown_address,
 };
 
+use super::jobs::Permit;
 use super::{Job, Library};
 
 pub(super) fn tool_name(tool: Tool) -> &'static str {
@@ -186,6 +187,8 @@ pub(super) struct Busy {
     job: Option<Job>,
     /// Answers still to come.
     left: usize,
+    /// A change's, until the runner takes it along.
+    permit: Option<Permit>,
 }
 
 impl Busy {
@@ -471,18 +474,29 @@ impl Library {
         Some(format!("Wait (ctrl+c stops it): {}", busy.label))
     }
 
-    /// Starts a change, unless something is running. True when it started.
+    /// The permit of the change just started, to go with its job.
+    pub fn take_permit(&mut self) -> Option<Permit> {
+        self.busy.as_mut()?.permit.take()
+    }
+
+    /// Starts a change, unless something is running here or a change anywhere. True when it
+    /// started.
     pub(super) fn start(&mut self, job: Job) -> bool {
         if let Some(note) = self.busy_note() {
             self.note = Some(note);
             return false;
         }
+        let Some(permit) = self.changes.take() else {
+            self.note = Some("A change is still running.".into());
+            return false;
+        };
         let (label, done) = words(&job);
         self.busy = Some(Busy {
             label,
             done,
             job: Some(job.clone()),
             left: 1,
+            permit: Some(permit),
         });
         self.note = None;
         self.jobs.push(job);
@@ -511,6 +525,7 @@ impl Library {
             done: "Checked.".into(),
             job: None,
             left,
+            permit: None,
         });
     }
 

@@ -3,6 +3,7 @@
 
 use std::io;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -14,6 +15,38 @@ use super::{Job, Update};
 
 /// The longest that closing waits for a stopped job to end.
 pub const STOP_WAIT: Duration = Duration::from_secs(1);
+
+thread_local! {
+    static OF_APP: Changes = Changes::default();
+}
+
+/// Allows one change at a time among all who hold a clone (BR-plug-16).
+#[derive(Debug, Clone, Default)]
+pub struct Changes(Arc<AtomicBool>);
+
+impl Changes {
+    /// The app's. Every window and screen is driven from the one UI thread, so what that thread
+    /// holds, the whole app holds.
+    pub fn of_app() -> Self {
+        OF_APP.with(Clone::clone)
+    }
+
+    /// `None` while another change holds the permit.
+    pub fn take(&self) -> Option<Permit> {
+        let free = !self.0.swap(true, Ordering::Relaxed);
+        free.then(|| Permit(Arc::clone(&self.0)))
+    }
+}
+
+/// Leave to make a change. Dropping it gives it back.
+#[derive(Debug)]
+pub struct Permit(Arc<AtomicBool>);
+
+impl Drop for Permit {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Relaxed);
+    }
+}
 
 type Plugins = Vec<Box<dyn PluginAdapter>>;
 type Mcp = Vec<Box<dyn McpAdapter>>;
@@ -83,9 +116,12 @@ impl Stop {
     }
 }
 
+/// A job, what stops it, and the permit it holds until it has ended.
+type Work = (Job, Stop, Option<Permit>);
+
 pub struct Runner {
     /// `None` once no more is to run.
-    send: Option<Sender<(Job, Stop)>>,
+    send: Option<Sender<Work>>,
     got: Receiver<Update>,
     /// One for the jobs before each cancel; the last is for the jobs to come.
     stops: Vec<Stop>,
@@ -115,12 +151,18 @@ impl Runner {
     /// Runs `job` after those before it. [`Job::Cancel`] stops them now; each still answers.
     /// What only the window can do, such as opening a tab, is not for here.
     pub fn push(&mut self, job: Job) {
+        self.push_holding(job, None);
+    }
+
+    /// [`Runner::push`] for a change: `permit` is given back when it has ended, also when
+    /// nobody takes its answer.
+    pub fn push_holding(&mut self, job: Job, permit: Option<Permit>) {
         if job == Job::Cancel {
             self.stops.iter().for_each(Stop::stop);
             self.stops.push(Stop::default());
         } else if let (Some(send), Some(stop)) = (&self.send, self.stops.last()) {
             // Fails only if the thread is gone, and then nothing answers.
-            let _ = send.send((job, stop.clone()));
+            let _ = send.send((job, stop.clone(), permit));
         }
     }
 
@@ -216,19 +258,22 @@ impl Made {
 fn work(
     tools: &Tools,
     folder: Option<&std::path::Path>,
-    jobs: &Receiver<(Job, Stop)>,
+    jobs: &Receiver<Work>,
     answer: &Sender<Update>,
     wake: &dyn Fn(),
 ) {
     let mut made = Made::default();
-    for (job, stop) in jobs {
+    for (job, stop, permit) in jobs {
         if !Arc::ptr_eq(&made.stop.0, &stop.0) {
             made = Made {
                 stop,
                 ..Made::default()
             };
         }
-        let Some(update) = carry_out(&mut made, tools, folder, job) else {
+        let update = carry_out(&mut made, tools, folder, job);
+        // Before the answer: whoever reads it may start the next change.
+        drop(permit);
+        let Some(update) = update else {
             continue;
         };
         // Fails only when nobody listens any more.

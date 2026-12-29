@@ -255,3 +255,53 @@ fn a_command_script_is_signed_in_without_its_folder_on_the_command_line() {
     assert_eq!(line, ["/d", "/c", r".\claude.cmd", "auth", "login"]);
     assert_eq!(command.cwd, Some(folder));
 }
+
+/// Opens the plugin screen of the view in front, goes to the first plugin's page and picks "Add".
+fn add_from_screen(window: &mut Window) {
+    window.act(Action::OpenPlugins);
+    window.shows("✓ notes");
+    window.press(Key::Enter, Modifiers::empty(), None);
+    window.press(Key::Enter, Modifiers::empty(), None);
+}
+
+fn changes_running(window: &Window) -> usize {
+    let screens = window.terminal.screens.iter();
+    screens
+        .filter(|p| p.library.borrow().running().is_some())
+        .count()
+}
+
+/// Back to the shell from a plugin's page.
+fn leave_screen(window: &mut Window) {
+    window.press(Key::Escape, Modifiers::empty(), None);
+    window.press(Key::Escape, Modifiers::empty(), None);
+    assert!(!window.view_text().contains("Discover"));
+}
+
+// Bugs: a second change starts while one runs, from another window, from another view, or after
+// the first one's screen was closed; the lock is never given back.
+#[test]
+fn one_change_runs_at_a_time_in_the_whole_app() {
+    let (mut first, go) = open(false, &[(Tool::Claude, "notes")]);
+    let (mut second, _go) = open(false, &[(Tool::Claude, "notes")]);
+    add_from_screen(&mut first);
+    assert_eq!(changes_running(&first), 1);
+
+    add_from_screen(&mut second);
+    assert_eq!(changes_running(&second), 0);
+    let seen = second.view_text();
+    assert!(seen.contains("A change is still running."), "{seen}");
+
+    leave_screen(&mut first);
+    first.act(Action::SplitRight);
+    add_from_screen(&mut first);
+    assert_eq!(changes_running(&first), 1);
+    let seen = first.view_text();
+    assert!(seen.contains("A change is still"), "{seen}");
+
+    go.store(true, Ordering::Relaxed);
+    first.wait("end of the change", |w| changes_running(w) == 0);
+    // Still on the plugin's page: "Add" again.
+    second.press(Key::Enter, Modifiers::empty(), None);
+    assert_eq!(changes_running(&second), 1);
+}

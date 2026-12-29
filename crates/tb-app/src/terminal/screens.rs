@@ -13,7 +13,7 @@ use tb_term::{ShellCommand, View};
 
 use super::{Effect, Report, Terminal, views};
 use crate::keys::{self, Command};
-use crate::library::{Job, Library, Outcome, Page, Runner};
+use crate::library::{Changes, Job, Library, Outcome, Page, Runner};
 use crate::platform;
 
 /// A screen over one view, and what runs for it.
@@ -34,9 +34,13 @@ impl Panel {
     /// Hands the runner what the screen wants run. Returns what only the window can do.
     fn send(&mut self) -> Vec<Job> {
         let mut others = Vec::new();
-        for job in self.library.get_mut().take_jobs() {
+        let library = self.library.get_mut();
+        for job in library.take_jobs() {
             match job {
                 Job::Open(_) | Job::SignIn | Job::McpSignIn(..) => others.push(job),
+                job @ (Job::Plugin(..) | Job::Marketplace(..) | Job::Mcp(..)) => {
+                    self.runner.push_holding(job, library.take_permit());
+                }
                 job => self.runner.push(job),
             }
         }
@@ -96,11 +100,13 @@ impl Terminal {
         let runner = Runner::new(self.tools.clone(), folder.clone(), move || wake(view));
         match runner {
             Ok(runner) => {
+                let mut library = Library::new(page, tools);
+                library.share_changes(Changes::of_app());
                 let mut panel = Panel {
                     view,
                     shown: true,
                     asked,
-                    library: RefCell::new(Library::new(page, tools)),
+                    library: RefCell::new(library),
                     runner,
                     folder,
                     away: false,
