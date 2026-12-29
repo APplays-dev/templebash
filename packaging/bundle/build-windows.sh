@@ -7,7 +7,9 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 [[ $# -ge 2 ]] || { echo 'usage: build-windows.sh <work-dir> <bundle-dir> [--open <name>]...' >&2; exit 2; }
-work=$1 out=$2
+mkdir -p "$1"
+# GNU tar reads `D:` as the name of another computer, so the path is made Git Bash's own.
+work=$(cd "$1" && pwd) out=$2
 shift 2
 [[ ! -e $out ]] || { echo "$out is there already" >&2; exit 1; }
 portable=PortableGit-2.56.1.2-64-bit.7z.exe
@@ -90,7 +92,7 @@ git=$out/ucrt64/bin/git.exe
 # Licences: each program's own version line, its text, and where its source is.
 first_line() {
     local text
-    text=$("$@")
+    text=$("$@" </dev/null)
     text=${text%%$'\n'*}
     printf '%s' "${text%$'\r'}"
 }
