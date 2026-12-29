@@ -33,6 +33,7 @@ struct Entry {
     name: Option<String>,
     version: Option<String>,
     enabled: bool,
+    description: Option<String>,
 }
 
 fn parse(text: String) -> Listing {
@@ -48,6 +49,7 @@ fn parse(text: String) -> Listing {
                 version: e.version,
                 enabled: e.enabled,
                 origin: Origin::Local,
+                description: e.description,
                 id: e.plugin_id,
             })
             .collect(),

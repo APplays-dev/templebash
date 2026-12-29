@@ -95,6 +95,7 @@ fn plugin(name: &str) -> Plugin {
         version: Some("1.0".into()),
         enabled: true,
         origin: Origin::Local,
+        description: None,
     }
 }
 

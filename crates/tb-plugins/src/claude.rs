@@ -1,6 +1,8 @@
 //! `claude plugin`.
 
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
@@ -25,6 +27,33 @@ struct Entry {
     version: Option<String>,
     scope: Option<String>,
     display_name: Option<String>,
+    install_path: Option<PathBuf>,
+}
+
+/// The largest manifest that is read.
+const MANIFEST_AT_MOST: u64 = 64 * 1024;
+
+/// What the plugin in `folder` says about itself. `None` when that cannot be read.
+fn description(folder: &Path) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Manifest {
+        description: Option<String>,
+    }
+    let path = folder.join(".claude-plugin").join("plugin.json");
+    // A pipe or a device would never end.
+    if !folder.is_absolute() || !fs::metadata(&path).ok()?.is_file() {
+        return None;
+    }
+    let mut text = String::new();
+    let file = File::open(path).ok()?;
+    // One byte more than allowed tells a file that is too large from one that just fits.
+    file.take(MANIFEST_AT_MOST + 1)
+        .read_to_string(&mut text)
+        .ok()?;
+    if text.len() as u64 > MANIFEST_AT_MOST {
+        return None;
+    }
+    serde_json::from_str::<Manifest>(&text).ok()?.description
 }
 
 fn parse(text: String) -> Listing {
@@ -43,6 +72,7 @@ fn parse(text: String) -> Listing {
                     Some("synced") => Origin::Account,
                     _ => Origin::Local,
                 },
+                description: e.install_path.as_deref().and_then(description),
                 id: e.id,
             })
             .collect(),

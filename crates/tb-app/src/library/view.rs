@@ -203,13 +203,17 @@ impl Library {
             // Sorted by name together, so that a plugin keeps its place once it is added.
             let mut found: Vec<(String, RowId, String, String, String)> = installed
                 .iter()
-                .filter(|p| p.origin == Origin::Local && matches(&[&p.name]))
+                .filter(|p| {
+                    let about = p.description.as_deref().unwrap_or_default();
+                    p.origin == Origin::Local && matches(&[&p.name, about])
+                })
                 .filter_map(|p| {
                     let note = format!("installed · {}", marketplace_of(&p.id)?);
                     let id = RowId::Plugin(side.tool, p.id.clone());
                     let order = p.name.to_lowercase();
                     let label = format!("✓ {}", p.name);
-                    Some((order, id, label, String::new(), note))
+                    let about = p.description.clone().unwrap_or_default();
+                    Some((order, id, label, about, note))
                 })
                 .collect();
             let offers = side.offers.rows().iter().filter(|o| {
@@ -437,7 +441,10 @@ impl Library {
         }
         page.text(Tone::Dim, format!("Tool: {}", tool_name(tool)));
         page.text(Tone::Dim, format!("State: {state}"));
-        if let Some(about) = offer.and_then(|o| o.description.as_ref()) {
+        let about = installed
+            .and_then(|p| p.description.as_ref())
+            .or_else(|| offer.and_then(|o| o.description.as_ref()));
+        if let Some(about) = about {
             page.text(Tone::Plain, about.clone());
         }
     }

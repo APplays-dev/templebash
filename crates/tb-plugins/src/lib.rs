@@ -54,6 +54,8 @@ pub struct Plugin {
     pub version: Option<String>,
     pub enabled: bool,
     pub origin: Origin,
+    /// Claude: from the installed plugin's own manifest. Codex: what its list says.
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
