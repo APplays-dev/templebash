@@ -629,3 +629,42 @@ pub(super) fn target_line(target: &McpTarget) -> String {
         McpTarget::Web { address } => address.clone(),
     }
 }
+
+/// How the server being added is shown before it is added: never an argument, and of an address
+/// only the scheme and host, because a key can stand anywhere else (BR-mcp-06).
+pub(super) fn new_target_line(target: &NewMcpTarget) -> String {
+    match target {
+        NewMcpTarget::Command { program, args, .. } => target_line(&McpTarget::Command {
+            program: program.clone(),
+            argument_count: args.len(),
+        }),
+        NewMcpTarget::Web { address, .. } => host_of(address),
+    }
+}
+
+/// An address's scheme, host and port, and whether it has a path, as the saved servers show it.
+fn host_of(url: &str) -> String {
+    let (scheme, rest) = match url.split_once("://") {
+        Some((scheme, rest)) => (format!("{scheme}://"), rest),
+        None => (String::new(), url),
+    };
+    let end = rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(end);
+    let path = tail.split(['?', '#']).next().unwrap_or_default();
+    let path = if path.len() > 1 { "/…" } else { path };
+    let host = match authority.rsplit_once('@') {
+        Some((_, host)) => host,
+        None => {
+            // A password holding `/`, `?` or `#` ends the host early. What then stands where
+            // the port should be is part of it.
+            let after = authority.rsplit(']').next().unwrap_or_default();
+            if let Some((_, port)) = after.split_once(':')
+                && !port.bytes().all(|b| b.is_ascii_digit())
+            {
+                return format!("{scheme}[hidden]");
+            }
+            authority
+        }
+    };
+    format!("{scheme}{host}{path}")
+}

@@ -2,7 +2,7 @@
 
 use tb_plugins::{McpScope, McpState, McpTarget, Origin, Plugin, Tool};
 
-use super::state::{Act, Load, RowId, Screen, Side, Step, target_line, tool_name};
+use super::state::{Act, Load, RowId, Screen, Side, Step, new_target_line, target_line, tool_name};
 use super::{Library, Page};
 
 const SIGN_IN_NOTICE: &str = "This is Claude Code's own sign-in, so it also signs in Claude Code \
@@ -571,7 +571,8 @@ impl Library {
                 if let Some(scope) = form.scope {
                     page.text(Tone::Dim, format!("Applies to: {}", scope_about(scope)));
                 }
-                page.text(Tone::Dim, format!("Target: {}", form.target.0.trim()));
+                let target = new_target_line(&form.server().target);
+                page.text(Tone::Dim, format!("Target: {target}"));
                 for (name, value) in &form.pairs {
                     let dots = "•".repeat(value.0.chars().count().min(12));
                     page.text(Tone::Dim, format!("{pair} {name}: {dots}"));

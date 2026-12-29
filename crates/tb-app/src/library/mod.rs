@@ -4,6 +4,8 @@
 
 mod draw;
 mod input;
+#[cfg(test)]
+mod review_tests;
 mod state;
 #[cfg(test)]
 mod tests;
