@@ -365,7 +365,8 @@ Options { width, style: Style::{Symbols, Blocks, Braille}, light_background, inv
 trait PluginAdapter: Send { fn tool(), fn canceller() -> Cancel, fn list() -> Result<Listing, PluginError>, fn run(&PluginAction) -> Result<(), PluginError> }
 Claude { program, limits }, Codex { program, config, limits }, installed() -> Vec<Box<dyn PluginAdapter>>
 installed_in(dirs, codex_config), search_dirs(), codex_config(), claude_program(), ACCOUNT_PLUGINS_URL
-PluginAdapter also: fn available() -> Result<Catalog, PluginError>, fn marketplaces() -> Result<Marketplaces, PluginError>, fn run_marketplace(&MarketplaceAction) -> Result<(), PluginError>
+PluginAdapter also: fn available() -> Result<Catalog, PluginError>, fn marketplaces() -> Result<Marketplaces, PluginError>, fn run_marketplace(&MarketplaceAction) -> Result<(), PluginError>,
+  fn add_from(&str) -> Result<(), PluginError>   // only after the user has seen the source and said yes
 ```
 
 `Listing`: `Plugins(Vec<Plugin>)` or `Unknown(raw)`. `PluginAction`: add, remove, enable, disable, update.
@@ -426,7 +427,7 @@ installed_agents(dirs: &[PathBuf]) -> Vec<Tool>                     // Claude al
 Agent { tool, name, word, programs: &[&str], missing: &str,         // word: what follows /mcp; missing: how to get it
         plugins: Support<PluginSupport>, mcp: Support<McpSupport>, skills: Support<SkillSupport> }
 enum Support<T = ()> { Here(T), Elsewhere(&'static str) }           // where to do it instead (BR-agent-03)
-PluginSupport { add, remove, update, on_off, marketplaces: Support }
+PluginSupport { add, remove, update, on_off, marketplaces, address: Support, account: bool }
 McpSupport { kinds: &[McpKind], headers: bool, scopes: &[McpScope], on_off, check, sign_in: Support }
 enum McpKind { Command, Http, Sse }
 SkillSupport { folder: Option<&str>, reads_shared: bool }           // folder under home
@@ -564,13 +565,15 @@ library.draw(GridSize) -> GridSnapshot                         // colours are ro
 
 ```rust
 Library::new(page: Page, start: Option<Tool>, agents: Vec<Tool>)    // Page::{Plugins, Mcp, Skills}
-Tools { plugins, mcp, skills, agents: Arc<dyn Fn() -> Vec<Tool>> }  // agents replaces Tools::codex()
-Targets { rows: Vec<TargetRow { tool, ticked, cannot: Option<String> }>, at: usize }   // targets.rs
+Tools { plugins, mcp, agents: Fn() -> Vec<Tool>, skills: Fn() -> Vec<SkillPlace> }     // each an Arc
+Targets { rows: Vec<TargetRow { tool, ticked }> }                   // targets.rs
   Targets::picked(&self) -> Option<Vec<Tool>>                       // None while nothing is ticked
 Job::Change { change: Change, tools: Vec<Tool> }                    // one job, one Permit
-Change::{Plugin(PluginAction), Marketplace(MarketplaceAction), Server(McpAction), Skill(SkillChange)}
+Change::{Plugin(PluginAction), PluginFrom(String), Marketplace(MarketplaceAction), Server(McpAction)}
 Update::Done { change: ChangeName, results: Vec<(Tool, Result<(), String>)> }
-Job::Stage(SkillSource),  Update::Staged(Result<Staged, String>)     // a skill's preview; no Permit, nothing is changed yet
+Job::ListSkills,  Update::Skills(Vec<SkillPlace>, Vec<Skill>)
+Job::Skill(SkillChange),  Update::SkillDone(Vec<(SkillPlace, Result<(), String>)>)     // one Permit
+Job::Stage(String),  Update::Staged(Result<Staged, String>)     // a skill's preview; no Permit, nothing is changed yet
 Command::{Plugins, Mcp, Skills}(Option<Tool>)
 ```
 
@@ -582,16 +585,19 @@ Command::{Plugins, Mcp, Skills}(Option<Tool>)
 - **Targets**: adding a plugin, server or skill first shows the pick list. Up and Down move, Space ticks, Enter goes
   on once one is ticked. An agent opened from its own screen starts ticked. For a plugin it lists the agents
   whose catalog offers the same `name@marketplace`. For a server the review names the ticked agents that
-  cannot hold it (`holds`); those are not sent.
+  cannot hold it (`holds`); those are not sent. An agent without the chosen scope gets the server for every
+  folder. When some agents fail, the form stays and a second try goes only to those.
 - **One change, several agents** (BR-plug-16, BR-plug-20): the runner takes one `Permit`, runs the agents in order, and
   gives it back after the last. An error does not stop the next agent. Cancel stops the running one and marks
   the rest "not started". The results screen has a line for each agent with its own error text, and lists
   are read again for every agent touched.
 - **JSON step**: "Paste JSON" is a choice of the add form. In that step a paste is taken whole, its control
-  characters turned into spaces, parsed at once and dropped. The screen shows only how many characters came
+  characters but line ends turned into spaces, parsed at once and dropped. The screen shows only how many characters came
   and what was read, never the text; typed keys count but are not shown. It then fills the normal form, one
   server after the other ("1 of 3"), values as dots. A `JsonProblem` is shown in place and changes nothing.
   Values live in the form until it is saved or left, as for typed ones.
+- **Plugin by address**: a row on Discover for each agent with `PluginSupport.address`. The address is shown without
+  its user and password, and `PluginAdapter::add_from` runs only after a yes, because the agent may not ask itself.
 - **`/skills`**: Installed (name, description, place, agents that read it) and Add. Add asks folder or address,
   shows the preview with every file and the warning about scripts, then the targets, then the results.
   "All agents, also ones installed later" is the first target and names the agents known to read the folder.
