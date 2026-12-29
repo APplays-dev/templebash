@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{Tool, agent};
 
+pub(crate) use git::check as check_address;
 pub use git::stage_git;
 pub use install::{install, remove};
 pub use source::{SkillFile, SkillPreview, Staged, stage_folder};
