@@ -8,7 +8,7 @@
 
 templebash runs the shell that is already on your computer. Around it you get a start screen made of text art, a `/` command menu, and a Settings window for the parts you would otherwise edit by hand.
 
-**0.4.0 is a pre-release and the first download.** The files are not signed. It has been tried by hand only on Linux; automatic tests run on Linux, Windows and macOS. Read the [known limits](#known-limits) before you rely on it.
+**0.4.1 is a pre-release.** The files are not signed. It has been tried by hand only on Linux; automatic tests run on Linux, Windows and macOS. Read the [known limits](#known-limits) before you rely on it.
 
 ## Download and install
 
@@ -16,12 +16,12 @@ Download a file from the [releases page](https://github.com/imhasnainizhar/templ
 
 | System | File |
 |---|---|
-| Linux x86_64 | `templebash-0.4.0-linux-x86_64.tar.gz` |
-| Debian and Ubuntu x86_64 | `templebash_0.4.0_amd64.deb` |
-| Windows 10 22H2 or later, x86_64 | `templebash-0.4.0-windows-x86_64-setup.exe` |
-| Windows, without installing | `templebash-0.4.0-windows-x86_64.zip` |
-| macOS 13 or later, Apple silicon and Intel | `templebash-0.4.0-macos-universal.dmg` |
-| macOS, plain zip | `templebash-0.4.0-macos-universal.zip` |
+| Linux x86_64 | `templebash-0.4.1-linux-x86_64.tar.gz` |
+| Debian and Ubuntu x86_64 | `templebash_0.4.1_amd64.deb` |
+| Windows 10 22H2 or later, x86_64 | `templebash-0.4.1-windows-x86_64-setup.exe` |
+| Windows, without installing | `templebash-0.4.1-windows-x86_64.zip` |
+| macOS 13 or later, Apple silicon and Intel | `templebash-0.4.1-macos-universal.dmg` |
+| macOS, plain zip | `templebash-0.4.1-macos-universal.zip` |
 
 **The files are not signed by a paid certificate.** Windows and macOS cannot tell who made them, and warn you the first time. [Check your download](#check-your-download) first.
 
@@ -32,8 +32,8 @@ You need X11 or Wayland. The release notes name the oldest glibc version the fil
 With the `.tar.gz`, these commands install templebash for your user only, under `~/.local`, and add it to your app menu:
 
 ```sh
-tar -xzf templebash-0.4.0-linux-x86_64.tar.gz
-cd templebash-0.4.0-linux-x86_64
+tar -xzf templebash-0.4.1-linux-x86_64.tar.gz
+cd templebash-0.4.1-linux-x86_64
 ./install.sh
 ```
 
@@ -42,13 +42,13 @@ To try it without installing, run `./templebash` in that folder. To remove an in
 With the `.deb`:
 
 ```sh
-sudo apt install ./templebash_0.4.0_amd64.deb
+sudo apt install ./templebash_0.4.1_amd64.deb
 ```
 
 ### Windows
 
 1. For Linux commands, install [Git for Windows](https://git-scm.com/download/win) first.
-2. Run `templebash-0.4.0-windows-x86_64-setup.exe`.
+2. Run `templebash-0.4.1-windows-x86_64-setup.exe`.
 3. When Windows says **Windows protected your PC**, choose **More info**, then **Run anyway**.
 4. Open templebash from the Start menu.
 
@@ -84,7 +84,7 @@ shasum -a 256 -c SHA256SUMS.txt --ignore-missing
 On Windows, in PowerShell, compare the output with the line for your file in `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash .\templebash-0.4.0-windows-x86_64-setup.exe -Algorithm SHA256
+Get-FileHash .\templebash-0.4.1-windows-x86_64-setup.exe -Algorithm SHA256
 ```
 
 ## First steps
