@@ -1,4 +1,4 @@
-
+Rev: 2 | Updated: 2026-12-30
 
 # MCP servers (U-32, U-33, U-37)
 
