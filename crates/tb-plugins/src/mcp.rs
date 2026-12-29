@@ -6,8 +6,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::{
-    Cancel, ClaudeMcp, CodexMcp, Limits, PluginError, Tool, claude_settings, codex_config, find,
-    safe_name, search_dirs,
+    Cancel, ClaudeMcp, CodexMcp, Limits, PluginError, Tool, agent, claude_settings, codex_config,
+    find, safe_name, search_dirs,
 };
 
 /// Where new servers can be found (BH-mcp-11). Opened in the browser, never contacted.
@@ -196,10 +196,9 @@ fn login_in(tool: Tool, name: &str, dirs: &[PathBuf]) -> Option<(PathBuf, Vec<St
     if !safe_name(name) {
         return None;
     }
-    let program = match tool {
-        Tool::Claude => find::find("claude", dirs),
-        Tool::Codex => find::find("codex", dirs),
-    }?;
+    let agent = agent(tool);
+    agent.mcp.here()?.sign_in.here()?;
+    let program = agent.program(dirs)?;
     Some((program, ["mcp", "login", name].map(str::to_owned).into()))
 }
 
