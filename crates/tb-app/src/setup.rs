@@ -13,17 +13,15 @@ use crate::terminal::Report;
 use crate::window::Window;
 
 /// Anthropic's page on installing Claude Code. The commands below are the ones it gives under
-/// "Install Claude Code", read on 2026-12-29.
+/// "Install Claude Code", read on 2026-12-30.
 const INSTALL_PAGE: &str = "https://code.claude.com/docs/en/setup";
+/// Anthropic's page on the terms and policies of Claude Code (BR-shell-09).
+const POLICIES_PAGE: &str = "https://code.claude.com/docs/en/legal-and-compliance";
 const INSTALL: &str = if cfg!(windows) {
     "irm https://claude.ai/install.ps1 | iex"
 } else {
     "curl -fsSL https://claude.ai/install.sh | bash"
 };
-
-// BR-shell-09 waits on Anthropic's terms: setup runs the installer only with this build switch.
-#[cfg(all(feature = "claude-installer", not(debug_assertions)))]
-compile_error!("`claude-installer` must be off in release builds (BR-shell-09)");
 
 const REPORT: Report = Report::Says {
     done: "Claude Code is installed. Press Enter to close.",
@@ -55,10 +53,8 @@ pub fn found() -> Found {
     // The same answer as the Plugins section gets.
     let claude = if tb_plugins::claude_program().is_some() {
         Claude::Installed
-    } else if cfg!(feature = "claude-installer") {
-        Claude::Offer(INSTALL)
     } else {
-        Claude::Page(INSTALL_PAGE)
+        Claude::Offer(INSTALL)
     };
     let git = if cfg!(windows) {
         None
@@ -100,16 +96,17 @@ pub fn carry_out(window: &mut Window, requests: &mut Vec<Request>) {
             false
         }
         Request::InstallClaude => {
-            // Nothing runs it in a build without the switch, whatever asked.
-            if cfg!(feature = "claude-installer") {
-                let intro = format!("$ {INSTALL}\r\n");
-                window.terminal.run_in_new_tab(installer(), &intro, REPORT);
-            }
+            let intro = format!("$ {INSTALL}\r\n");
+            window.terminal.run_in_new_tab(installer(), &intro, REPORT);
             false
         }
         Request::OpenInstallPage => {
             // The address is on screen too, for when nothing can open it.
             let _ = platform::open_url(INSTALL_PAGE);
+            false
+        }
+        Request::OpenPolicies => {
+            let _ = platform::open_url(POLICIES_PAGE);
             false
         }
         _ => true,

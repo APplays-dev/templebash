@@ -319,8 +319,13 @@ fn claude_step(ui: &mut Ui, state: &mut State, out: &mut Vec<Request>) {
                 ] {
                     each.bg_fill = egui::Color32::from_gray(0x0e);
                 }
-                let response = ui.checkbox(&mut state.install, "Install Claude Code");
-                kit::ring(ui, &response);
+                ui.horizontal_wrapped(|ui| {
+                    let response = ui.checkbox(&mut state.install, "Install Claude Code");
+                    kit::ring(ui, &response);
+                    if kit::button(ui, "Anthropic's policies").clicked() {
+                        out.push(Request::OpenPolicies);
+                    }
+                });
             });
             kit::hint(
                 ui,

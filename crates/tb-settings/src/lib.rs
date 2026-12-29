@@ -91,6 +91,8 @@ pub enum Request {
     InstallClaude,
     /// Open Anthropic's page on installing Claude Code.
     OpenInstallPage,
+    /// Open Anthropic's page on the policies of Claude Code.
+    OpenPolicies,
 }
 
 /// What the system and the program around Settings allow.

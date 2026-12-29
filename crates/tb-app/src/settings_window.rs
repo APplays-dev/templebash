@@ -388,7 +388,10 @@ pub fn carry_out(
             // Done by `plugins`, which takes them out first.
             Request::Plugins(_) => Ok(None),
             // Setup's own, done before this.
-            Request::RunSetup | Request::InstallClaude | Request::OpenInstallPage => Ok(None),
+            Request::RunSetup
+            | Request::InstallClaude
+            | Request::OpenInstallPage
+            | Request::OpenPolicies => Ok(None),
             // Done by the window, which has the dialog's parent.
             Request::ChooseImages => Ok(None),
         };
