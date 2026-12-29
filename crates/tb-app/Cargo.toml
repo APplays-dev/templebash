@@ -23,9 +23,6 @@ rfd.workspace = true
 wgpu.workspace = true
 winit.workspace = true
 
-[features]
-claude-installer = []
-
 [lints]
 workspace = true
 

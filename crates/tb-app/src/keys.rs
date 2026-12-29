@@ -3,7 +3,7 @@
 use tb_core::action::{Action, Direction, KeyChord, Shortcut};
 use tb_core::input::{Key, KeyEvent, Modifiers};
 use tb_panes::SplitDirection;
-use tb_settings::PluginTool;
+use tb_plugins::Tool;
 use winit::event::KeyEvent as WinitKey;
 use winit::keyboard::{Key as Logical, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
@@ -36,8 +36,10 @@ pub enum Command {
     /// Open the `/` menu.
     Commands,
     Settings,
-    /// Open the Plugins screen, for one tool or both.
-    Plugins(Option<PluginTool>),
+    /// Turn the focused view into the plugin screen, for one tool or both.
+    Plugins(Option<Tool>),
+    /// The same for the MCP servers.
+    Mcp(Option<Tool>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

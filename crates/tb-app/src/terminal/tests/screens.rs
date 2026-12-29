@@ -1,0 +1,257 @@
+//! The plugin screen over a view, with real shells and stand-in tools.
+
+use std::sync::atomic::AtomicBool;
+
+use tb_plugins::{
+    AvailablePlugin, Cancel, Catalog, Listing, MarketplaceAction, Marketplaces, Origin, Plugin,
+    PluginAction, PluginAdapter, PluginError, Tool,
+};
+
+use super::*;
+use crate::terminal::screens::sign_in_command;
+
+/// A tool with one plugin installed and one to add, whose changes take until `go`.
+#[derive(Clone)]
+struct Fake {
+    tool: Tool,
+    name: &'static str,
+    go: Arc<AtomicBool>,
+    cancel: Cancel,
+}
+
+impl PluginAdapter for Fake {
+    fn tool(&self) -> Tool {
+        self.tool
+    }
+
+    fn canceller(&self) -> Cancel {
+        self.cancel.clone()
+    }
+
+    fn list(&self) -> Result<Listing, PluginError> {
+        Ok(Listing::Plugins(vec![Plugin {
+            tool: self.tool,
+            id: format!("{}@shop", self.name),
+            name: self.name.into(),
+            version: None,
+            enabled: true,
+            origin: Origin::Local,
+            description: None,
+        }]))
+    }
+
+    fn run(&self, _: &PluginAction) -> Result<(), PluginError> {
+        while !self.go.load(Ordering::Relaxed) {
+            if self.cancel.is_cancelled() {
+                return Err(PluginError::Cancelled);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Ok(())
+    }
+
+    fn available(&self) -> Result<Catalog, PluginError> {
+        Ok(Catalog::Plugins(vec![AvailablePlugin {
+            tool: self.tool,
+            id: "aaa@shop".into(),
+            name: "aaa".into(),
+            description: None,
+            version: None,
+            marketplace: "shop".into(),
+        }]))
+    }
+
+    fn marketplaces(&self) -> Result<Marketplaces, PluginError> {
+        Ok(Marketplaces::Listed(Vec::new()))
+    }
+
+    fn run_marketplace(&self, _: &MarketplaceAction) -> Result<(), PluginError> {
+        Ok(())
+    }
+}
+
+/// A window with `/bin/sh`, or with bash, whose empty prompt the `/` menu knows.
+fn shell(bash: bool) -> Window {
+    if !bash {
+        return Window::open();
+    }
+    let (sender, woken) = mpsc::channel();
+    let spawner = Spawner {
+        command: ShellCommand {
+            program: "/bin/bash".into(),
+            args: Vec::new(),
+            // No startup files of the user's, so that the prompt is short.
+            env: vec![("HOME".into(), "/nonexistent".into())],
+            cwd: Some("/".into()),
+        },
+        ids: Arc::new(AtomicU64::new(1)),
+        wake: Arc::new(move |id| {
+            let _ = sender.send(id);
+        }),
+        home: None,
+    };
+    Window {
+        terminal: Terminal::new(spawner, GridSize::new(80, 24), default_shortcuts()),
+        woken,
+        effects: Vec::new(),
+    }
+}
+
+/// Types `line` once the view in front waits at an empty prompt, and runs it.
+fn at_prompt(window: &mut Window, line: &str) {
+    window.wait("empty prompt", |w| {
+        w.terminal.view().is_some_and(View::at_empty_prompt)
+    });
+    window.run(line);
+}
+
+/// A window whose tools are stand-ins. The flag lets changes finish.
+fn open(bash: bool, tools: &[(Tool, &'static str)]) -> (Window, Arc<AtomicBool>) {
+    let mut window = shell(bash);
+    let go = Arc::new(AtomicBool::new(false));
+    let (tools, theirs) = (tools.to_vec(), Arc::clone(&go));
+    window.terminal.tools.plugins = Arc::new(move || {
+        let made = tools.iter().map(|&(tool, name)| {
+            Box::new(Fake {
+                tool,
+                name,
+                go: Arc::clone(&theirs),
+                cancel: Cancel::default(),
+            }) as Box<dyn PluginAdapter>
+        });
+        made.collect()
+    });
+    window.terminal.tools.mcp = Arc::new(|_| Vec::new());
+    (window, go)
+}
+
+fn pane_text(window: &Window, view: ViewId) -> String {
+    let panes = window.terminal.panes(true);
+    Window::text(panes.iter().filter(|p| p.view == Some(view)))
+}
+
+// Bugs: a key or a paste reaches the shell under the screen; the shell's output draws over the
+// screen; the shell's text is gone or changed after Esc.
+#[cfg(unix)]
+#[test]
+fn the_shell_under_a_screen_runs_on_and_gets_nothing() {
+    let (mut window, _) = open(true, &[(Tool::Claude, "notes")]);
+    at_prompt(&mut window, "echo alpha");
+    window.shows("alpha");
+    window.run("sleep 1; echo late$((1+1))");
+    window.act(Action::OpenPlugins);
+    window.shows("✓ notes");
+
+    for c in "typed".chars() {
+        window.press(Key::Char(c), Modifiers::empty(), Some(&c.to_string()));
+    }
+    window.terminal.paste("echo pasted\n");
+    window.terminal.commit("echo composed");
+    window.wait("output of the shell", |w| {
+        let shell = w.terminal.view().expect("a shell").snapshot();
+        let text: String = shell.cells().iter().map(|c| c.ch).collect();
+        text.contains("late2")
+    });
+    let seen = window.view_text();
+    assert!(seen.contains("Discover"), "{seen}");
+    assert!(!seen.contains("late2") && !seen.contains("alpha"), "{seen}");
+
+    // Once for the search, once for the screen.
+    window.press(Key::Escape, Modifiers::empty(), None);
+    window.press(Key::Escape, Modifiers::empty(), None);
+    window.run("echo back$((2+2))");
+    window.shows("back4");
+    let seen = window.view_text();
+    assert!(seen.contains("alpha") && seen.contains("late2"), "{seen}");
+    for leaked in ["typed", "pasted", "composed"] {
+        assert!(!seen.contains(leaked), "{seen}");
+    }
+
+    at_prompt(&mut window, "/plugins codex");
+    window.shows("Codex is not installed.");
+}
+
+// Bugs: the other view of a split loses its input; what a job answered for one view lands on the
+// screen of another.
+#[cfg(unix)]
+#[test]
+fn each_view_of_a_split_has_its_own_screen_and_input() {
+    let (mut window, _) = open(true, &[(Tool::Claude, "clyde"), (Tool::Codex, "dexter")]);
+    let left = window.terminal.tabs.panes.focused();
+    window.act(Action::SplitRight);
+    let right = window.terminal.tabs.panes.focused();
+    window.act(Action::Focus(tb_core::action::Direction::Left));
+    window.act(Action::OpenPlugins);
+    // Both tools: close it and ask for one, through the menu of this view's shell.
+    window.press(Key::Escape, Modifiers::empty(), None);
+    at_prompt(&mut window, "/plugins claude");
+
+    window.act(Action::Focus(tb_core::action::Direction::Right));
+    at_prompt(&mut window, "echo other");
+    window.wait("echo in the other view", |w| {
+        pane_text(w, right).contains("other")
+    });
+    at_prompt(&mut window, "/plugins codex");
+
+    window.wait("both lists", |w| {
+        pane_text(w, left).contains("✓ clyde") && pane_text(w, right).contains("✓ dexter")
+    });
+    let (a, b) = (pane_text(&window, left), pane_text(&window, right));
+    assert!(!a.contains("dexter") && !b.contains("clyde"), "{a}\n{b}");
+}
+
+// Bugs: closing the window or the last view cuts a change off unasked, also once its screen is
+// closed; how a change went is lost with the screen.
+#[test]
+fn closing_asks_while_a_change_runs_and_the_screen_keeps_how_it_went() {
+    let (mut window, go) = open(false, &[(Tool::Claude, "notes")]);
+    window.act(Action::OpenPlugins);
+    window.shows("✓ notes");
+    // The first plugin's page, then "Add".
+    window.press(Key::Enter, Modifiers::empty(), None);
+    window.press(Key::Enter, Modifiers::empty(), None);
+
+    let asks = |window: &mut Window, last_view: bool| {
+        window.terminal.read_plugin_job();
+        if last_view {
+            window.act(Action::CloseView);
+        } else {
+            assert!(window.terminal.request_close().is_empty());
+        }
+        let seen = window.screen();
+        assert!(seen.contains("Claude: add aaa@shop"), "{seen}");
+        window.press(Key::Char('n'), Modifiers::empty(), Some("n"));
+        assert!(window.effects.is_empty(), "{:?}", window.effects);
+    };
+    asks(&mut window, false);
+    asks(&mut window, true);
+    window.press(Key::Escape, Modifiers::empty(), None);
+    window.press(Key::Escape, Modifiers::empty(), None);
+    assert!(!window.view_text().contains("Discover"));
+    asks(&mut window, false);
+
+    go.store(true, Ordering::Relaxed);
+    window.wait("end of the change", |w| {
+        w.terminal.screens.iter().all(|p| {
+            // Drained here, as the window does before anything that may close it.
+            p.library.borrow().running().is_none()
+        })
+    });
+    window.act(Action::OpenPlugins);
+    let seen = window.view_text();
+    assert!(seen.contains("Added aaa@shop."), "{seen}");
+    window.terminal.read_plugin_job();
+    assert!(!window.terminal.request_close().is_empty());
+}
+
+// Bug: `cmd.exe /c` splits a path to `claude.cmd` that holds `&` and runs the first part, and
+// loses the quotes of one with spaces and brackets.
+#[test]
+fn a_command_script_is_signed_in_without_its_folder_on_the_command_line() {
+    let folder = PathBuf::from("/a&b (x86)/npm");
+    let args = ["auth", "login"].map(str::to_owned);
+    let command = sign_in_command(folder.join("claude.cmd"), &args, None, true);
+    let line: Vec<_> = command.args.iter().map(|a| a.to_string_lossy()).collect();
+    assert_eq!(line, ["/d", "/c", r".\claude.cmd", "auth", "login"]);
+    assert_eq!(command.cwd, Some(folder));
+}

@@ -27,6 +27,14 @@ pub fn claude_program() -> Option<PathBuf> {
     find("claude", &search_dirs())
 }
 
+/// Claude Code's `.claude.json`, where it keeps its MCP servers.
+pub fn claude_settings() -> PathBuf {
+    env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| env::home_dir().unwrap_or_default())
+        .join(".claude.json")
+}
+
 /// Codex's `config.toml`.
 pub fn codex_config() -> PathBuf {
     env::var_os("CODEX_HOME")

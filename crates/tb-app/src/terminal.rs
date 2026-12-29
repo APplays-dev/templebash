@@ -5,6 +5,7 @@ mod closing;
 mod draw;
 mod menu;
 mod rename;
+mod screens;
 mod slash;
 mod splits;
 mod start;
@@ -26,13 +27,13 @@ use tb_core::settings::PaneStyle;
 use tb_core::template::Field;
 use tb_core::theme::Theme;
 use tb_panes::{DividerId, SplitDirection, TabId, Workspace};
-use tb_settings::PluginTool;
 use tb_settings::context_menu::ContextMenu;
 use tb_settings::egui::{Vec2, vec2};
 use tb_term::{ShellCommand, View, ViewEvent};
 
 use crate::chrome::{self, BarHit, Hover};
 use crate::keys::{self, Command, Scroll, Zoom};
+use crate::library::{Page, Tools};
 
 const SCROLLBACK: usize = 10_000;
 /// A shell that fails this soon, before anything was typed, stays on screen with what it said.
@@ -65,7 +66,6 @@ pub enum Effect {
     /// Select this theme.
     Theme(ThemeId),
     OpenSettings,
-    OpenPlugins(Option<PluginTool>),
     /// Run first-run setup again.
     Setup,
     /// Close every window.
@@ -172,6 +172,10 @@ pub struct Terminal {
     ending: Vec<JoinHandle<()>>,
     /// What a plugin command of this window is changing, while it runs.
     plugin_job: Option<String>,
+    /// The plugin and MCP screens of the views.
+    screens: Vec<screens::Panel>,
+    /// What the screens run.
+    pub tools: Tools,
     notice: Option<String>,
     hover: Hover,
     /// This view holds the mouse until the button is released.
@@ -184,6 +188,8 @@ pub struct Terminal {
     theme: ThemeId,
     /// The theme the start screen was drawn in.
     start_theme: Option<Theme>,
+    /// The program of the view that has the start screen, whatever new views run since.
+    start_program: PathBuf,
     /// What the system said for the start screen.
     start_values: HashMap<Field, String>,
     /// The line the `/` menu follows.
@@ -218,6 +224,8 @@ impl Terminal {
             ask: None,
             ending: Vec::new(),
             plugin_job: None,
+            screens: Vec::new(),
+            tools: Tools::default(),
             notice: None,
             hover: Hover::Away,
             grab: None,
@@ -226,6 +234,7 @@ impl Terminal {
             preedit: String::new(),
             theme: tb_core::builtin::default_theme().id.clone(),
             start_theme: None,
+            start_program: PathBuf::new(),
             start_values: HashMap::new(),
             slash: None,
             menu: ContextMenu::default(),
@@ -242,6 +251,11 @@ impl Terminal {
     /// Takes on shortcuts changed in Settings.
     pub fn set_shortcuts(&mut self, shortcuts: Vec<Shortcut>) {
         self.shortcuts = shortcuts;
+    }
+
+    /// The shell that new tabs and splits run. Views already open keep theirs.
+    pub fn set_shell(&mut self, command: ShellCommand) {
+        self.spawner.command = command;
     }
 
     /// How borders and dividers look.
@@ -307,6 +321,9 @@ impl Terminal {
         }
         if self.notice.take().is_some() {
             self.dirty = true;
+        }
+        if let Some(index) = self.screen_of(self.tabs.panes.focused()) {
+            return self.screen_key(index, event);
         }
         let alt_screen = self.view().is_some_and(|v| v.snapshot().alt_screen);
         // With one view there is nothing to move between, so the keys stay the program's.
@@ -386,7 +403,8 @@ impl Terminal {
             Command::Menu => self.open_menu_at_cursor(),
             Command::Commands => return self.open_commands(),
             Command::Settings => return vec![Effect::OpenSettings],
-            Command::Plugins(only) => return vec![Effect::OpenPlugins(only)],
+            Command::Plugins(only) => self.open_screen(Page::Plugins, only),
+            Command::Mcp(only) => self.open_screen(Page::Mcp, only),
             Command::Scroll(to) => {
                 let rows = self.view().map_or(0, |v| v.snapshot().size().rows);
                 let page = i32::from(rows.saturating_sub(1).max(1));
@@ -439,6 +457,10 @@ impl Terminal {
             return;
         }
         self.slash = None;
+        if let Some(index) = self.screen_of(self.tabs.panes.focused()) {
+            self.screen_paste(index, text);
+            return;
+        }
         let Some(session) = self.tabs.active_mut() else {
             return;
         };
@@ -541,6 +563,7 @@ impl Terminal {
         let shown = self.tabs.views(self.tabs.panes.active_tab()).contains(&id);
         let session = self.tabs.sessions.get_mut(&id);
         let events = session.and_then(Session::view_mut).map(View::poll_events);
+        self.take_answers();
         // A program took the terminal: the line is no longer the prompt's.
         if self.slash.is_some() && self.view().is_some_and(View::is_busy) {
             self.slash = None;
@@ -554,6 +577,8 @@ impl Terminal {
                 ViewEvent::Bell => {}
                 ViewEvent::CopyToClipboard(text) => effects.push(Effect::Copy(text)),
                 ViewEvent::Exit(status) => {
+                    // A screen goes with its shell.
+                    self.drop_screens(id);
                     // The window's end is the command's end, so the last view does not go alone.
                     let asks = self.plugin_job.is_some() && self.tabs.sessions.len() == 1;
                     let Some(session) = self.tabs.sessions.get_mut(&id) else {
@@ -613,10 +638,13 @@ mod tests {
     mod menu_enter;
     mod menus;
     mod plugin_close;
+    mod program_tab;
     mod review;
+    mod screens;
     mod slash;
     mod splits;
     mod start_screen;
+    mod start_shell;
     mod tabs;
 
     use std::sync::mpsc::{self, Receiver};
@@ -764,13 +792,34 @@ mod tests {
         });
     }
 
-    // Bug: closing a tab or the window kills a running program without a question (BR-term-07).
-    // Windows cannot tell without the shell's prompt marks, which this shell does not print.
+    // Bug: a shell picked in Settings does not reach the new views of a window already open
+    // (BR-shell-07).
     #[cfg(unix)]
+    #[test]
+    fn new_views_run_the_shell_picked_after_the_window_opened() {
+        let mut window = Window::open();
+        let mut picked = window.terminal.spawner.command.clone();
+        picked.env.push(("TB_PICKED".into(), "yes".into()));
+        window.terminal.set_shell(picked);
+        window.run("echo old=$TB_PICKED.");
+        window.shows("old=.");
+        window.act(Action::NewTab);
+        window.run("echo new=$TB_PICKED.");
+        window.shows("new=yes.");
+    }
+
+    // Bug: closing a tab or the window kills a running program without a question (BR-term-07).
     #[test]
     fn closing_a_running_program_asks_first() {
         let mut window = Window::open();
-        window.run("sleep 60");
+        // The command prompt's marks tell that a built-in runs, from an Enter at a marked prompt.
+        if cfg!(windows) {
+            window.wait("empty prompt", |w| {
+                w.terminal.view().is_some_and(View::at_empty_prompt)
+            });
+        }
+        // It has no `sleep`; `pause` waits for a key.
+        window.run(if cfg!(windows) { "pause" } else { "sleep 60" });
         window.wait("running program", |w| {
             w.terminal.tabs.active().is_some_and(Session::busy)
         });

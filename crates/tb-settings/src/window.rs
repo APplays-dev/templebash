@@ -3,7 +3,7 @@
 use egui::{FontId, Frame, Margin, Stroke, Ui, text::LayoutJob};
 use tb_core::change::Change;
 use tb_core::color::ColorRole;
-use tb_core::settings::{MAX_BLUR, MAX_FONT_SIZE, MIN_FONT_SIZE, PaneStyle, Settings};
+use tb_core::settings::{MAX_BLUR, MAX_FONT_SIZE, MIN_FONT_SIZE, PaneStyle, Settings, ShellChoice};
 use tb_core::template::LineStyle;
 
 use crate::kit::{self, color};
@@ -30,6 +30,57 @@ pub const ROLES: [(ColorRole, &str); 10] = [
     (ColorRole::Magenta, "Magenta"),
     (ColorRole::Cyan, "Cyan"),
 ];
+
+/// A shell found on this computer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShellEntry {
+    pub name: String,
+    pub choice: ShellChoice,
+}
+
+/// The default shell: the system's, one that was found, or a program by its path (BR-shell-07).
+fn shell(ui: &mut Ui, page: &mut SettingsUi, chosen: &ShellChoice, out: &mut Vec<Request>) {
+    let mut pick = None;
+    kit::group(ui, "Shell", |ui| {
+        let shells = &page.environment.shells;
+        ui.horizontal_wrapped(|ui| {
+            let system = *chosen == ShellChoice::Default;
+            if kit::choice(ui, system, "System default").clicked() {
+                pick = Some(ShellChoice::Default);
+            }
+            for entry in shells {
+                if kit::choice(ui, *chosen == entry.choice, &entry.name).clicked() {
+                    pick = Some(entry.choice.clone());
+                }
+            }
+        });
+        let listed = shells.iter().any(|entry| entry.choice == *chosen);
+        let own = match chosen {
+            ShellChoice::Program(path) if !listed => Some(path.display().to_string()),
+            ShellChoice::Wsl(name) if !listed => Some(format!("WSL: {name}")),
+            _ => None,
+        };
+        let id = egui::Id::unique("shell program");
+        let mut path: String = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+        kit::row(ui, "Another program", |ui| {
+            let width = (ui.available_width() - 60.0).clamp(80.0, 260.0);
+            if let Some(typed) = page.typing.field(ui, "Shell program", &path, width) {
+                path = typed;
+                ui.data_mut(|d| d.insert_temp(id, path.clone()));
+            }
+            if kit::button(ui, "Use").clicked() && !path.trim().is_empty() {
+                pick = Some(ShellChoice::Program(path.trim().into()));
+            }
+        });
+        if let Some(own) = own {
+            kit::hint(ui, &format!("In use: {own}"));
+        }
+        kit::hint(ui, "New views use it.");
+    });
+    if let Some(pick) = pick.filter(|pick| pick != chosen) {
+        out.push(Request::Apply(Change::SetShell(pick)));
+    }
+}
 
 pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut Vec<Request>) {
     let mut font = settings.font_size;
@@ -111,6 +162,7 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
             });
         },
     );
+    shell(ui, page, &settings.shell, out);
     kit::group(ui, "Setup", |ui| {
         if kit::button(ui, "Run setup again").clicked() {
             out.push(Request::RunSetup);
