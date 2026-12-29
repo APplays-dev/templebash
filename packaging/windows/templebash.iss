@@ -5,6 +5,7 @@ AppId={{6F1C3B9A-2D4E-4E7B-9C55-7A0E3F8D21B4}
 AppName=templebash
 AppVersion={#Label}
 AppPublisher=templebash contributors
+AppComments=A Bash-like terminal with customizable themes, split views and a start screen you can design.
 AppPublisherURL=https://github.com/imhasnainizhar/templebash
 VersionInfoVersion={#Version}
 ; No administrator rights: {autopf} is then %LOCALAPPDATA%\Programs.
@@ -30,7 +31,7 @@ Source: "{#Stage}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs
 
 [Icons]
-Name: "{autoprograms}\templebash"; Filename: "{app}\templebash.exe"
+Name: "{autoprograms}\templebash"; Filename: "{app}\templebash.exe"; Comment: "A Bash-like terminal with customizable themes, split views and a start screen you can design."
 
 [Code]
 // The user's PATH is edited by hand: Inno Setup cannot take an entry out again.

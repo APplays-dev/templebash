@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=templebash
-Comment=A terminal with real Linux commands
+Comment=A Bash-like terminal with customizable themes, split views and a start screen you can design.
 Exec=templebash
 Icon=templebash
 StartupWMClass=templebash
