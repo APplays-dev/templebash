@@ -281,14 +281,13 @@ fn tail(log: Option<&Path>) -> String {
 
 /// Text as a program wrote it: Windows' own tools such as `wsl` write two bytes a character
 /// (UTF-16), the rest UTF-8.
-fn decode(bytes: &[u8]) -> String {
+pub fn decode(bytes: &[u8]) -> String {
     let wide = bytes.starts_with(&[0xff, 0xfe]) || bytes.iter().skip(1).step_by(2).any(|&b| b == 0);
     if !wide {
         return String::from_utf8_lossy(bytes).into_owned();
     }
-    let units = bytes
-        .chunks_exact(2)
-        .map(|p| u16::from_le_bytes([p[0], p[1]]));
+    let (pairs, _) = bytes.as_chunks::<2>();
+    let units = pairs.iter().map(|&pair| u16::from_le_bytes(pair));
     char::decode_utf16(units)
         .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
         .filter(|&c| c != '\u{feff}')

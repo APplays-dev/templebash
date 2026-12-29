@@ -36,6 +36,7 @@ pub use plugins::{
 };
 pub use setup::{Claude, Found, Install, InstallRow, InstallState};
 pub use text_art::{ArtJob, ArtOptions, ArtPaint, ArtStyle, PREVIEW_ID};
+pub use window::ShellEntry;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Section {
@@ -110,6 +111,8 @@ pub struct Environment {
     pub transparency_limit: Option<fn(&ThemeColors) -> u8>,
     /// This is Windows and WSL is not installed (BH-shell-08).
     pub offer_wsl: bool,
+    /// The other shells that were found.
+    pub shells: Vec<ShellEntry>,
 }
 
 /// The Settings window. Owns which section is open and unfinished input.

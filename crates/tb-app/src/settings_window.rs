@@ -11,7 +11,7 @@ use tb_core::action::{Action, KeyChord};
 use tb_core::change::Change;
 use tb_core::id::ThemeId;
 use tb_core::input::{KeyEvent, Modifiers};
-use tb_core::settings::Settings;
+use tb_core::settings::{Settings, ShellChoice};
 use tb_render::Overlay;
 use tb_settings::{Environment, History, Request, Section, SettingsUi, egui};
 use tb_store::{Store, StoreError};
@@ -235,6 +235,7 @@ impl SettingsWindow {
         if let Some(seen) = self.looking.as_ref().and_then(|l| l.try_recv().ok()) {
             self.looking = None;
             self.environment.offer_wsl = seen.offer_wsl;
+            self.environment.shells = seen.shells;
             self.ui.set_environment(self.environment.clone());
         }
         if self.ui.installing() {
@@ -396,6 +397,14 @@ pub fn carry_out(
 ) {
     for request in requests {
         let done = match request {
+            Request::Apply(Change::SetShell(ShellChoice::Program(path)))
+                if !(path.is_absolute() && path.is_file()) =>
+            {
+                Err(format!(
+                    "{} is not a program here. Type its full path.",
+                    path.display()
+                ))
+            }
             Request::Apply(change) => {
                 let copy = matches!(change, Change::AddTheme(_));
                 store.apply(change).map_err(say).and_then(|applied| {

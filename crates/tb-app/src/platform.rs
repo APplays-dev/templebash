@@ -3,7 +3,7 @@
 use std::env;
 use std::ffi::OsString;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 
@@ -63,12 +63,28 @@ pub fn shell(choice: &ShellChoice) -> ShellCommand {
         cwd: None,
     };
     match choice {
-        ShellChoice::Program(program) => run(program.clone(), Vec::new()),
+        ShellChoice::Program(program) => run(program.clone(), as_default(program)),
         ShellChoice::Wsl(distribution) if cfg!(windows) => {
             run("wsl.exe".into(), vec!["-d".into(), distribution.into()])
         }
         ShellChoice::Default | ShellChoice::Wsl(_) => ShellCommand::system_default(),
     }
+}
+
+/// What a chosen shell is started with, so that it starts as the default one does: a login shell
+/// on macOS, and for Git Bash on Windows.
+fn as_default(program: &Path) -> Vec<OsString> {
+    let name = program.file_stem().and_then(|n| n.to_str()).unwrap_or("");
+    let args: &[&str] = if cfg!(windows) && name.eq_ignore_ascii_case("bash") {
+        &["--login", "-i"]
+    } else if cfg!(target_os = "macos")
+        && ["bash", "zsh", "fish", "ksh", "tcsh", "csh", "sh", "dash"].contains(&name)
+    {
+        &["-l"]
+    } else {
+        &[]
+    };
+    args.iter().map(Into::into).collect()
 }
 
 /// Asks the system whether it wants less motion (BH-term-08). Runs a local program, so call it off

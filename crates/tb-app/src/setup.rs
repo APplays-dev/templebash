@@ -16,6 +16,7 @@ use crate::platform;
 use crate::terminal::Report;
 use crate::window::Window;
 
+pub use installs::decode;
 use installs::shared;
 use installs::{Task, Then, There};
 

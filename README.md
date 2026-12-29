@@ -218,6 +218,7 @@ If the file already exists, change its `"shell"` line only.
 - A built-in Bash and GNU tools are not in this version.
 - The installs that the setup starts have been tested only with stand-in programs, not with the real installers.
 - The `/` menu works in bash and zsh, not in other shells.
+- A shell picked in **Settings**, **Window** is used by new windows. Windows already open keep theirs.
 - On Windows, the `/` menu stays closed while a background job runs.
 - In Command Prompt and PowerShell, templebash does not see built-in commands as running, so it can close without asking.
 - On Windows, the paste question can stay off after a program ends without switching bracketed paste off.
