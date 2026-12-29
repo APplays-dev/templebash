@@ -363,33 +363,41 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_never_takes_a_folder_beside_the_program() {
-        struct Made(PathBuf);
-        impl Drop for Made {
-            fn drop(&mut self) {
-                let _ = fs::remove_dir_all(&self.0);
-            }
-        }
         let exe = std::env::current_exe().unwrap();
         let dir = exe.parent().unwrap();
-        // Where Windows and where macOS would look, each with all that would make it usable.
-        let folders = [dir.join("sh"), dir.parent().unwrap().join("Resources")];
-        let _made: Vec<Made> = folders
-            .iter()
-            .map(|f| {
-                fs::create_dir(f).unwrap();
-                Made(f.clone())
-            })
-            .collect();
-        for file in [
-            "bin/bash", "bin/ls", "bin/grep", "bin/sed", "bin/awk", "bin/find",
-        ] {
-            let file = folders[1].join("sh").join(file);
-            fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::os::unix::fs::symlink("/bin/bash", file).unwrap();
+        if !dir.ends_with("t.app/Contents/MacOS") {
+            // This test again, in this program linked into an app in a temp folder. A link, not
+            // a copy: a program that was just written can be too busy to start.
+            let temp = tempfile::tempdir_in(dir).unwrap();
+            let contents = temp.path().join("t.app/Contents");
+            // Where Windows and where macOS would look, the second with all that would make it
+            // usable.
+            fs::create_dir_all(contents.join("MacOS/sh")).unwrap();
+            for file in [
+                "bin/bash", "bin/ls", "bin/grep", "bin/sed", "bin/awk", "bin/find",
+            ] {
+                let file = contents.join("Resources/sh").join(file);
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::os::unix::fs::symlink("/bin/bash", file).unwrap();
+            }
+            let linked = contents.join("MacOS/tests");
+            fs::hard_link(&exe, &linked).unwrap();
+            let name = "integration::tests::linux_never_takes_a_folder_beside_the_program";
+            let out = std::process::Command::new(linked)
+                .args(["--exact", name])
+                .output()
+                .unwrap();
+            let shown = String::from_utf8_lossy(&out.stdout);
+            assert!(
+                out.status.success() && shown.contains("1 passed"),
+                "{shown}"
+            );
+            return;
         }
         let shell = system_default();
+        let resources = dir.parent().unwrap().join("Resources");
         assert!(
-            !shell.program.starts_with(&folders[1]),
+            !shell.program.starts_with(&resources),
             "{:?}",
             shell.program
         );
