@@ -9,6 +9,7 @@ mod codex;
 mod find;
 mod mcp;
 mod mcp_claude;
+mod mcp_codex;
 mod process;
 
 use std::io;
@@ -26,6 +27,7 @@ pub use mcp::{
     McpState, McpTarget, NewMcpServer, NewMcpTarget, installed_mcp, installed_mcp_in, mcp_login,
 };
 pub use mcp_claude::ClaudeMcp;
+pub use mcp_codex::CodexMcp;
 
 /// Where account plugins are changed (BH-plug-04).
 pub const ACCOUNT_PLUGINS_URL: &str = "https://claude.ai/customize/plugins/yours";

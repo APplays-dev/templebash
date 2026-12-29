@@ -6,8 +6,8 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use tb_plugins::{
-    ClaudeMcp, Limits, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope, McpServer,
-    McpState, McpTarget, NewMcpServer, NewMcpTarget, PluginError,
+    ClaudeMcp, CodexMcp, Limits, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope,
+    McpServer, McpState, McpTarget, NewMcpServer, NewMcpTarget, PluginError,
 };
 use tempfile::TempDir;
 
@@ -62,6 +62,15 @@ impl Fake {
         ClaudeMcp {
             program: self.program(),
             settings: self.path("settings.json"),
+            folder: Some(self.folder()),
+            limits: Limits::default(),
+        }
+    }
+
+    fn codex(&self) -> CodexMcp {
+        CodexMcp {
+            program: self.program(),
+            config: self.path("config.toml"),
             folder: Some(self.folder()),
             limits: Limits::default(),
         }
@@ -157,6 +166,22 @@ fn servers_are_read_from_the_files_without_any_key() {
     assert_eq!(claude[2].secret_names, ["Authorization"]);
     assert_eq!(claude[3].secret_names, ["TOKEN"]);
 
+    fake.set(
+        "config.toml",
+        "[mcp_servers.c]\ncommand = \"a\"\nargs = [\"SECRET-arg\"]\nenv = { TOKEN = \"SECRET-env\" }\n\
+         env_vars = [\"HOME\"]\n\n[mcp_servers.w]\nurl = \"https://host.test/SECRET-path?k=SECRET-q\"\nenabled = false\n\
+         bearer_token_env_var = \"sk-SECRET\"\n[mcp_servers.w.http_headers]\nX-Key = \"SECRET-h\"\n",
+    );
+    let codex = servers(&fake.codex());
+    assert!(!format!("{codex:?}").contains("SECRET"), "{codex:?}");
+    assert_eq!(codex[0].secret_names, ["TOKEN", "HOME"]);
+    assert_eq!(codex[1].secret_names, ["X-Key", "bearer_token_env_var"]);
+    assert_eq!(
+        (codex[0].enabled, codex[1].enabled),
+        (Some(true), Some(false))
+    );
+    assert_eq!(codex[1].target, web("https://host.test/…"));
+
     assert_eq!(fake.get("calls"), "", "listing started the tool");
 }
 
@@ -165,6 +190,7 @@ fn servers_are_read_from_the_files_without_any_key() {
 fn a_file_that_cannot_be_understood_is_not_an_empty_list() {
     let fake = Fake::new();
     assert_eq!(servers(&fake.claude()), []);
+    assert_eq!(servers(&fake.codex()), []);
     for text in [
         "",
         "[]",
@@ -183,6 +209,24 @@ fn a_file_that_cannot_be_understood_is_not_an_empty_list() {
             .run(&McpAction::Add(new_server("a", McpScope::User))),
     );
     assert_eq!(fake.get("calls"), "");
+
+    for text in [
+        "mcp_servers = 1",
+        "[mcp_servers.a]\nargs = []",
+        "token = \"SECRET",
+    ] {
+        fake.set("config.toml", text);
+        assert_eq!(
+            fake.codex().servers().unwrap(),
+            McpListing::Unknown,
+            "{text:?}"
+        );
+        failed_text(
+            fake.codex()
+                .run(&McpAction::Add(new_server("b", McpScope::User))),
+        );
+        assert_eq!(fake.get("config.toml"), text);
+    }
 }
 
 // Bugs: a key is passed as an argument or printed by Debug; a local server is added from the
@@ -260,6 +304,49 @@ fn a_name_that_is_an_option_never_reaches_the_tool() {
     assert_eq!(fake.get("calls"), "");
 }
 
+// Bug: a change to config.toml loses what it did not name.
+#[test]
+fn codex_changes_keep_the_rest_of_the_config() {
+    let fake = Fake::new();
+    let before = "# my settings\n\n# about a\n[mcp_servers.a]\ncommand = \"a\"\n\n\
+                  # about plugins\n[plugins.\"x@y\"]\nenabled = true # why\n";
+    fake.set("config.toml", before);
+    let codex = fake.codex();
+    codex
+        .run(&McpAction::Add(new_server("b", McpScope::User)))
+        .unwrap();
+    let added = fake.get("config.toml");
+    for part in before.split("\n\n") {
+        assert!(added.contains(part.trim_end()), "{part:?} lost:\n{added}");
+    }
+    assert!(added.contains("[mcp_servers.b]"), "{added}");
+
+    codex.run(&McpAction::Disable("b".into())).unwrap();
+    assert_eq!(servers(&codex)[1].enabled, Some(false));
+    codex.run(&McpAction::Enable("b".into())).unwrap();
+    assert_eq!(servers(&codex)[1].enabled, Some(true));
+
+    codex
+        .run(&McpAction::Remove {
+            name: "a".into(),
+            scope: McpScope::User,
+        })
+        .unwrap();
+    let left = fake.get("config.toml");
+    assert!(!left.contains("mcp_servers.a]"), "{left}");
+    for kept in ["# my settings", "# about plugins", "enabled = true # why"] {
+        assert!(left.contains(kept), "{kept:?} lost:\n{left}");
+    }
+    assert_eq!(servers(&codex).len(), 1);
+
+    codex
+        .run(&McpAction::Add(new_server("p", McpScope::Project)))
+        .unwrap();
+    assert_eq!(servers(&codex)[1].scope, McpScope::Project);
+    assert_eq!(fake.get("config.toml"), left);
+    assert_eq!(fake.get("calls"), "");
+}
+
 // Bugs: a check's answer is misread; an unknown answer is shown as no servers; a failed check
 // quotes what it listed.
 #[test]
@@ -288,6 +375,18 @@ fn a_check_gives_each_servers_state_and_nothing_else() {
     );
     fake.set("out", "something new");
     assert_eq!(fake.claude().check().unwrap(), McpChecks::Unknown);
+
+    fake.set(
+        "out",
+        r#"[{"name": "a", "auth_status": "not_logged_in"}, {"name": "b"}]"#,
+    );
+    assert_eq!(
+        fake.codex().check().unwrap(),
+        McpChecks::Results(vec![
+            result("a", McpState::NeedsSignIn),
+            result("b", McpState::Other),
+        ])
+    );
 
     fake.set("out", "x: SECRET-listed");
     fake.set("fail", "");

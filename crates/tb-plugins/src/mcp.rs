@@ -6,7 +6,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::{
-    Cancel, ClaudeMcp, Limits, PluginError, Tool, claude_settings, find, safe_name, search_dirs,
+    Cancel, ClaudeMcp, CodexMcp, Limits, PluginError, Tool, claude_settings, codex_config, find,
+    safe_name, search_dirs,
 };
 
 /// Where new servers can be found (BH-mcp-11). Opened in the browser, never contacted.
@@ -145,23 +146,33 @@ pub trait McpAdapter: Send {
 
 /// The adapters of this computer's tools, for a view in `folder`.
 pub fn installed_mcp(folder: Option<PathBuf>) -> Vec<Box<dyn McpAdapter>> {
-    installed_mcp_in(&search_dirs(), claude_settings(), folder)
+    installed_mcp_in(&search_dirs(), claude_settings(), codex_config(), folder)
 }
 
-/// Claude is always there, and says `NotInstalled` when it is missing.
+/// Claude is always there, and says `NotInstalled` when it is missing. Codex is there only
+/// when installed (BR-mcp-03).
 pub fn installed_mcp_in(
     dirs: &[PathBuf],
     claude_settings: PathBuf,
+    codex_config: PathBuf,
     folder: Option<PathBuf>,
 ) -> Vec<Box<dyn McpAdapter>> {
     // A relative folder would be read from wherever this program happens to run.
     let folder = folder.filter(|f| f.is_absolute());
-    let adapters: Vec<Box<dyn McpAdapter>> = vec![Box::new(ClaudeMcp {
+    let mut adapters: Vec<Box<dyn McpAdapter>> = vec![Box::new(ClaudeMcp {
         program: find::find("claude", dirs).unwrap_or_default(),
         settings: claude_settings,
-        folder,
+        folder: folder.clone(),
         limits: Limits::default(),
     })];
+    if let Some(program) = find::find("codex", dirs) {
+        adapters.push(Box::new(CodexMcp {
+            program,
+            config: codex_config,
+            folder,
+            limits: Limits::default(),
+        }));
+    }
     adapters
 }
 

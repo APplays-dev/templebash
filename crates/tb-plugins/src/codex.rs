@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use toml_edit::{DocumentMut, Item, Table, value};
+use toml_edit::{DocumentMut, Item, Table, TableLike, value};
 
 use crate::catalog::{added, change_marketplace, parse_catalog};
 use crate::{
@@ -186,34 +186,28 @@ impl PluginAdapter for Codex {
 
 /// Writes `enabled` under `[plugins."<id>"]` and leaves everything else as it was.
 fn set_enabled(config: &Path, id: &str, enabled: bool) -> Result<(), PluginError> {
-    // A link, as dotfile managers make, stays a link.
-    let config = fs::canonicalize(config).unwrap_or_else(|_| config.to_owned());
-    let text = match fs::read_to_string(&config) {
-        Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e.into()),
-    };
-    let mut document: DocumentMut = text
-        .parse()
-        // Only the line number: the line itself can hold a token.
-        .map_err(|e: toml_edit::TomlError| {
-            let start = e.span().map_or(0, |span| span.start);
-            let line = text.bytes().take(start).filter(|b| *b == b'\n').count() + 1;
-            refused(&config, &format!("line {line}: {}", e.message()))
-        })?;
+    edit(config, |document| {
+        let plugins = document.entry("plugins").or_insert_with(implicit_table);
+        let entry = plugins
+            .as_table_like_mut()
+            .ok_or("`plugins` is not a table")?
+            .entry(id)
+            .or_insert_with(toml_edit::table)
+            .as_table_like_mut()
+            .ok_or("the plugin's entry is not a table")?;
+        put_enabled(entry, enabled);
+        Ok(())
+    })
+}
 
-    let plugins = document.entry("plugins").or_insert_with(|| {
-        let mut table = Table::new();
-        table.set_implicit(true);
-        Item::Table(table)
-    });
-    let entry = plugins
-        .as_table_like_mut()
-        .ok_or_else(|| refused(&config, "`plugins` is not a table"))?
-        .entry(id)
-        .or_insert_with(toml_edit::table)
-        .as_table_like_mut()
-        .ok_or_else(|| refused(&config, "the plugin's entry is not a table"))?;
+/// A table that is not printed by itself, only as part of its sub-tables' names.
+pub(crate) fn implicit_table() -> Item {
+    let mut table = Table::new();
+    table.set_implicit(true);
+    Item::Table(table)
+}
+
+pub(crate) fn put_enabled(entry: &mut dyn TableLike, enabled: bool) {
     match entry.get_mut("enabled").and_then(Item::as_value_mut) {
         Some(old) => {
             // Keeps a comment on the same line.
@@ -225,7 +219,33 @@ fn set_enabled(config: &Path, id: &str, enabled: bool) -> Result<(), PluginError
             entry.insert("enabled", value(enabled));
         }
     }
+}
 
+/// The document in `text`, or why it cannot be read.
+pub(crate) fn parse_config(text: &str) -> Result<DocumentMut, String> {
+    text.parse()
+        // Only the line number: the line itself can hold a token.
+        .map_err(|e: toml_edit::TomlError| {
+            let start = e.span().map_or(0, |span| span.start);
+            let line = text.bytes().take(start).filter(|b| *b == b'\n').count() + 1;
+            format!("line {line}: {}", e.message())
+        })
+}
+
+/// Changes a `config.toml` and keeps everything the change does not name.
+pub(crate) fn edit(
+    config: &Path,
+    change: impl FnOnce(&mut DocumentMut) -> Result<(), &'static str>,
+) -> Result<(), PluginError> {
+    // A link, as dotfile managers make, stays a link.
+    let config = fs::canonicalize(config).unwrap_or_else(|_| config.to_owned());
+    let text = match fs::read_to_string(&config) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e.into()),
+    };
+    let mut document = parse_config(&text).map_err(|why| refused(&config, &why))?;
+    change(&mut document).map_err(|why| refused(&config, why))?;
     replace(&config, document.to_string().as_bytes())?;
     Ok(())
 }
