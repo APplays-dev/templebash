@@ -1,4 +1,4 @@
-//! The pick list shown before a plugin is added: which agents get it (BH-plug-19).
+//! The pick list of agents, and the page that shows it before a plugin is added (BH-plug-19).
 
 use tb_plugins::{PluginAction, Tool, agent};
 
@@ -35,12 +35,27 @@ impl Targets {
         }
     }
 
+    /// The agents as rows, each with its box.
+    pub fn list(&self, page: &mut Content) {
+        for row in &self.rows {
+            let label = format!("{} {}", tick_box(row.ticked), tool_name(row.tool));
+            page.row(RowId::Target(row.tool), label);
+        }
+    }
+
+    pub fn ticked(&self) -> impl Iterator<Item = Tool> {
+        self.rows.iter().filter(|r| r.ticked).map(|r| r.tool)
+    }
+
     /// `None` while nothing is ticked.
     pub fn picked(&self) -> Option<Vec<Tool>> {
-        let ticked = self.rows.iter().filter(|r| r.ticked);
-        let tools: Vec<Tool> = ticked.map(|r| r.tool).collect();
+        let tools: Vec<Tool> = self.ticked().collect();
         (!tools.is_empty()).then_some(tools)
     }
+}
+
+pub(super) fn tick_box(ticked: bool) -> &'static str {
+    if ticked { "[x]" } else { "[ ]" }
 }
 
 /// Plugins can be added to it from here.
@@ -90,11 +105,7 @@ impl Library {
         let offer = self.sides.iter().find_map(|s| self.offer(s.tool, id));
         let name = offer.map_or(id, |o| &o.name);
         page.text(Tone::Head, format!("Add {name}: to which agents?"));
-        for row in &targets.rows {
-            let tick = if row.ticked { 'x' } else { ' ' };
-            let label = format!("[{tick}] {}", tool_name(row.tool));
-            page.row(RowId::Target(row.tool), label);
-        }
+        targets.list(page);
         let mut waiting = false;
         for side in &self.sides {
             if takes_plugins(side) && matches!(side.offers, Load::Waiting) {
