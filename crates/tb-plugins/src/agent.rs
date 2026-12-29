@@ -134,9 +134,12 @@ const YES: Support = Support::Here(());
 /// The servers of an agent added in 0.6.0: the user's own settings, changed in its file.
 macro_rules! user_mcp {
     ($name:literal, $kinds:expr) => {
+        user_mcp!($name, $kinds, headers: false)
+    };
+    ($name:literal, $kinds:expr, headers: $headers:literal) => {
         Support::Here(McpSupport {
             kinds: $kinds,
-            headers: false,
+            headers: $headers,
             scopes: &[McpScope::User],
             on_off: Support::Elsewhere(concat!("do it in ", $name)),
             check: Support::Elsewhere(concat!("in ", $name)),
@@ -168,6 +171,7 @@ macro_rules! missing {
     };
 }
 
+// Checked on the real programs on 2026-12-30: `grok` 2.0.15 and `cursor-agent` 2026.12.04.
 static AGENTS: [Agent; 8] = [
     Agent {
         tool: Tool::Claude,
@@ -227,7 +231,11 @@ static AGENTS: [Agent; 8] = [
         programs: &["grok"],
         missing: missing!("Grok"),
         plugins: Support::Elsewhere("in Grok"),
-        mcp: user_mcp!("Grok", &[McpKind::Command]),
+        mcp: user_mcp!(
+            "Grok",
+            &[McpKind::Command, McpKind::Http, McpKind::Sse],
+            headers: true
+        ),
         skills: Support::Elsewhere("in Grok"),
     },
     Agent {
@@ -290,10 +298,10 @@ static AGENTS: [Agent; 8] = [
         tool: Tool::Cursor,
         name: "Cursor",
         word: "cursor",
-        programs: &[],
+        programs: &["cursor-agent"],
         missing: missing!("Cursor"),
         plugins: Support::Elsewhere("in Cursor"),
-        mcp: Support::Elsewhere("in Cursor"),
+        mcp: user_mcp!("Cursor", &[McpKind::Command, McpKind::Http]),
         skills: Support::Elsewhere("in Cursor"),
     },
 ];

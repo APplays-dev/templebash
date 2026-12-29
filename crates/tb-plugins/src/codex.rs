@@ -1,7 +1,5 @@
 //! `codex plugin`, and the `config.toml` entry that turns a plugin on or off.
 
-use std::fs;
-use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -10,11 +8,10 @@ use toml_edit::{DocumentMut, Item, Table, TableLike, value};
 use crate::catalog::{
     added, change_marketplace, credentials, parse_catalog, shown_source, without_credentials,
 };
-use crate::mcp::read;
 use crate::process::{Call, run_with};
 use crate::{
     Catalog, Limits, Listing, Marketplace, MarketplaceAction, Marketplaces, Origin, Plugin,
-    PluginAction, PluginAdapter, PluginError, Tool, change, process,
+    PluginAction, PluginAdapter, PluginError, Tool, change, process, saved_file,
 };
 
 pub struct Codex {
@@ -244,49 +241,30 @@ pub(crate) fn parse_config(text: &str) -> Result<DocumentMut, String> {
         })
 }
 
-/// Changes a `config.toml` and keeps everything the change does not name. When another program
-/// writes the file meanwhile, the change is made again on what it wrote, once.
+/// Changes a `config.toml` and keeps everything the change does not name, line endings too.
 pub(crate) fn edit(
     config: &Path,
     mut change: impl FnMut(&mut DocumentMut) -> Result<(), &'static str>,
 ) -> Result<(), PluginError> {
-    // A link, as dotfile managers make, stays a link.
-    let config = fs::canonicalize(config).unwrap_or_else(|_| config.to_owned());
-    for _ in 0..2 {
-        let text = read(&config)?.unwrap_or_default();
-        let mut document = parse_config(&text).map_err(|why| refused(&config, &why))?;
-        change(&mut document).map_err(|why| refused(&config, why))?;
-        if replace(&config, &text, document.to_string().as_bytes())? {
-            return Ok(());
-        }
-    }
-    let why = "another program keeps writing it; try again";
-    Err(refused(&config, why))
-}
-
-fn refused(config: &Path, why: &str) -> PluginError {
-    PluginError::Failed(format!("{} was not changed: {why}", config.display()))
-}
-
-/// Writes the whole new file beside the old one, then swaps them. False, with nothing changed,
-/// when the old one no longer holds `before`.
-fn replace(path: &Path, before: &str, bytes: &[u8]) -> io::Result<bool> {
-    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    let mut new = tempfile::NamedTempFile::new_in(folder)?;
-    new.write_all(bytes)?;
-    if let Ok(old) = fs::metadata(path) {
-        new.as_file().set_permissions(old.permissions())?;
-    }
-    new.as_file().sync_all()?;
-    if read(path)?.unwrap_or_default() != before {
-        return Ok(false);
-    }
-    new.persist(path)?;
-    Ok(true)
+    saved_file::edit(config, |text| {
+        let mut document = parse_config(text).map_err(|why| saved_file::refused(config, &why))?;
+        change(&mut document).map_err(|why| saved_file::refused(config, why))?;
+        let new = document.to_string();
+        // `toml_edit` writes every line ending as `\n`.
+        let windows =
+            text.contains("\r\n") && text.matches('\n').count() == text.matches("\r\n").count();
+        Ok(if windows {
+            new.replace("\r\n", "\n").replace('\n', "\r\n")
+        } else {
+            new
+        })
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     // Bug: what another program writes between the read and the swap is lost.

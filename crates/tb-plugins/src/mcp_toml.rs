@@ -1,5 +1,7 @@
-//! Servers kept as `[mcp_servers]` in a TOML file: Codex's, with its `codex mcp list`.
+//! Servers kept as `[mcp_servers]` in a TOML file: Codex's, with its `codex mcp list`, and
+//! Grok's. One code reads and writes both; what differs is in [`Dialect`].
 
+use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,7 +14,7 @@ use crate::mcp::{Raw, Read, Saved, change, checked, listing, read};
 use crate::process::{Call, run_with};
 use crate::{
     Cancel, Limits, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope, McpState,
-    NewMcpTarget, PluginError, Tool, agent, holds,
+    NewMcpTarget, PluginError, Tool, WebTransport, agent, holds,
 };
 
 pub struct CodexMcp {
@@ -22,6 +24,54 @@ pub struct CodexMcp {
     /// The view's folder, whose `.codex/config.toml` holds the project's servers.
     pub folder: Option<PathBuf>,
     pub limits: Limits,
+}
+
+/// What differs between the agents that keep `[mcp_servers]`.
+#[derive(Clone, Copy)]
+struct Dialect {
+    tool: Tool,
+    /// The key of a web server's headers.
+    headers: &'static str,
+    /// The value of `type` on an SSE server; `None` when it is not offered.
+    sse: Option<&'static str>,
+    /// Whether templebash turns its servers on and off.
+    on_off: bool,
+    /// A list at the top of the file that also turns servers off, by name.
+    off_list: Option<&'static str>,
+}
+
+const CODEX: Dialect = Dialect {
+    tool: Tool::Codex,
+    headers: "http_headers",
+    sse: None,
+    on_off: true,
+    off_list: None,
+};
+
+/// Checked with `grok` 2.0.15.
+const GROK: Dialect = Dialect {
+    tool: Tool::Grok,
+    headers: "headers",
+    sse: Some("sse"),
+    on_off: false,
+    off_list: Some("disabled_mcp_servers"),
+};
+
+/// Grok, which is offered the user's own servers only.
+struct GrokMcp {
+    program: PathBuf,
+    /// `~/.grok/config.toml`.
+    config: PathBuf,
+    limits: Limits,
+}
+
+/// One agent's files.
+struct Files<'a> {
+    dialect: Dialect,
+    program: &'a Path,
+    config: &'a Path,
+    folder: Option<&'a Path>,
+    limits: &'a Limits,
 }
 
 /// The adapter of an agent whose servers are in a TOML file; `None` for any other agent.
@@ -38,8 +88,22 @@ pub(crate) fn adapter(
             folder,
             limits: Limits::default(),
         })),
+        Tool::Grok => Some(Box::new(GrokMcp {
+            program,
+            config: grok_config()?,
+            limits: Limits::default(),
+        })),
         _ => None,
     }
+}
+
+/// Grok's `config.toml`, in `GROK_HOME` when that is set, as Grok does it.
+fn grok_config() -> Option<PathBuf> {
+    env::var_os("GROK_HOME")
+        .map(PathBuf::from)
+        .or_else(|| env::home_dir().map(|home| home.join(".grok")))
+        .filter(|folder| folder.is_absolute())
+        .map(|folder| folder.join("config.toml"))
 }
 
 /// `None` for anything but text.
@@ -63,7 +127,7 @@ fn variable(name: &str) -> bool {
 }
 
 /// `None` when the entry cannot be understood.
-fn entry(name: &str, scope: McpScope, table: &dyn TableLike) -> Option<Saved> {
+fn entry(dialect: Dialect, name: &str, scope: McpScope, table: &dyn TableLike) -> Option<Saved> {
     let optional = |key| match table.get(key) {
         Some(item) => text(item).map(Some),
         None => Some(None),
@@ -77,7 +141,7 @@ fn entry(name: &str, scope: McpScope, table: &dyn TableLike) -> Option<Saved> {
         None => Vec::new(),
     };
     let mut values = pairs(table.get("env"))?;
-    values.extend(pairs(table.get("http_headers"))?);
+    values.extend(pairs(table.get(dialect.headers))?);
     // These take their values from the environment: the file holds names only.
     let mut names: Vec<String> = pairs(table.get("env_http_headers"))?
         .into_iter()
@@ -110,11 +174,17 @@ fn entry(name: &str, scope: McpScope, table: &dyn TableLike) -> Option<Saved> {
         values,
         names,
     };
-    Saved::new(name, scope, Some(enabled), raw)
+    // Screens offer to turn on or off whatever has a state here.
+    Saved::new(name, scope, dialect.on_off.then_some(enabled), raw)
 }
 
 /// Adds the file's servers. `None` when the file cannot be understood.
-fn take(all: &mut Vec<Saved>, scope: McpScope, path: &Path) -> Result<Option<()>, PluginError> {
+fn take(
+    dialect: Dialect,
+    all: &mut Vec<Saved>,
+    scope: McpScope,
+    path: &Path,
+) -> Result<Option<()>, PluginError> {
     let text = match read(path) {
         Ok(Some(text)) => text,
         Ok(None) => return Ok(Some(())),
@@ -131,7 +201,8 @@ fn take(all: &mut Vec<Saved>, scope: McpScope, path: &Path) -> Result<Option<()>
         return Ok(None);
     };
     for (name, item) in servers.iter() {
-        let Some(saved) = item.as_table_like().and_then(|t| entry(name, scope, t)) else {
+        let table = item.as_table_like();
+        let Some(saved) = table.and_then(|t| entry(dialect, name, scope, t)) else {
             return Ok(None);
         };
         all.push(saved);
@@ -148,7 +219,7 @@ fn strings(pairs: &[(String, String)]) -> Item {
 }
 
 /// The new server's own table.
-fn definition(target: &NewMcpTarget) -> Table {
+fn definition(dialect: Dialect, target: &NewMcpTarget) -> Table {
     let mut table = Table::new();
     match target {
         NewMcpTarget::Command { program, args, env } => {
@@ -160,13 +231,20 @@ fn definition(target: &NewMcpTarget) -> Table {
                 table.insert("env", strings(env));
             }
         }
-        // `run` has refused SSE, which is not offered for Codex.
+        // `run` has refused SSE where it is not offered.
         NewMcpTarget::Web {
-            address, headers, ..
+            transport,
+            address,
+            headers,
         } => {
             table.insert("url", value(address.as_str()));
+            if *transport == WebTransport::Sse
+                && let Some(kind) = dialect.sse
+            {
+                table.insert("type", value(kind));
+            }
             if !headers.is_empty() {
-                table.insert("http_headers", strings(headers));
+                table.insert(dialect.headers, strings(headers));
             }
         }
     }
@@ -235,6 +313,25 @@ fn remove(document: &mut DocumentMut, name: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Takes `name` out of the list that turns servers off, so that a server added under it is on.
+fn forget_off(document: &mut DocumentMut, list: &str, name: &str) {
+    let Some(off) = document.get_mut(list).and_then(Item::as_array_mut) else {
+        return;
+    };
+    let named = |off: &Array| off.iter().position(|v| v.as_str() == Some(name));
+    let mut found = named(off);
+    while let Some(at) = found {
+        let gone = off.remove(at);
+        // The new first one takes the old one's spacing.
+        if at == 0
+            && let Some(first) = off.get_mut(0)
+        {
+            *first.decor_mut() = gone.decor().clone();
+        }
+        found = named(off);
+    }
+}
+
 /// What one server of `codex mcp list --json` says about itself.
 #[derive(Deserialize)]
 struct Listed {
@@ -260,21 +357,21 @@ fn parse_checks(text: &str) -> McpChecks {
     )
 }
 
-impl CodexMcp {
+impl Files<'_> {
     /// The project's file. `None` with no folder, or when it is the user's own file.
     fn project_config(&self) -> Option<PathBuf> {
         let path = self.folder.as_ref()?.join(".codex").join("config.toml");
         let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_owned());
-        (real(&path) != real(&self.config)).then_some(path)
+        (real(&path) != real(self.config)).then_some(path)
     }
 
     fn saved(&self) -> Read {
         let mut all = Vec::new();
-        if take(&mut all, McpScope::User, &self.config)?.is_none() {
+        if take(self.dialect, &mut all, McpScope::User, self.config)?.is_none() {
             return Ok(None);
         }
         if let Some(project) = self.project_config()
-            && take(&mut all, McpScope::Project, &project)?.is_none()
+            && take(self.dialect, &mut all, McpScope::Project, &project)?.is_none()
         {
             return Ok(None);
         }
@@ -285,55 +382,34 @@ impl CodexMcp {
         if self.program.is_file() {
             Ok(())
         } else {
-            Err(PluginError::NotInstalled(Tool::Codex))
+            Err(PluginError::NotInstalled(self.dialect.tool))
         }
     }
 
     fn file_of(&self, scope: McpScope) -> Result<PathBuf, PluginError> {
         match scope {
-            McpScope::User => Ok(self.config.clone()),
+            McpScope::User => Ok(self.config.to_owned()),
             McpScope::Project => self.project_config().ok_or_else(|| {
                 PluginError::Failed("this folder has no project settings of its own".to_owned())
             }),
-            McpScope::Local => Err(PluginError::Unsupported(Tool::Codex)),
+            McpScope::Local => Err(PluginError::Unsupported(self.dialect.tool)),
         }
-    }
-}
-
-impl McpAdapter for CodexMcp {
-    fn tool(&self) -> Tool {
-        Tool::Codex
-    }
-
-    fn canceller(&self) -> Cancel {
-        self.limits.cancel.clone()
-    }
-
-    fn servers(&self) -> Result<McpListing, PluginError> {
-        self.installed()?;
-        listing(self.saved())
-    }
-
-    fn check(&self) -> Result<McpChecks, PluginError> {
-        checked(self.saved(), |keys| {
-            let call = Call {
-                folder: self.folder.as_deref(),
-                hide: keys,
-                private_output: true,
-                ..Call::default()
-            };
-            let args = &["mcp", "list", "--json"];
-            run_with(Tool::Codex, &self.program, args, &self.limits, call)
-        })
-        .map(|text| parse_checks(&text))
     }
 
     fn run(&self, action: &McpAction) -> Result<(), PluginError> {
         self.installed()?;
-        // Codex has no local scope.
-        if let McpAction::Add(new) = action {
-            holds(agent(Tool::Codex), &new.target).map_err(PluginError::Failed)?;
-            self.file_of(new.scope)?;
+        let dialect = self.dialect;
+        // Neither has a local scope.
+        match action {
+            McpAction::Add(new) => {
+                holds(agent(dialect.tool), &new.target).map_err(PluginError::Failed)?;
+                self.file_of(new.scope)?;
+            }
+            McpAction::Remove { .. } => {}
+            McpAction::Enable(_) | McpAction::Disable(_) if !dialect.on_off => {
+                return Err(PluginError::Unsupported(dialect.tool));
+            }
+            McpAction::Enable(_) | McpAction::Disable(_) => {}
         }
         change(
             || self.saved(),
@@ -348,6 +424,13 @@ impl McpAdapter for CodexMcp {
                     fs::create_dir_all(folder)?;
                 }
                 edit(&file, |document| {
+                    if let Some(list) = dialect.off_list {
+                        match action {
+                            McpAction::Add(new) => forget_off(document, list, &new.name),
+                            McpAction::Remove { name, .. } => forget_off(document, list, name),
+                            McpAction::Enable(_) | McpAction::Disable(_) => {}
+                        }
+                    }
                     let (name, enabled) = match action {
                         McpAction::Add(new) => {
                             document
@@ -355,7 +438,7 @@ impl McpAdapter for CodexMcp {
                                 .or_insert_with(implicit_table)
                                 .as_table_like_mut()
                                 .ok_or("`mcp_servers` is not a table")?
-                                .insert(&new.name, Item::Table(definition(&new.target)));
+                                .insert(&new.name, Item::Table(definition(dialect, &new.target)));
                             return Ok(());
                         }
                         McpAction::Remove { name, .. } => return remove(document, name),
@@ -372,5 +455,165 @@ impl McpAdapter for CodexMcp {
                 })
             },
         )
+    }
+}
+
+impl CodexMcp {
+    fn files(&self) -> Files<'_> {
+        Files {
+            dialect: CODEX,
+            program: &self.program,
+            config: &self.config,
+            folder: self.folder.as_deref(),
+            limits: &self.limits,
+        }
+    }
+}
+
+impl McpAdapter for CodexMcp {
+    fn tool(&self) -> Tool {
+        Tool::Codex
+    }
+
+    fn canceller(&self) -> Cancel {
+        self.limits.cancel.clone()
+    }
+
+    fn servers(&self) -> Result<McpListing, PluginError> {
+        let files = self.files();
+        files.installed()?;
+        listing(files.saved())
+    }
+
+    fn check(&self) -> Result<McpChecks, PluginError> {
+        checked(self.files().saved(), |keys| {
+            let call = Call {
+                folder: self.folder.as_deref(),
+                hide: keys,
+                private_output: true,
+                ..Call::default()
+            };
+            let args = &["mcp", "list", "--json"];
+            run_with(Tool::Codex, &self.program, args, &self.limits, call)
+        })
+        .map(|text| parse_checks(&text))
+    }
+
+    fn run(&self, action: &McpAction) -> Result<(), PluginError> {
+        self.files().run(action)
+    }
+}
+
+impl GrokMcp {
+    fn files(&self) -> Files<'_> {
+        Files {
+            dialect: GROK,
+            program: &self.program,
+            config: &self.config,
+            folder: None,
+            limits: &self.limits,
+        }
+    }
+}
+
+impl McpAdapter for GrokMcp {
+    fn tool(&self) -> Tool {
+        Tool::Grok
+    }
+
+    fn canceller(&self) -> Cancel {
+        self.limits.cancel.clone()
+    }
+
+    fn servers(&self) -> Result<McpListing, PluginError> {
+        let files = self.files();
+        files.installed()?;
+        listing(files.saved())
+    }
+
+    fn check(&self) -> Result<McpChecks, PluginError> {
+        Err(PluginError::Unsupported(Tool::Grok))
+    }
+
+    fn run(&self, action: &McpAction) -> Result<(), PluginError> {
+        self.files().run(action)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{McpServer, NewMcpServer};
+
+    fn servers(adapter: &dyn McpAdapter) -> Vec<McpServer> {
+        match adapter.servers().unwrap() {
+            McpListing::Servers(all) => all,
+            McpListing::Unknown => panic!("unknown"),
+        }
+    }
+
+    // Bugs: a Grok server is written as Codex would; one added under a name that Grok has turned
+    // off stays off; other text changes; a button to turn it off is offered.
+    #[test]
+    fn grok_adds_and_removes_in_its_own_form() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("grok");
+        fs::write(&program, "").unwrap();
+        let grok = GrokMcp {
+            program,
+            config: dir.path().join("config.toml"),
+            limits: Limits::default(),
+        };
+        let before = "# mine\nmodel = \"x\"\ndisabled_mcp_servers = [\"web\", \"other\"]\n\n\
+            [mcp_servers.old]\ncommand = \"run\"\n\n[mcp_servers.old.env]\nKEY = \"secret-old\"\n";
+        fs::write(&grok.config, before).unwrap();
+        grok.run(&McpAction::Add(NewMcpServer {
+            name: "web".to_owned(),
+            scope: McpScope::User,
+            target: NewMcpTarget::Web {
+                transport: WebTransport::Sse,
+                address: "https://host.test/sse".to_owned(),
+                headers: vec![("X-Key".to_owned(), "secret-new".to_owned())],
+            },
+        }))
+        .unwrap();
+        let kept = before.replace("\"web\", ", "");
+        let added = "\n[mcp_servers.web]\nurl = \"https://host.test/sse\"\ntype = \"sse\"\n\
+            headers = { X-Key = \"secret-new\" }\n";
+        assert_eq!(
+            fs::read_to_string(&grok.config).unwrap(),
+            kept.clone() + added
+        );
+        let listed = servers(&grok);
+        assert_eq!(listed.len(), 2);
+        assert!(listed.iter().all(|s| s.enabled.is_none()));
+        assert!(!format!("{listed:?}").contains("secret-"), "{listed:?}");
+        assert!(grok.run(&McpAction::Disable("web".to_owned())).is_err());
+
+        grok.run(&McpAction::Remove {
+            name: "web".to_owned(),
+            scope: McpScope::User,
+        })
+        .unwrap();
+        assert_eq!(fs::read_to_string(&grok.config).unwrap(), kept);
+    }
+
+    // Bug: a change turns every Windows line ending of the file into a Unix one.
+    #[test]
+    fn a_config_with_windows_line_endings_keeps_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("codex");
+        fs::write(&program, "").unwrap();
+        let codex = CodexMcp {
+            program,
+            config: dir.path().join("config.toml"),
+            folder: None,
+            limits: Limits::default(),
+        };
+        let before = "model = \"x\"\r\n\r\n[mcp_servers.old]\r\ncommand = \"run\"\r\n";
+        fs::write(&codex.config, before).unwrap();
+        codex.run(&McpAction::Disable("old".to_owned())).unwrap();
+        let after = fs::read_to_string(&codex.config).unwrap();
+        assert_eq!(after, format!("{before}enabled = false\r\n"));
     }
 }
