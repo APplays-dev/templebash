@@ -152,24 +152,3 @@ fn a_screen_over_an_ended_shell_is_left_only_after_its_change() {
         w.effects.contains(&Effect::CloseWindow)
     });
 }
-
-#[test]
-fn shots_close() {
-    for (cols, rows) in [(80, 22), (40, 18)] {
-        let size = GridSize::new(cols, rows);
-        let (mut window, _go) = open();
-        window.terminal.resize(size);
-        window.act(Action::SplitRight);
-        start_a_change(&mut window);
-        for name in ["q01-close-view", "q02-close-window"] {
-            if name == "q01-close-view" {
-                window.act(Action::CloseView);
-            } else {
-                window.terminal.request_close();
-            }
-            let (_, q) = window.terminal.question().unwrap();
-            crate::library::shots_tmp::save(name, q.grid.size(), &q.grid);
-            window.press(Key::Char('n'), Modifiers::empty(), Some("n"));
-        }
-    }
-}
