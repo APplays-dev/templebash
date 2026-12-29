@@ -14,7 +14,7 @@ mod state;
 mod tests;
 mod view;
 
-pub use jobs::{Runner, Tools};
+pub use jobs::{Changes, Runner, Tools};
 use tb_core::geom::GridSize;
 use tb_plugins::{
     Catalog, Listing, MarketplaceAction, Marketplaces, McpAction, McpChecks, McpListing,
@@ -91,6 +91,8 @@ pub struct Library {
     query: Input,
     form: Form,
     busy: Option<Busy>,
+    /// Where leave for a change comes from.
+    changes: Changes,
     /// One line about the last thing done, until the next key or click.
     note: Option<String>,
     jobs: Vec<Job>,
@@ -115,6 +117,7 @@ impl Library {
             query: Input::default(),
             form: Form::default(),
             busy: None,
+            changes: Changes::default(),
             note: None,
             jobs: Vec::new(),
             hits: Vec::new(),
@@ -125,6 +128,11 @@ impl Library {
         library.form.restart(&library.sides);
         library.refresh();
         library
+    }
+
+    /// Makes this screen take turns with all who hold `changes`.
+    pub fn share_changes(&mut self, changes: Changes) {
+        self.changes = changes;
     }
 
     /// What to run now, each only once.

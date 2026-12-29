@@ -341,6 +341,8 @@ impl Library {
                     if Some(index) == chosen_line {
                         for col in 1..cols - 1 {
                             if let Some(cell) = grid.cell_mut(CellPos::new(col, row)) {
+                                // One colour, or the reversed bar takes a shade per column.
+                                cell.fg = TEXT;
                                 cell.attrs |= Attrs::INVERSE;
                             }
                         }
