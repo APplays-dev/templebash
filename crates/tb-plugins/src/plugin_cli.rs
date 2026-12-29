@@ -105,6 +105,18 @@ impl PluginCli {
         }
     }
 
+    /// The commands take a name without its marketplace: with two of that name, the agent could
+    /// change the other one.
+    fn only_one_named(&self, name: &str) -> Result<(), PluginError> {
+        if self.plugins()?.iter().filter(|p| p.name == name).count() < 2 {
+            return Ok(());
+        }
+        let agent = agent(self.tool).name;
+        Err(PluginError::Failed(format!(
+            "{agent} has more than one plugin named {name}. Change it in {agent} itself."
+        )))
+    }
+
     /// Installs `source`, one argument, and confirms it with the list: by `name` when that is
     /// known, otherwise by a plugin that was not there before.
     fn install(&self, source: &str, name: Option<&str>) -> Result<(), PluginError> {
@@ -192,6 +204,16 @@ impl PluginAdapter for PluginCli {
                 // `change` refuses what is not `name@marketplace`.
                 ByName::Bare | ByName::Full => {}
             }
+        }
+        if let (
+            ByName::Full,
+            PluginAction::Remove(id)
+            | PluginAction::Update(id)
+            | PluginAction::Enable(id)
+            | PluginAction::Disable(id),
+        ) = (self.by_name, action)
+        {
+            self.only_one_named(&short_name(id))?;
         }
         change(self, action, |id| match action {
             PluginAction::Add(_) => self.command(&[verb, id]).map(drop),
