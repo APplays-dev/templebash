@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 use tb_settings::{Install, InstallRow, InstallState};
 use tb_term::ShellCommand;
 
+use crate::platform::{decode, no_window};
+
 /// How often a running install is looked at.
 const LOOK: Duration = Duration::from_millis(200);
 /// How much of the end of what an installer wrote is read, and how many lines of it are shown.
@@ -246,13 +248,7 @@ fn spawn(command: &ShellCommand, log: Option<&Path>) -> std::io::Result<Child> {
     if let Some((out, errors)) = file {
         run.stdout(out).stderr(errors);
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        run.creation_flags(CREATE_NO_WINDOW);
-    }
-    run.spawn()
+    no_window(&mut run).spawn()
 }
 
 /// The last lines of what an installer wrote.
@@ -277,21 +273,6 @@ fn tail(log: Option<&Path>) -> String {
         .collect();
     last.reverse();
     last.join("\n")
-}
-
-/// Text as a program wrote it: Windows' own tools such as `wsl` write two bytes a character
-/// (UTF-16), the rest UTF-8.
-pub fn decode(bytes: &[u8]) -> String {
-    let wide = bytes.starts_with(&[0xff, 0xfe]) || bytes.iter().skip(1).step_by(2).any(|&b| b == 0);
-    if !wide {
-        return String::from_utf8_lossy(bytes).into_owned();
-    }
-    let (pairs, _) = bytes.as_chunks::<2>();
-    let units = pairs.iter().map(|&pair| u16::from_le_bytes(pair));
-    char::decode_utf16(units)
-        .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
-        .filter(|&c| c != '\u{feff}')
-        .collect()
 }
 
 /// Without the colour and cursor codes, which only a terminal reads.

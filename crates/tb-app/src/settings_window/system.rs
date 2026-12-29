@@ -9,10 +9,11 @@ use std::thread;
 use tb_core::settings::ShellChoice;
 use tb_settings::ShellEntry;
 
+use crate::platform::{decode, no_window, succeeds};
+
 #[derive(Debug, Default)]
 pub struct Seen {
     pub offer_wsl: bool,
-    /// The shells that were found.
     pub shells: Vec<ShellEntry>,
 }
 
@@ -46,10 +47,9 @@ fn offer_wsl(windows: bool, installed: bool) -> bool {
     windows && !installed
 }
 
-/// `wsl.exe` is on every Windows, so whether it answers is what tells.
+/// `wsl.exe` is on every Windows this app supports, so whether it answers is what tells.
 fn wsl_installed() -> bool {
-    crate::setup::succeeds("wsl.exe", &["--status"])
-        || crate::setup::succeeds("wsl.exe", &["-l", "-q"])
+    succeeds("wsl.exe", &["--status"]) || succeeds("wsl.exe", &["-l", "-q"])
 }
 
 fn entry((name, path): (String, PathBuf)) -> ShellEntry {
@@ -123,13 +123,7 @@ fn wsl_list() -> Vec<u8> {
         .env_remove("WSL_UTF8")
         .stdin(Stdio::null())
         .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    match command.output() {
+    match no_window(&mut command).output() {
         Ok(out) if out.status.success() => out.stdout,
         _ => Vec::new(),
     }
@@ -137,7 +131,7 @@ fn wsl_list() -> Vec<u8> {
 
 /// The names in the list, one a line.
 fn distributions(list: &[u8]) -> Vec<String> {
-    crate::setup::decode(list)
+    decode(list)
         .lines()
         .map(str::trim)
         .filter(|name| !name.is_empty())

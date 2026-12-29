@@ -4,7 +4,6 @@ mod installs;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use tb_core::change::Change;
@@ -12,11 +11,10 @@ use tb_settings::{Claude, Found, Install, InstallRow, Request};
 use tb_store::Store;
 use tb_term::ShellCommand;
 
-use crate::platform;
+use crate::platform::{self, succeeds};
 use crate::terminal::Report;
 use crate::window::Window;
 
-pub use installs::decode;
 use installs::shared;
 use installs::{Task, Then, There};
 
@@ -86,9 +84,7 @@ fn claude_there() -> bool {
 
 fn git_there() -> bool {
     if cfg!(windows) {
-        // Its bash is how tb-term finds it; the folders are for a Git installed a moment ago,
-        // which is not on this program's PATH.
-        let installed = ["ProgramFiles", "LOCALAPPDATA"].iter().any(|root| {
+        let just_installed = ["ProgramFiles", "LOCALAPPDATA"].iter().any(|root| {
             std::env::var_os(root).is_some_and(|root| {
                 let root = PathBuf::from(root);
                 ["Git", r"Programs\Git"]
@@ -96,9 +92,8 @@ fn git_there() -> bool {
                     .any(|git| root.join(git).join(r"cmd\git.exe").is_file())
             })
         });
-        installed
-            || program(&["git.exe"]).is_some()
-            || !ShellCommand::system_default_is_command_prompt()
+        let bash_found = !ShellCommand::system_default_is_command_prompt();
+        just_installed || program(&["git.exe"]).is_some() || bash_found
     } else if cfg!(target_os = "macos") {
         // `/usr/bin/git` only asks for Apple's tools until they are there.
         program(&["git"]).is_some_and(|git| git != Path::new("/usr/bin/git"))
@@ -265,22 +260,6 @@ fn git_in_a_tab(window: &mut Window) {
 
 pub fn rows() -> Vec<InstallRow> {
     shared().rows()
-}
-
-pub fn succeeds(program: &str, arguments: &[&str]) -> bool {
-    let mut command = Command::new(program);
-    command
-        .args(arguments)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    command.status().is_ok_and(|status| status.success())
 }
 
 /// Runs a program of the system with nothing shown. True when it succeeded.
