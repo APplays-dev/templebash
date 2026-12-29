@@ -8,7 +8,7 @@
 
 templebash runs the shell that is already on your computer. Around it you get a start screen made of text art, a `/` command menu, and a Settings window for the parts you would otherwise edit by hand.
 
-**0.5.0 is a pre-release.** The files are not signed. It has been tried by hand only on Linux; automatic tests run on Linux, Windows and macOS. Read the [known limits](#known-limits) before you rely on it.
+**0.6.0 is a pre-release.** The files are not signed. Automatic tests run on Linux, Windows and macOS; the new screens have not been tried by hand yet. Read the [known limits](#known-limits) before you rely on it.
 
 ## Download and install
 
@@ -16,12 +16,12 @@ Download a file from the [releases page](https://github.com/imhasnainizhar/templ
 
 | System | File |
 |---|---|
-| Linux x86_64 | `templebash-0.5.0-linux-x86_64.tar.gz` |
-| Debian and Ubuntu x86_64 | `templebash_0.5.0_amd64.deb` |
-| Windows 10 22H2 or later, x86_64 | `templebash-0.5.0-windows-x86_64-setup.exe` |
-| Windows, without installing | `templebash-0.5.0-windows-x86_64.zip` |
-| macOS 13 or later, Apple silicon and Intel | `templebash-0.5.0-macos-universal.dmg` |
-| macOS, plain zip | `templebash-0.5.0-macos-universal.zip` |
+| Linux x86_64 | `templebash-0.6.0-linux-x86_64.tar.gz` |
+| Debian and Ubuntu x86_64 | `templebash_0.6.0_amd64.deb` |
+| Windows 10 22H2 or later, x86_64 | `templebash-0.6.0-windows-x86_64-setup.exe` |
+| Windows, without installing | `templebash-0.6.0-windows-x86_64.zip` |
+| macOS 13 or later, Apple silicon and Intel | `templebash-0.6.0-macos-universal.dmg` |
+| macOS, plain zip | `templebash-0.6.0-macos-universal.zip` |
 
 **The files are not signed by a paid certificate.** Windows and macOS cannot tell who made them, and warn you the first time. [Check your download](#check-your-download) first.
 
@@ -32,8 +32,8 @@ You need X11 or Wayland. The release notes name the oldest glibc version the fil
 With the `.tar.gz`, these commands install templebash for your user only, under `~/.local`, and add it to your app menu:
 
 ```sh
-tar -xzf templebash-0.5.0-linux-x86_64.tar.gz
-cd templebash-0.5.0-linux-x86_64
+tar -xzf templebash-0.6.0-linux-x86_64.tar.gz
+cd templebash-0.6.0-linux-x86_64
 ./install.sh
 ```
 
@@ -42,13 +42,13 @@ To try it without installing, run `./templebash` in that folder. To remove an in
 With the `.deb`:
 
 ```sh
-sudo apt install ./templebash_0.5.0_amd64.deb
+sudo apt install ./templebash_0.6.0_amd64.deb
 ```
 
 ### Windows
 
 1. For Linux commands, install [Git for Windows](https://git-scm.com/download/win) first.
-2. Run `templebash-0.5.0-windows-x86_64-setup.exe`.
+2. Run `templebash-0.6.0-windows-x86_64-setup.exe`.
 3. When Windows says **Windows protected your PC**, choose **More info**, then **Run anyway**.
 4. Open templebash from the Start menu.
 
@@ -84,7 +84,7 @@ shasum -a 256 -c SHA256SUMS.txt --ignore-missing
 On Windows, in PowerShell, compare the output with the line for your file in `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash .\templebash-0.5.0-windows-x86_64-setup.exe -Algorithm SHA256
+Get-FileHash .\templebash-0.6.0-windows-x86_64-setup.exe -Algorithm SHA256
 ```
 
 ## First steps
@@ -113,7 +113,9 @@ On Windows with WSL, you can run a WSL distribution instead. Pick it in [**Setti
 
 ### Start screen and text art
 
-The start screen shows in the first view of a new window. Six templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
+The start screen shows in the first view of a new window. Twelve templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
+
+A start screen has a wide, a medium and a small size, for windows and splits of different widths. Pick the size in **Layout** and edit it by itself. A size you have not edited follows the wide one. On Linux and macOS the start screen rearranges while you resize.
 
 <p align="center">
   <img src="docs/images/layout-editor.png" width="800" alt="The Layout page of Settings with the start screen as pieces you can drag, the temple art selected">
@@ -145,16 +147,30 @@ To close a tab, click its close mark or middle-click it. To rename one, right-cl
   <img src="docs/images/commands.png" width="800" alt="The command menu open above the prompt, listing commands such as /new, /split right, /theme and /plugins with their shortcuts">
 </p>
 
-The menu needs bash or zsh. It never opens while a program such as `vim` runs, and a path such as `/usr/bin/ls` goes to your shell unchanged.
+The menu works in bash, zsh, Command Prompt and PowerShell. It never opens while a program such as `vim` runs, and a path such as `/usr/bin/ls` goes to your shell unchanged.
 
-### Claude and Codex plugins and MCP servers
+### Plugins, MCP servers and skills of your agents
 
-`/plugins` and `/mcp` turn the view you typed them in into a screen for managing plugins and MCP servers. Add `claude` or `codex` to the command to see one tool. Esc goes back a step and then gives you your shell back, as you left it. Other views keep working meanwhile.
+`/plugins`, `/mcp` and `/skills` turn the view you typed them in into a screen for the coding agents on your computer. Add an agent to the command, such as `/mcp gemini`, to go straight to it. Esc goes back a step and then gives you your shell back, as you left it. Other views keep working meanwhile.
 
-- **Plugins.** Search every marketplace, add, remove, turn on and turn off plugins, update Claude plugins, and add, update and remove marketplaces.
-- **MCP servers.** See the saved servers without starting them, check them, add and remove them, turn Codex servers on and off, and sign in to them. Values of keys are never shown.
+- **Plugins.** See what is installed, search every marketplace, add, remove, update and turn plugins on and off, and manage marketplaces.
+- **MCP servers.** Pick an agent to see its saved servers without starting them. Add a server by filling in a form or pasting JSON, and tick the agents that get it. Values of keys are never shown.
+- **Skills.** See what is installed, and install a skill from a folder or a git address. You see its source and every file first.
 
-templebash drives the Claude Code and Codex on your computer. The setup can install Claude Code; you install Codex yourself, and it appears only once you have. **Claude account: sign in** runs `claude auth login` in a new tab, so templebash never sees your password.
+| Agent | Plugins | MCP servers | Skills |
+|---|---|---|---|
+| Claude Code | yes | yes | yes |
+| Codex | yes, updates in Codex | yes | in Codex |
+| Gemini CLI | by address or folder | yes | yes |
+| Antigravity | by address or folder, updates in Antigravity | yes | yes |
+| Copilot CLI | by address or folder | yes | yes |
+| Grok | in Grok | yes | yes |
+| Devin | in Devin | yes | yes |
+| Cursor | in Cursor | yes | in Cursor |
+
+Marketplaces, checking a server and signing in to it work for Claude Code and Codex. Turning a server on or off works for Codex. For the other agents, the screen says where to do it.
+
+templebash drives the agents on your computer. The setup can install Claude Code; you install the others yourself, and each appears only once you have. **Claude account: sign in** runs `claude auth login` in a new tab, so templebash never sees your password.
 
 ### Also
 
@@ -210,6 +226,11 @@ Change settings in the Settings window. They are saved to `settings.json`.
 
 - The files are unsigned, so Windows and macOS warn you.
 - Windows and macOS have not been tried by hand. Only the automatic tests run there.
+- The `/plugins`, `/mcp`, `/skills` and setup screens have not been tried by hand on any system yet.
+- For Grok and Cursor, only listing, adding and removing MCP servers was tried with the real programs. Gemini CLI, Antigravity, Copilot CLI and Devin follow their documents and were never tried.
+- Servers with headers can be added to Claude Code, Codex and Grok only.
+- A skill cannot come from a private `https` git address. An `ssh` address works. A source with one broken skill is refused whole.
+- On Windows the start screen does not rearrange after a resize. In a shell that does not mark its commands (sh, bash before 4.4 such as the one of macOS, fish before 4), it cannot grow back after a command has run.
 - The released files do not include a built-in Bash or GNU tools yet: their licence check is not done.
 - The installs that the setup starts have been tested only with stand-in programs, not with the real installers.
 - The `/` menu works in bash, zsh, Command Prompt and PowerShell, not in other shells.

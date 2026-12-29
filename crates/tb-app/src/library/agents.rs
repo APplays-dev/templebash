@@ -34,8 +34,8 @@ impl Library {
     pub(super) fn open_agent(&mut self, tool: Tool) {
         self.picked = Some(tool);
         // What was typed for another agent is not for this one.
-        if self.form.tool != Some(tool) {
-            self.form.restart(Some(tool));
+        if self.form.own != Some(tool) {
+            self.restart_form(Some(tool));
         }
         for tab in [Tab::Servers, Tab::Add] {
             self.tabs[tab as usize] = Cursor::default();

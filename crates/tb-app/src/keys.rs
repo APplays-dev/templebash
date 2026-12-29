@@ -40,6 +40,8 @@ pub enum Command {
     Plugins(Option<Tool>),
     /// The same for the MCP servers.
     Mcp(Option<Tool>),
+    /// The same for the skills.
+    Skills(Option<Tool>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,4 +1,4 @@
-//! The plugin and MCP screens over the views (BH-plug-09): which view shows one, what runs for it,
+//! The plugin, MCP and skill screens over the views (BH-plug-09): which view shows one, what runs for it,
 //! and where its keys, paste and clicks go. The view's shell runs on below; nothing goes to it.
 
 use std::cell::RefCell;
@@ -40,7 +40,7 @@ impl Panel {
         for job in library.take_jobs() {
             match job {
                 Job::Open(_) | Job::SignIn | Job::McpSignIn(..) => others.push(job),
-                job @ Job::Change { .. } => {
+                job @ (Job::Change { .. } | Job::Skill(_)) => {
                     self.runner.push_holding(job, library.take_permit());
                 }
                 job => self.runner.push(job),
@@ -126,7 +126,7 @@ impl Terminal {
         self.screens.get(index).map(|p| &p.library)
     }
 
-    /// Turns the focused view into the plugin or MCP screen, for one tool or both.
+    /// Turns the focused view into the plugin, MCP or skill screen, for one agent or all.
     pub(super) fn open_screen(&mut self, page: Page, only: Option<Tool>) {
         let view = self.tabs.panes.focused();
         if self.waits(view) {

@@ -1,9 +1,11 @@
 //! What each screen says and lists. Drawing and input both work from this.
 
-use tb_plugins::{McpScope, McpState, McpTarget, Origin, Plugin, Support, Tool, agent};
+use tb_plugins::{
+    McpScope, McpState, McpTarget, NewMcpTarget, Origin, Plugin, Support, Tool, agent,
+};
 
 use super::state::{
-    Act, Load, RowId, Screen, Side, Step, Tab, new_target_line, target_line, tool_name,
+    Act, Load, RowId, Screen, Side, Step, Tab, new_target_line, scope_in, target_line, tool_name,
 };
 use super::{Library, Page};
 
@@ -18,6 +20,7 @@ const MASK: &str = "••••••••";
 
 const PLUGIN_TABS: [Tab; 3] = [Tab::Installed, Tab::Discover, Tab::Marketplaces];
 const MCP_TABS: [Tab; 2] = [Tab::Servers, Tab::Add];
+const SKILL_TABS: [Tab; 2] = [Tab::Installed, Tab::Add];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tone {
@@ -77,14 +80,14 @@ impl Content {
     }
 
     /// The help of a form's step, or why what was typed will not do.
-    fn help(&mut self, refusal: Option<&str>, help: impl Into<String>) {
+    pub fn help(&mut self, refusal: Option<&str>, help: impl Into<String>) {
         match refusal {
             Some(why) => self.text(Tone::Bad, why),
             None => self.text(Tone::Dim, help),
         }
     }
 
-    fn act(&mut self, act: Act, label: &str) {
+    pub fn act(&mut self, act: Act, label: &str) {
         self.row(RowId::Do(act), label);
     }
 
@@ -162,6 +165,7 @@ impl Library {
         match self.page {
             Page::Plugins => &PLUGIN_TABS,
             Page::Mcp => &MCP_TABS,
+            Page::Skills => &SKILL_TABS,
         }
     }
 
@@ -178,6 +182,7 @@ impl Library {
         }
         match self.stack.last() {
             Some((screen, _)) => self.screen(screen, &mut page),
+            None if self.page == Page::Skills => self.skill_page(&mut page),
             None => match self.tab {
                 Tab::Agents => self.agent_list(&mut page),
                 Tab::Installed => self.installed_list(&mut page),
@@ -208,6 +213,8 @@ impl Library {
                 page.missing(side.tool);
                 continue;
             }
+            let can = agent(side.tool).plugins.here();
+            let marketplaces = can.is_some_and(|c| c.marketplaces.here().is_some());
             page.state(side.tool, "plugins", &side.offers);
             let installed = side.installed.rows();
             // Sorted by name together, so that a plugin keeps its place once it is added.
@@ -240,15 +247,21 @@ impl Library {
             if found.is_empty() && matches!(side.offers, Load::Listed(_)) {
                 page.text(
                     Tone::Dim,
-                    if query.is_empty() {
+                    if !query.is_empty() {
+                        "Nothing matches."
+                    } else if marketplaces {
                         "Nothing to add. Add a marketplace on the Marketplaces tab."
                     } else {
-                        "Nothing matches."
+                        "What it offers cannot be listed from here."
                     },
                 );
             }
             for (_, id, name, about, note) in found {
                 page.columns(id, name, about, note);
+            }
+            if can.is_some_and(|c| c.address.here().is_some()) {
+                let add = format!("+ Add a {} plugin by its address", tool_name(side.tool));
+                page.row(RowId::AddFrom(side.tool), add);
             }
         }
     }
@@ -283,6 +296,15 @@ impl Library {
                 page.missing(side.tool);
                 continue;
             }
+            let plugins = agent(side.tool).plugins.here();
+            if let Some(place) = plugins.and_then(|p| p.marketplaces.elsewhere()) {
+                let name = tool_name(side.tool);
+                page.text(
+                    Tone::Dim,
+                    format!("{name}: marketplaces are managed {place}."),
+                );
+                continue;
+            }
             page.state(side.tool, "marketplaces", &side.sources);
             if matches!(&side.sources, Load::Listed(rows) if rows.is_empty()) {
                 page.text(Tone::Dim, "No marketplace is added.");
@@ -302,6 +324,7 @@ impl Library {
 
     fn server_list(&self, page: &mut Content) {
         page.row(RowId::AddServer, "+ Add a server");
+        page.row(RowId::PasteJson, "+ Add from pasted JSON");
         let mcp = self.picked.and_then(|tool| agent(tool).mcp.here());
         if mcp.is_some_and(|m| m.check.here().is_some()) {
             page.row(RowId::Check, "Check the servers…");
@@ -369,11 +392,27 @@ impl Library {
             }
             Screen::Server(tool, name, scope) => self.server_page(page, *tool, name, *scope),
             Screen::Targets(id, targets) => self.targets_page(page, id, targets),
-            Screen::Confirm { question, .. } => {
+            Screen::Confirm {
+                question, answers, ..
+            } => {
                 page.text(Tone::Plain, question.clone());
-                page.act(Act::No, "Keep");
-                page.act(Act::Yes, "Yes, remove");
+                page.act(Act::No, answers[0]);
+                page.act(Act::Yes, answers[1]);
             }
+            Screen::AddFrom(tool, typed) => {
+                page.field = Some(("From: ", typed.0.clone()));
+                page.text(
+                    Tone::Dim,
+                    format!(
+                        "A plugin for {}: its git address, or a folder's full path.",
+                        tool_name(*tool)
+                    ),
+                );
+            }
+            Screen::Skill(place, name) => self.skill_details(page, place, name),
+            Screen::SkillPick(staged) => staged.list(page),
+            Screen::SkillPreview(staged, name) => staged.preview(page, name),
+            Screen::SkillTargets(to) => self.skill_targets_page(page, to),
             Screen::SignIn => {
                 page.text(Tone::Plain, SIGN_IN_NOTICE);
                 page.act(Act::No, "Not now");
@@ -396,8 +435,8 @@ impl Library {
             }
             Screen::Results { what, results } => {
                 page.text(Tone::Plain, what.clone());
-                for (tool, result) in results {
-                    page.text(Tone::Head, tool_name(*tool));
+                for (name, result) in results {
+                    page.text(Tone::Head, name.clone());
                     match result {
                         Ok(()) => page.text(Tone::Plain, "Done."),
                         Err(why) => page.text(Tone::Bad, why.clone()),
@@ -522,6 +561,52 @@ impl Library {
         }
     }
 
+    /// The server as it will be added, and to which agents.
+    fn review(&self, page: &mut Content, pair: &str) {
+        let form = &self.form;
+        if form.takers().is_empty() {
+            page.text(Tone::Bad, "None of the ticked agents can get it.");
+        } else {
+            page.row(RowId::Choice(REVIEW_ADD), "Add the server");
+        }
+        if form.web {
+            let (now, other) = if form.sse {
+                ("SSE", "HTTP")
+            } else {
+                ("HTTP", "SSE")
+            };
+            let label = format!("Reached by {now}: change to {other}");
+            page.row(RowId::Choice(REVIEW_SSE), label);
+        }
+        if form.pasted.more() {
+            page.row(RowId::Choice(REVIEW_SKIP), "Skip this server");
+        }
+        let server = form.server();
+        for tool in form.targets.ticked() {
+            let name = tool_name(tool);
+            if form.added.contains(&tool) {
+                page.text(Tone::Dim, format!("{name}: it has the server now."));
+            } else if let Some(why) = form.cannot(tool) {
+                page.text(Tone::Bad, format!("{why}. It is left out."));
+            } else {
+                let place = scope_about(scope_in(tool, server.scope));
+                page.text(Tone::Dim, format!("{name}: applies to {place}"));
+            }
+        }
+        let target = new_target_line(&server.target);
+        page.text(Tone::Dim, format!("Target: {target}"));
+        let (NewMcpTarget::Command { env: pairs, .. } | NewMcpTarget::Web { headers: pairs, .. }) =
+            &server.target;
+        for (name, value) in pairs {
+            let dots = if value.is_empty() { "" } else { MASK };
+            page.text(Tone::Dim, format!("{pair} {name}: {dots}"));
+        }
+        let ignored = form.pasted.server.as_ref().map(|s| s.ignored.join(", "));
+        if let Some(ignored) = ignored.filter(|names| !names.is_empty()) {
+            page.text(Tone::Dim, format!("Left out of the JSON: {ignored}"));
+        }
+    }
+
     fn form_page(&self, page: &mut Content) {
         let form = &self.form;
         let (pair, pairs) = if form.web {
@@ -531,23 +616,35 @@ impl Library {
         };
         let dots = |value: &str| if value.is_empty() { "" } else { MASK };
         let entered: Vec<&str> = form.pairs.iter().map(|(n, _)| n.as_str()).collect();
-        if let Some(tool) = form.tool
+        if let Some(tool) = form.own
             && self.side(tool).is_some_and(Side::missing)
         {
             page.missing(tool);
         }
+        let refusal = self.refusal.as_deref();
+        if let Some(at) = form.pasted.place()
+            && form.pasted.server.is_some()
+        {
+            page.text(Tone::Dim, at);
+        }
         match form.step {
+            Step::Agents => {
+                page.text(Tone::Head, "Add a server: to which agents?");
+                form.targets.list(page);
+                if form.targets.rows.is_empty() {
+                    page.text(Tone::Dim, "No agent that can hold a server is installed.");
+                }
+            }
+            Step::Json => self.json_page(page),
             Step::Name => {
                 page.field = Some(("Name: ", form.name.0.clone()));
-                page.help(
-                    self.refusal,
-                    "The new server's name: letters, numbers, - and _.",
-                );
+                page.help(refusal, "The new server's name: letters, numbers, - and _.");
             }
             Step::Kind => {
                 page.text(Tone::Head, "Add a server: how is it reached?");
                 page.row(RowId::Choice(0), "By a command on this computer");
                 page.row(RowId::Choice(1), "By a web address");
+                page.row(RowId::Choice(2), "As its JSON says: paste it");
             }
             Step::Target => {
                 let (field, help) = if form.web {
@@ -559,7 +656,7 @@ impl Library {
                     )
                 };
                 page.field = Some((field, form.target.0.clone()));
-                page.help(self.refusal, help);
+                page.help(refusal, help);
             }
             Step::Key => {
                 page.field = Some((
@@ -567,7 +664,7 @@ impl Library {
                     form.key.0.clone(),
                 ));
                 page.help(
-                    self.refusal,
+                    refusal,
                     format!("Names of {pairs}. Leave it empty when there are no more."),
                 );
                 if !entered.is_empty() {
@@ -588,22 +685,16 @@ impl Library {
             }
             Step::Review => {
                 page.text(Tone::Head, format!("Add {}?", form.name.0.trim()));
-                page.row(RowId::Choice(0), "Add the server");
-                if let Some(tool) = form.tool {
-                    page.text(Tone::Dim, format!("Tool: {}", tool_name(tool)));
-                }
-                if let Some(scope) = form.scope {
-                    page.text(Tone::Dim, format!("Applies to: {}", scope_about(scope)));
-                }
-                let target = new_target_line(&form.server().target);
-                page.text(Tone::Dim, format!("Target: {target}"));
-                for (name, value) in &form.pairs {
-                    page.text(Tone::Dim, format!("{pair} {name}: {}", dots(&value.0)));
-                }
+                self.review(page, pair);
             }
         }
     }
 }
+
+/// What the choices of the review do.
+pub(super) const REVIEW_ADD: usize = 0;
+pub(super) const REVIEW_SSE: usize = 1;
+pub(super) const REVIEW_SKIP: usize = 2;
 
 /// The order of the form's scope choices.
 pub(super) const SCOPES: [McpScope; 3] = [McpScope::Local, McpScope::User, McpScope::Project];

@@ -90,6 +90,13 @@ impl<T> Support<T> {
             Self::Elsewhere(_) => None,
         }
     }
+
+    pub fn elsewhere(&self) -> Option<&'static str> {
+        match self {
+            Self::Here(_) => None,
+            Self::Elsewhere(place) => Some(place),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

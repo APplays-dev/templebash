@@ -194,6 +194,7 @@ impl Slash {
         for (name, about, keys, open) in [
             ("plugins", "Manage plugins", keys, Command::Plugins as Open),
             ("mcp", "Manage MCP servers", None, Command::Mcp as Open),
+            ("skills", "Manage skills", None, Command::Skills as Open),
         ] {
             let pick = |only| Pick::Run(open(only));
             all.push(entry(name, about, keys, pick(None)));

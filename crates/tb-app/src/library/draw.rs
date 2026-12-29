@@ -124,6 +124,8 @@ impl Library {
             (Page::Plugins, None) => " Plugins ".into(),
             (Page::Mcp, Some(tool)) => format!(" {tool} MCP "),
             (Page::Mcp, None) => " MCP ".into(),
+            (Page::Skills, Some(tool)) => format!(" {tool} skills "),
+            (Page::Skills, None) => " Skills ".into(),
         };
         let tabs = self.tab_list();
         let wanted: u16 = tabs.iter().map(|t| text_width(t.name()) + 3).sum();
@@ -186,7 +188,8 @@ impl Library {
         let top = self.stack.is_empty();
         let form = self.on_form();
         let searching = self.tab == Tab::Discover && !self.query.0.is_empty();
-        let back = if top && !form && !searching && !self.opened_from_list() {
+        let source = self.on_skill_source();
+        let back = if top && !form && !source && !searching && !self.opened_from_list() {
             "close"
         } else {
             "back"
@@ -198,17 +201,19 @@ impl Library {
         let rows = content.ids().len();
         let typed = matches!(
             self.form.step,
-            Step::Name | Step::Target | Step::Key | Step::Value
+            Step::Agents | Step::Json | Step::Name | Step::Target | Step::Key | Step::Value
         );
         let enter = match self.stack.last() {
             Some((Screen::Error(_) | Screen::Results { .. }, _)) => None,
             Some((Screen::AddSource(..) | Screen::Targets(..), _)) => Some("add"),
-            None if form && typed => Some("next"),
+            Some((Screen::SkillTargets(_), _)) => Some("install"),
+            Some((Screen::AddFrom(..), _)) => Some("next"),
+            None if source || form && typed => Some("next"),
             _ if rows == 0 => None,
             None if !form => Some("open"),
             _ => Some("choose"),
         };
-        if matches!(self.stack.last(), Some((Screen::Targets(..), _))) {
+        if self.on_ticks() {
             keys.push(("space", "tick", Some((Key::Char(' '), Modifiers::empty()))));
         }
         keys.extend(enter.map(|does| ("enter", does, Some((Key::Enter, Modifiers::empty())))));

@@ -9,9 +9,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tb_plugins::{Cancel, McpAdapter, PluginAdapter, PluginError, Tool, agent};
+use tb_plugins::{
+    Cancel, Limits, McpAction, McpAdapter, NewMcpServer, PluginAdapter, PluginError, Tool, agent,
+    skills::{self, SkillPlace, skill_places},
+};
 
+use super::skills::stage;
+use super::state::scope_in;
 use super::{Change, Job, Update};
+use crate::platform;
 
 /// The longest that closing waits for a stopped job to end.
 pub const STOP_WAIT: Duration = Duration::from_secs(1);
@@ -62,6 +68,8 @@ pub struct Tools {
     pub mcp: Arc<dyn Fn(Option<PathBuf>) -> Mcp + Send + Sync>,
     /// The agents installed here, in the table's order (BR-agent-02).
     pub agents: Arc<dyn Fn() -> Vec<Tool> + Send + Sync>,
+    /// The folders skills are kept in.
+    pub skills: Arc<dyn Fn() -> Vec<SkillPlace> + Send + Sync>,
 }
 
 impl Default for Tools {
@@ -70,6 +78,10 @@ impl Default for Tools {
             plugins: Arc::new(tb_plugins::installed),
             mcp: Arc::new(tb_plugins::installed_mcp),
             agents: Arc::new(|| tb_plugins::installed_agents(&tb_plugins::search_dirs())),
+            skills: Arc::new(|| {
+                let agents = tb_plugins::installed_agents(&tb_plugins::search_dirs());
+                platform::home().map_or_else(Vec::new, |home| skill_places(&home, &agents))
+            }),
         }
     }
 }
@@ -330,6 +342,17 @@ fn carry_out(
                 results,
             }
         }
+        Job::ListSkills => {
+            let places = (tools.skills)();
+            let skills = skills::list(&places);
+            Update::Skills(places, skills)
+        }
+        Job::Stage(source) => {
+            let limits = Limits::default();
+            made.stop.add(limits.cancel.clone());
+            Update::Staged(stage(&source, &limits).map_err(|e| e.to_string()))
+        }
+        Job::Skill(change) => Update::SkillDone(change.make(|| made.stop.asked())),
         Job::Open(_) | Job::SignIn | Job::McpSignIn(..) | Job::Cancel => return None,
     })
 }
@@ -344,7 +367,17 @@ fn make(
 ) -> Result<(), PluginError> {
     match change {
         Change::Plugin(action) => made.plugin(tools, tool)?.run(action),
+        Change::PluginFrom(source) => made.plugin(tools, tool)?.add_from(source),
         Change::Marketplace(action) => made.plugin(tools, tool)?.run_marketplace(action),
+        // Each agent has scopes of its own.
+        Change::Server(McpAction::Add(new)) => {
+            let scope = scope_in(tool, new.scope);
+            let new = NewMcpServer {
+                scope,
+                ..new.clone()
+            };
+            made.mcp(tools, folder, tool)?.run(&McpAction::Add(new))
+        }
         Change::Server(action) => made.mcp(tools, folder, tool)?.run(action),
     }
 }

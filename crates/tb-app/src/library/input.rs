@@ -2,12 +2,15 @@
 
 use tb_core::input::{Key, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseKind};
 use tb_plugins::{
-    ACCOUNT_PLUGINS_URL, MCP_REGISTRY_URL, MarketplaceAction, McpAction, Origin, PluginAction, Tool,
+    ACCOUNT_PLUGINS_URL, MCP_REGISTRY_URL, MarketplaceAction, McpAction, Origin, PluginAction,
+    Tool, shown_source,
 };
 
-use super::state::{Act, Cursor, Input, Load, RowId, Screen, Step, Tab, Target};
-use super::view::SCOPES;
-use super::{Change, Job, Library, Outcome};
+use super::state::{
+    Act, Cursor, Input, Load, REMOVE_ANSWERS, RowId, Screen, Step, Tab, Target, tool_name,
+};
+use super::view::{REVIEW_ADD, REVIEW_SKIP, REVIEW_SSE, SCOPES};
+use super::{Change, Job, Library, Outcome, SkillChange};
 
 /// The text a key press types. Ctrl with Alt is AltGr, which types too.
 fn typed(event: &KeyEvent) -> Option<&str> {
@@ -61,7 +64,7 @@ impl Library {
                 self.refresh();
                 self.note = Some("Listing again.".into());
             }
-            Key::Char(' ') if matches!(self.stack.last(), Some((Screen::Targets(..), _))) => {
+            Key::Char(' ') if self.on_ticks() => {
                 self.tick_highlighted();
             }
             Key::Backspace => {
@@ -82,6 +85,9 @@ impl Library {
     /// Text from the clipboard goes into the field in front, as one line.
     pub fn paste(&mut self, text: &str) {
         (self.note, self.refusal) = (None, None);
+        if self.on_json() {
+            return self.paste_json(text);
+        }
         let line: String = text.chars().filter(|c| !c.is_control()).collect();
         self.type_text(&line);
     }
@@ -156,7 +162,7 @@ impl Library {
     }
 
     /// Something else is on show now: what was drawn can no longer be clicked.
-    fn fresh(&mut self) {
+    pub(super) fn fresh(&mut self) {
         self.hits.clear();
         self.hidden = false;
         self.refusal = None;
@@ -186,10 +192,12 @@ impl Library {
     /// The text field in front.
     fn field(&mut self) -> Option<&mut Input> {
         let (search, form) = (self.tab_is_search(), self.on_form());
+        let skill = self.on_skill_source();
         match self.stack.last_mut() {
-            Some((Screen::AddSource(_, typed), _)) => Some(typed),
+            Some((Screen::AddSource(_, typed) | Screen::AddFrom(_, typed), _)) => Some(typed),
             Some(_) => None,
             None if search => Some(&mut self.query),
+            None if skill => Some(&mut self.skills.source),
             None if form && !self.sides.is_empty() => self.form.field(),
             None => None,
         }
@@ -197,7 +205,7 @@ impl Library {
 
     fn type_text(&mut self, text: &str) {
         if self.stack.is_empty() && self.on_form() {
-            self.refusal = self.form.type_text(text);
+            self.refusal = self.form.type_text(text).map(Into::into);
         } else if let Some(field) = self.field() {
             field.0.push_str(text);
         } else {
@@ -227,6 +235,8 @@ impl Library {
             } else {
                 self.switch_tab(Tab::Servers);
             }
+        } else if self.on_skill_source() {
+            self.switch_tab(Tab::Installed);
         } else if self.opened_from_list() {
             self.leave_agent();
         } else {
@@ -278,6 +288,15 @@ impl Library {
         }
         match self.stack.last() {
             Some((Screen::Targets(..), _)) => return self.add_to_targets(),
+            Some((Screen::SkillTargets(..), _)) => return self.install_skill(),
+            Some((Screen::AddFrom(tool, typed), _)) => {
+                let (tool, from) = (*tool, typed.0.trim().to_owned());
+                if !from.is_empty() {
+                    self.ask_add_from(tool, from);
+                }
+                return;
+            }
+            None if self.on_skill_source() => return self.stage(),
             Some((Screen::AddSource(tool, typed), _)) => {
                 let (tool, from) = (*tool, typed.0.trim().to_owned());
                 if !from.is_empty()
@@ -287,11 +306,22 @@ impl Library {
                 }
                 return;
             }
-            None if self.on_form() && self.form.field().is_some() => {
-                if let Some(tool) = self.form.tool {
-                    self.refusal = self.form.next(tool);
-                    self.tabs[Tab::Add as usize] = Cursor::default();
+            None if self.on_form() && self.form.step == Step::Agents => {
+                if self.form.targets.picked().is_none() {
+                    self.note = Some("Tick an agent first, with space.".into());
+                    return;
                 }
+                self.form.step = self.form.after_agents();
+                self.tabs[Tab::Add as usize] = Cursor::default();
+                self.fresh();
+                return;
+            }
+            None if self.on_form() && self.form.field().is_some() => {
+                if self.on_json() {
+                    return self.paste_json("");
+                }
+                self.refusal = self.form.next().map(Into::into);
+                self.tabs[Tab::Add as usize] = Cursor::default();
                 return;
             }
             _ => {}
@@ -312,9 +342,17 @@ impl Library {
             }
             RowId::Source(tool, name) => self.push(Screen::Source(tool, name)),
             RowId::Server(tool, name, scope) => self.push(Screen::Server(tool, name, scope)),
+            RowId::AddFrom(tool) => self.push(Screen::AddFrom(tool, Input::default())),
+            RowId::Everyone => self.tick_everyone(),
+            RowId::Skill(place, name) => self.push(Screen::Skill(place, name)),
             RowId::AddSource(tool) => self.push(Screen::AddSource(tool, Input::default())),
             RowId::ClaudeAccount => self.push(Screen::SignIn),
             RowId::AddServer => self.switch_tab(Tab::Add),
+            RowId::PasteJson => {
+                self.restart_form(self.form.own);
+                self.form.ask_json();
+                self.switch_tab(Tab::Add);
+            }
             RowId::Agent(tool) => self.open_agent(tool),
             RowId::Target(tool) => self.tick(tool),
             RowId::Check => self.push(Screen::StartCheck),
@@ -327,8 +365,31 @@ impl Library {
         }
     }
 
+    /// Asks before a plugin is added by address: the agent itself may not ask (BR-plug-08).
+    fn ask_add_from(&mut self, tool: Tool, from: String) {
+        let name = tool_name(tool);
+        self.push(Screen::Confirm {
+            question: format!(
+                "Add the plugin from {} to {name}? A plugin can run programs on this computer, \
+                 and {name} may not ask again.",
+                shown_source(&from)
+            ),
+            job: one(tool, Change::PluginFrom(from)),
+            answers: ["Not now", "Yes, add it"],
+        });
+    }
+
     fn choose(&mut self, choice: usize) {
+        if let Some((Screen::SkillPick(staged), _)) = self.stack.last() {
+            let staged = staged.clone();
+            if let Some(skill) = staged.0.skills.get(choice) {
+                let name = skill.name.clone();
+                self.push(Screen::SkillPreview(staged, name));
+            }
+            return;
+        }
         match self.form.step {
+            Step::Kind if choice == 2 => self.form.ask_json(),
             Step::Kind => {
                 self.form.web = choice == 1;
                 self.form.step = Step::Target;
@@ -338,13 +399,21 @@ impl Library {
                 self.form.step = Step::Review;
             }
             Step::Review => {
-                if let Some(tool) = self.form.tool {
-                    let server = self.form.server();
-                    self.change(tool, Change::Server(McpAction::Add(server)));
+                match choice {
+                    REVIEW_ADD => self.add_server(),
+                    REVIEW_SSE => self.form.sse = !self.form.sse,
+                    REVIEW_SKIP => {
+                        self.form.next_pasted();
+                        self.tabs[Tab::Add as usize] = Cursor::default();
+                        self.fresh();
+                    }
+                    _ => {}
                 }
                 return;
             }
-            Step::Name | Step::Target | Step::Key | Step::Value => return,
+            Step::Agents | Step::Json | Step::Name | Step::Target | Step::Key | Step::Value => {
+                return;
+            }
         }
         self.tabs[Tab::Add as usize] = Cursor::default();
         self.fresh();
@@ -367,6 +436,7 @@ impl Library {
                         self.push(Screen::Confirm {
                             question: format!("Remove {name}?"),
                             job: one(tool, Change::Plugin(PluginAction::Remove(id))),
+                            answers: REMOVE_ANSWERS,
                         });
                         return;
                     }
@@ -387,6 +457,7 @@ impl Library {
                     self.push(Screen::Confirm {
                         question: self.source_question(tool, &name),
                         job: one(tool, Change::Marketplace(MarketplaceAction::Remove(name))),
+                        answers: REMOVE_ANSWERS,
                     });
                 }
             }
@@ -406,6 +477,7 @@ impl Library {
                     Act::Remove => self.push(Screen::Confirm {
                         question: format!("Remove the server {name}?"),
                         job: one(tool, Change::Server(McpAction::Remove { name, scope })),
+                        answers: REMOVE_ANSWERS,
                     }),
                     _ => {}
                 }
@@ -414,7 +486,17 @@ impl Library {
                 let job = job.clone();
                 self.pop();
                 if act == Act::Yes {
-                    self.start(job);
+                    let adds = matches!(
+                        &job,
+                        Job::Skill(SkillChange::Install { .. })
+                            | Job::Change {
+                                change: Change::PluginFrom(_),
+                                ..
+                            }
+                    );
+                    if self.start(job) && adds {
+                        self.leave_added();
+                    }
                 }
             }
             Screen::SignIn => {
@@ -430,10 +512,33 @@ impl Library {
                     self.start_check();
                 }
             }
+            Screen::Skill(place, name) => {
+                let (place, name) = (place.clone(), name.clone());
+                if act == Act::Remove {
+                    self.ask_remove_skill(&place, name);
+                }
+            }
+            Screen::SkillPreview(staged, name) => {
+                let (staged, name) = (staged.clone(), name.clone());
+                if act == Act::Add {
+                    self.pick_skill_agents(staged, name);
+                }
+            }
             Screen::AddSource(..)
+            | Screen::AddFrom(..)
+            | Screen::SkillPick(_)
+            | Screen::SkillTargets(_)
             | Screen::Targets(..)
             | Screen::Error(_)
             | Screen::Results { .. } => {}
+        }
+    }
+
+    /// A pick list of agents is in front.
+    pub(super) fn on_ticks(&self) -> bool {
+        match self.stack.last() {
+            Some((screen, _)) => matches!(screen, Screen::Targets(..) | Screen::SkillTargets(_)),
+            None => self.on_form() && self.form.step == Step::Agents,
         }
     }
 

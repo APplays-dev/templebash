@@ -2,18 +2,21 @@
 
 use std::fmt;
 use std::ops::Range;
+use std::path::PathBuf;
 
 use tb_core::input::{Key, Modifiers};
 use tb_plugins::{
     AvailablePlugin, Catalog, Listing, Marketplace, MarketplaceAction, Marketplaces, McpAction,
     McpCheck, McpChecks, McpListing, McpScope, McpServer, McpTarget, NewMcpServer, NewMcpTarget,
-    Plugin, PluginAction, PluginError, Tool, WebTransport, agent, is_server_address,
+    Plugin, PluginAction, PluginError, Tool, WebTransport, agent, holds, is_server_address,
     is_server_name, shown_address, shown_source,
 };
 
 use super::jobs::Permit;
+use super::json_step::Pasted;
+use super::skills::SkillTargets;
 use super::targets::Targets;
-use super::{CANCELLED, Change, ChangeName, Job, Library};
+use super::{CANCELLED, Change, ChangeName, Job, Library, Preview};
 
 pub(super) fn tool_name(tool: Tool) -> &'static str {
     agent(tool).name
@@ -23,6 +26,17 @@ pub(super) fn tool_name(tool: Tool) -> &'static str {
 fn asks_scope(tool: Tool) -> bool {
     let mcp = agent(tool).mcp.here();
     mcp.is_some_and(|m| m.scopes.len() > 1)
+}
+
+/// The scope a server gets in `tool` when `wanted` was chosen: an agent without that one saves it
+/// for every folder.
+pub(super) fn scope_in(tool: Tool, wanted: McpScope) -> McpScope {
+    let mcp = agent(tool).mcp.here();
+    if mcp.is_some_and(|m| m.scopes.contains(&wanted)) {
+        wanted
+    } else {
+        McpScope::User
+    }
 }
 
 /// One list of a tool, as far as it is known.
@@ -141,12 +155,20 @@ pub(super) enum RowId {
     Source(Tool, String),
     Server(Tool, String, McpScope),
     AddSource(Tool),
+    /// Adding a plugin to this agent by its address.
+    AddFrom(Tool),
     ClaudeAccount,
     AddServer,
+    /// Adding a server from pasted JSON.
+    PasteJson,
     /// An agent of the list `/mcp` opens on.
     Agent(Tool),
     /// An agent of the pick list.
     Target(Tool),
+    /// All agents, also ones installed later.
+    Everyone,
+    /// A skill in this folder of skills.
+    Skill(PathBuf, String),
     Check,
     Find,
     /// A choice of the form.
@@ -186,10 +208,12 @@ pub(super) enum Screen {
     Server(Tool, String, McpScope),
     /// Which agents the plugin with this id is added to.
     Targets(String, Targets),
-    /// A removal waiting for a yes (BR-plug-08, BH-mcp-07).
+    /// A change waiting for a yes (BR-plug-08, BH-mcp-07, BR-skill-07).
     Confirm {
         question: String,
         job: Job,
+        /// What the two answers are called, no first.
+        answers: [&'static str; 2],
     },
     /// The notice before Claude's sign-in (BR-plug-06).
     SignIn,
@@ -200,9 +224,21 @@ pub(super) enum Screen {
     /// How a change over several agents went for each (BR-plug-20).
     Results {
         what: String,
-        results: Vec<(Tool, Result<(), String>)>,
+        /// By agent, or by folder for a skill.
+        results: Vec<(String, Result<(), String>)>,
     },
+    /// The plugin's address being typed.
+    AddFrom(Tool, Input),
+    Skill(PathBuf, String),
+    /// Which of the skills of one source is looked at.
+    SkillPick(Preview),
+    /// What would be installed (BR-skill-04).
+    SkillPreview(Preview, String),
+    SkillTargets(SkillTargets),
 }
+
+/// The answers to a question before a removal.
+pub(super) const REMOVE_ANSWERS: [&str; 2] = ["Keep", "Yes, remove"];
 
 #[derive(Debug)]
 pub(super) enum Target {
@@ -226,13 +262,21 @@ pub(super) struct Busy {
     done: String,
     /// The change in a few words, with the tool that makes it.
     change: Option<String>,
-    /// A server is being added with the form.
-    adds_server: bool,
     /// A change's, until the runner takes it along.
     permit: Option<Permit>,
 }
 
 impl Busy {
+    /// Something that changes nothing, and so needs no permit.
+    pub fn looking(label: &str, done: &str) -> Self {
+        Self {
+            label: label.into(),
+            done: done.into(),
+            change: None,
+            permit: None,
+        }
+    }
+
     pub fn is_change(&self) -> bool {
         self.change.is_some()
     }
@@ -244,6 +288,10 @@ impl Busy {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum Step {
+    /// Which agents get the server (BH-mcp-12).
+    Agents,
+    /// Waiting for pasted JSON (BH-mcp-13).
+    Json,
     #[default]
     Name,
     Kind,
@@ -258,9 +306,13 @@ pub(super) enum Step {
 #[derive(Debug, Default)]
 pub(super) struct Form {
     pub step: Step,
-    pub tool: Option<Tool>,
+    /// The agent whose screen the form is on.
+    pub own: Option<Tool>,
+    pub targets: Targets,
     pub name: Input,
     pub web: bool,
+    /// A web server that speaks SSE and not HTTP.
+    pub sse: bool,
     /// The command line or the web address.
     pub target: Input,
     /// The variables or headers entered so far.
@@ -268,25 +320,120 @@ pub(super) struct Form {
     pub key: Input,
     pub value: Input,
     pub scope: Option<McpScope>,
+    pub pasted: Pasted,
+    /// The agents that already got this server, when another one failed.
+    pub added: Vec<Tool>,
+    /// The server on review is being added.
+    sent: bool,
 }
 
 impl Form {
-    /// Empties the form, for the agent the server is added to.
-    pub fn restart(&mut self, tool: Option<Tool>) {
+    /// Empties the form, for the screen of `own`. `can` are the agents that can get a server.
+    pub fn restart(&mut self, own: Option<Tool>, can: impl Iterator<Item = Tool>) {
         *self = Self {
-            tool,
+            own,
             ..Self::default()
         };
+        self.targets.offer(can, own);
+        self.step = self.first();
+    }
+
+    /// Whether the agents are asked for: not when there is only the one the screen is about.
+    fn asks_agents(&self) -> bool {
+        !matches!(self.targets.rows.as_slice(), [only] if Some(only.tool) == self.own)
+    }
+
+    fn first(&self) -> Step {
+        if self.asks_agents() {
+            Step::Agents
+        } else {
+            self.after_agents()
+        }
+    }
+
+    pub fn after_agents(&self) -> Step {
+        if self.pasted.wanted {
+            Step::Json
+        } else {
+            Step::Name
+        }
+    }
+
+    /// Asks for JSON and not for each part.
+    pub fn ask_json(&mut self) {
+        self.pasted.wanted = true;
+        self.step = if self.step == Step::Agents {
+            Step::Agents
+        } else {
+            Step::Json
+        };
+    }
+
+    pub fn asks_scope(&self) -> bool {
+        self.targets.ticked().any(asks_scope)
+    }
+
+    fn scope_or_review(&self) -> Step {
+        if self.asks_scope() {
+            Step::Scope
+        } else {
+            Step::Review
+        }
+    }
+
+    /// Why a ticked agent does not get the server on review: it cannot hold it (BR-mcp-15).
+    pub fn cannot(&self, tool: Tool) -> Option<String> {
+        holds(agent(tool), &self.server().target).err()
+    }
+
+    /// The ticked agents that are still to get the server.
+    pub fn takers(&self) -> Vec<Tool> {
+        let ticked = self.targets.ticked();
+        ticked
+            .filter(|tool| !self.added.contains(tool) && self.cannot(*tool).is_none())
+            .collect()
+    }
+
+    /// Goes to the next pasted server. False when there is none.
+    pub fn next_pasted(&mut self) -> bool {
+        let Some(server) = self.pasted.rest.pop_front() else {
+            return false;
+        };
+        self.pasted.at += 1;
+        self.added.clear();
+        self.sent = false;
+        self.scope = None;
+        self.web = matches!(server.target, NewMcpTarget::Web { .. });
+        self.sse = matches!(
+            server.target,
+            NewMcpTarget::Web {
+                transport: WebTransport::Sse,
+                ..
+            }
+        );
+        // The name typed before stays for a server that has none.
+        let named = server.name.is_some();
+        if let Some(name) = &server.name {
+            self.name = Input(name.clone());
+        }
+        self.pasted.server = Some(server);
+        self.step = if named {
+            self.scope_or_review()
+        } else {
+            Step::Name
+        };
+        true
     }
 
     /// The field the current step types into.
     pub fn field(&mut self) -> Option<&mut Input> {
         match self.step {
+            Step::Json => Some(&mut self.pasted.typed),
             Step::Name => Some(&mut self.name),
             Step::Target => Some(&mut self.target),
             Step::Key => Some(&mut self.key),
             Step::Value => Some(&mut self.value),
-            Step::Kind | Step::Scope | Step::Review => None,
+            Step::Agents | Step::Kind | Step::Scope | Step::Review => None,
         }
     }
 
@@ -315,14 +462,18 @@ impl Form {
     }
 
     /// Goes on from a typed step. The reason when what is there will not do.
-    pub fn next(&mut self, tool: Tool) -> Option<&'static str> {
+    pub fn next(&mut self) -> Option<&'static str> {
         match self.step {
             Step::Name => {
                 let name = self.name.0.trim();
                 if !is_server_name(name) {
                     return Some("A name holds letters, numbers, - and _.");
                 }
-                self.step = Step::Kind;
+                self.step = if self.pasted.server.is_some() {
+                    self.scope_or_review()
+                } else {
+                    Step::Kind
+                };
             }
             Step::Target => {
                 let target = self.target.0.trim();
@@ -336,11 +487,7 @@ impl Form {
                 self.step = Step::Key;
             }
             Step::Key if self.key.0.trim().is_empty() => {
-                self.step = if asks_scope(tool) {
-                    Step::Scope
-                } else {
-                    Step::Review
-                };
+                self.step = self.scope_or_review();
             }
             Step::Key => self.step = Step::Value,
             Step::Value => {
@@ -348,16 +495,24 @@ impl Form {
                 self.pairs.push((name, std::mem::take(&mut self.value)));
                 self.step = Step::Key;
             }
-            Step::Kind | Step::Scope | Step::Review => {}
+            Step::Agents | Step::Json | Step::Kind | Step::Scope | Step::Review => {}
         }
         None
     }
 
     /// One step back. False at the first.
     pub fn back(&mut self) -> bool {
-        let scoped = self.tool.is_some_and(asks_scope);
+        let pasted = self.pasted.server.is_some();
         self.step = match self.step {
-            Step::Name => return false,
+            Step::Name if pasted => {
+                self.pasted.forget();
+                Step::Json
+            }
+            Step::Agents => return false,
+            Step::Name | Step::Json if self.asks_agents() => Step::Agents,
+            Step::Name | Step::Json => return false,
+            Step::Scope if pasted => Step::Name,
+            Step::Review if pasted && !self.asks_scope() => Step::Name,
             Step::Kind => Step::Name,
             Step::Target => Step::Kind,
             Step::Key => match self.pairs.pop() {
@@ -369,13 +524,30 @@ impl Form {
             },
             Step::Value => Step::Key,
             Step::Scope => Step::Key,
-            Step::Review if scoped => Step::Scope,
+            Step::Review if self.asks_scope() => Step::Scope,
             Step::Review => Step::Key,
         };
         true
     }
 
     pub fn server(&self) -> NewMcpServer {
+        let transport = if self.sse {
+            WebTransport::Sse
+        } else {
+            WebTransport::Http
+        };
+        let new = |target| NewMcpServer {
+            name: self.name.0.trim().to_owned(),
+            scope: self.scope.unwrap_or(McpScope::User),
+            target,
+        };
+        if let Some(pasted) = &self.pasted.server {
+            let mut target = pasted.target.clone();
+            if let NewMcpTarget::Web { transport: old, .. } = &mut target {
+                *old = transport;
+            }
+            return new(target);
+        }
         let pairs = self.pairs.iter().map(|(name, value)| {
             // `Authorization: Bearer x` is typed with a space after the colon.
             let value = if self.web {
@@ -387,7 +559,7 @@ impl Form {
         });
         let target = if self.web {
             NewMcpTarget::Web {
-                transport: WebTransport::Http,
+                transport,
                 address: self.target.0.trim().to_owned(),
                 headers: pairs.collect(),
             }
@@ -399,11 +571,7 @@ impl Form {
                 env: pairs.collect(),
             }
         };
-        NewMcpServer {
-            name: self.name.0.trim().to_owned(),
-            scope: self.scope.unwrap_or(McpScope::User),
-            target,
-        }
+        new(target)
     }
 }
 
@@ -429,13 +597,13 @@ fn split_command(line: &str) -> Vec<String> {
 
 /// A change in words.
 #[derive(Debug, Default)]
-struct Words {
+pub(super) struct Words {
     /// While it runs.
-    label: String,
+    pub label: String,
     /// Once it went well.
-    done: String,
+    pub done: String,
     /// For a question about it, with the tool that makes it.
-    change: String,
+    pub change: String,
 }
 
 /// To do, doing and done.
@@ -449,8 +617,10 @@ const UPDATE: Verb = ["update", "Updating", "Updated"];
 
 /// `None` for a job that changes nothing. `named` says what a plugin is called.
 fn words<'a>(job: &'a Job, named: impl Fn(Tool, &'a str) -> &'a str) -> Option<Words> {
-    let Job::Change { change, tools } = job else {
-        return None;
+    let (change, tools) = match job {
+        Job::Change { change, tools } => (change, tools),
+        Job::Skill(change) => return Some(change.words()),
+        _ => return None,
     };
     let first = *tools.first()?;
     // The kind stands before the name: in the question, and on the screen where it says more.
@@ -465,6 +635,7 @@ fn words<'a>(job: &'a Job, named: impl Fn(Tool, &'a str) -> &'a str) -> Option<W
             };
             (verb, "", "", named(first, id))
         }
+        Change::PluginFrom(source) => (ADD, "", "", source.as_str()),
         Change::Marketplace(action) => {
             let (verb, what) = match action {
                 MarketplaceAction::Add(from) => (ADD, from),
@@ -494,6 +665,25 @@ fn words<'a>(job: &'a Job, named: impl Fn(Tool, &'a str) -> &'a str) -> Option<W
 }
 
 impl Library {
+    pub(super) fn restart_form(&mut self, own: Option<Tool>) {
+        let can = self.agents.iter().copied();
+        let can = can.filter(|&tool| agent(tool).mcp.here().is_some());
+        self.form.restart(own, can);
+        self.tabs[Tab::Add as usize] = Cursor::default();
+    }
+
+    /// Adds the server on review to the ticked agents that can hold it.
+    pub(super) fn add_server(&mut self) {
+        let tools = self.form.takers();
+        if tools.is_empty() {
+            return;
+        }
+        let change = Change::Server(McpAction::Add(self.form.server()));
+        if self.start(Job::Change { change, tools }) {
+            self.form.sent = true;
+        }
+    }
+
     pub(super) fn side(&self, tool: Tool) -> Option<&Side> {
         self.sides.iter().find(|side| side.tool == tool)
     }
@@ -524,7 +714,7 @@ impl Library {
         name.unwrap_or(id)
     }
 
-    fn busy_note(&self) -> Option<String> {
+    pub(super) fn busy_note(&self) -> Option<String> {
         let busy = self.busy.as_ref()?;
         Some(format!("Wait (ctrl+c stops it): {}", busy.label))
     }
@@ -555,13 +745,6 @@ impl Library {
             label,
             done,
             change: Some(change),
-            adds_server: matches!(
-                &job,
-                Job::Change {
-                    change: Change::Server(McpAction::Add(_)),
-                    ..
-                }
-            ),
             permit: Some(permit),
         });
         self.note = None;
@@ -582,13 +765,7 @@ impl Library {
         };
         side.checks = Some(Load::Waiting);
         self.jobs.push(Job::Check(side.tool));
-        self.busy = Some(Busy {
-            label: "Checking the servers…".into(),
-            done: "Checked.".into(),
-            change: None,
-            adds_server: false,
-            permit: None,
-        });
+        self.busy = Some(Busy::looking("Checking the servers…", "Checked."));
     }
 
     pub(super) fn installed(&mut self, tool: Tool, result: Result<Listing, PluginError>) {
@@ -656,25 +833,22 @@ impl Library {
         let Some(busy) = self.busy.take_if(|busy| busy.is_change()) else {
             return;
         };
-        // A note to wait for it has had its day.
-        self.note = None;
         let all_done = results.iter().all(|(_, result)| result.is_ok());
         let tools: Vec<Tool> = results.iter().map(|&(tool, _)| tool).collect();
-        match results.as_slice() {
-            [(_, Ok(()))] => self.note = Some(busy.done),
-            [(_, Err(why))] if why == CANCELLED => self.note = Some(why.clone()),
-            [(_, Err(why))] => self.push(Screen::Error(why.clone())),
-            _ => self.push(Screen::Results {
-                what: busy.change.unwrap_or_default(),
-                results,
-            }),
-        }
-        let added_to = tools.first().copied();
-        if all_done && busy.adds_server && self.form.tool == added_to {
-            self.form.restart(added_to);
-            // Only from the form: wherever else the user went, they stay.
-            if self.stack.is_empty() && self.on_form() && self.picked == added_to {
-                self.switch_tab(Tab::Servers);
+        let went_well = results.iter().filter(|(_, result)| result.is_ok());
+        let added: Vec<Tool> = went_well.map(|&(tool, _)| tool).collect();
+        let results = results.into_iter();
+        let results = results.map(|(tool, result)| (tool_name(tool).to_owned(), result));
+        self.tell(busy, results.collect());
+        if change == ChangeName::Server && std::mem::take(&mut self.form.sent) {
+            self.form.added.extend(added);
+            if all_done && !self.form.next_pasted() {
+                let own = self.form.own;
+                self.restart_form(own);
+                // Only from the form: wherever else the user went, they stay.
+                if self.stack.is_empty() && self.on_form() {
+                    self.switch_tab(Tab::Servers);
+                }
             }
         }
         for tool in tools {
@@ -685,6 +859,21 @@ impl Library {
                 side.checks = None;
             }
             self.list(tool);
+        }
+    }
+
+    /// Shows how a change went for each it was made for.
+    pub(super) fn tell(&mut self, busy: Busy, results: Vec<(String, Result<(), String>)>) {
+        // A note to wait for it has had its day.
+        self.note = None;
+        match results.as_slice() {
+            [(_, Ok(()))] => self.note = Some(busy.done),
+            [(_, Err(why))] if why == CANCELLED => self.note = Some(why.clone()),
+            [(_, Err(why))] => self.push(Screen::Error(why.clone())),
+            _ => self.push(Screen::Results {
+                what: busy.change.unwrap_or_default(),
+                results,
+            }),
         }
     }
 
@@ -707,6 +896,9 @@ impl Library {
             Screen::Server(tool, name, scope) => self
                 .side(*tool)
                 .is_some_and(|side| gone(&side.servers, |s| s.name == *name && s.scope == *scope)),
+            Screen::Skill(place, name) => gone(&self.skills.list, |s| {
+                s.name == *name && s.place.path == *place
+            }),
             _ => false,
         });
         if let Some(stale) = stale {

@@ -1,12 +1,14 @@
-templebash @LABEL@ is a pre-release. It adds a screen in the terminal for the plugins and MCP servers of Claude Code and Codex, installs from the setup, and a choice of shell. The files are not signed. It has been tried by hand only on Linux; automatic tests run on Linux, Windows and macOS.
+templebash @LABEL@ is a pre-release. It adds start screens with three sizes, plugins and MCP servers for more coding agents, and a screen for skills. The files are not signed. Automatic tests run on Linux, Windows and macOS; the new screens have not been tried by hand yet.
 
 ## What is in it
 
 - Tabs, windows and split views, with a `/` command menu and a right-click menu.
 - Five themes, a start screen made of text art with a layout editor, and your own images turned into characters.
-- **New:** `/plugins` and `/mcp` turn a view into a screen for Claude Code and Codex plugins and MCP servers.
-- **New:** the first-run setup can install Claude Code, and WSL on Windows, when you tick their boxes. It installs Git when it is missing.
-- A Settings window. **New:** it picks the default shell.
+- **New:** each start screen has a wide, a medium and a small size that you edit one by one. On Linux and macOS it rearranges while you resize. There are six new templates.
+- `/plugins` and `/mcp` turn a view into a screen for the plugins and MCP servers of Claude Code and Codex. **New:** MCP servers of Grok, Gemini CLI, Antigravity, Copilot CLI, Devin and Cursor, and plugins of Gemini CLI, Antigravity and Copilot CLI.
+- **New:** `/skills` lists, installs and removes skills.
+- **New:** add one plugin or MCP server to several agents at once, and add MCP servers by pasting JSON.
+- A first-run setup that can install Claude Code, and WSL on Windows, when you tick their boxes, and a Settings window.
 
 It runs the shell on your computer. On Windows that is bash from Git for Windows if it is installed, else Command Prompt. You can pick another one in Settings, Window. A built-in Bash is not in this version.
 
@@ -38,7 +40,11 @@ To remove it: on Windows, **Settings**, **Apps**, **Installed apps**; on macOS, 
 
 ## Known limits
 
-- Windows and macOS have not been tried by hand.
+- Windows and macOS have not been tried by hand, and neither have the `/plugins`, `/mcp`, `/skills` and setup screens on Linux.
+- For Grok and Cursor, only listing, adding and removing MCP servers was tried with the real programs. Gemini CLI, Antigravity, Copilot CLI and Devin follow their documents and were never tried.
+- Not offered: plugins of Grok, Devin and Cursor, skills of Codex and Cursor, updating Antigravity plugins, and servers with headers for any agent but Claude Code, Codex and Grok. The screen says where to do it instead.
+- On Windows the start screen does not rearrange after a resize. In a shell that does not mark its commands (sh, bash before 4.4 such as the one of macOS, fish before 4), it cannot grow back after a command has run.
+- A skill cannot come from a private `https` git address. An `ssh` address works. A source with one broken skill is refused whole.
 - The installs that the setup starts have been tested only with stand-in programs, not with the real installers.
 - The `/` menu works in bash, zsh, Command Prompt and PowerShell, not in other shells.
 - On Windows, the `/` menu stays closed while a background job runs.
