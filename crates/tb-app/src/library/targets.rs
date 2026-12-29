@@ -124,6 +124,7 @@ impl Library {
         let on_form = self.on_form();
         match self.stack.last_mut() {
             Some((Screen::Targets(_, targets), _)) => targets.toggle(tool),
+            Some((Screen::SkillTargets(to), _)) => to.toggle(tool),
             None if on_form => self.form.targets.toggle(tool),
             _ => {}
         }

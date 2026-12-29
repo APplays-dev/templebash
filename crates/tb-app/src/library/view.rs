@@ -20,7 +20,7 @@ const MASK: &str = "••••••••";
 
 const PLUGIN_TABS: [Tab; 3] = [Tab::Installed, Tab::Discover, Tab::Marketplaces];
 const MCP_TABS: [Tab; 2] = [Tab::Servers, Tab::Add];
-const SKILL_TABS: [Tab; 1] = [Tab::Installed];
+const SKILL_TABS: [Tab; 2] = [Tab::Installed, Tab::Add];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tone {
@@ -396,6 +396,9 @@ impl Library {
                 page.act(Act::Yes, answers[1]);
             }
             Screen::Skill(place, name) => self.skill_details(page, place, name),
+            Screen::SkillPick(staged) => staged.list(page),
+            Screen::SkillPreview(staged, name) => staged.preview(page, name),
+            Screen::SkillTargets(to) => self.skill_targets_page(page, to),
             Screen::SignIn => {
                 page.text(Tone::Plain, SIGN_IN_NOTICE);
                 page.act(Act::No, "Not now");

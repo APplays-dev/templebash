@@ -188,7 +188,8 @@ impl Library {
         let top = self.stack.is_empty();
         let form = self.on_form();
         let searching = self.tab == Tab::Discover && !self.query.0.is_empty();
-        let back = if top && !form && !searching && !self.opened_from_list() {
+        let source = self.on_skill_source();
+        let back = if top && !form && !source && !searching && !self.opened_from_list() {
             "close"
         } else {
             "back"
@@ -205,7 +206,8 @@ impl Library {
         let enter = match self.stack.last() {
             Some((Screen::Error(_) | Screen::Results { .. }, _)) => None,
             Some((Screen::AddSource(..) | Screen::Targets(..), _)) => Some("add"),
-            None if form && typed => Some("next"),
+            Some((Screen::SkillTargets(_), _)) => Some("install"),
+            None if source || form && typed => Some("next"),
             _ if rows == 0 => None,
             None if !form => Some("open"),
             _ => Some("choose"),

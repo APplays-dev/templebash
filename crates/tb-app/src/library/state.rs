@@ -14,8 +14,9 @@ use tb_plugins::{
 
 use super::jobs::Permit;
 use super::json_step::Pasted;
+use super::skills::SkillTargets;
 use super::targets::Targets;
-use super::{CANCELLED, Change, ChangeName, Job, Library};
+use super::{CANCELLED, Change, ChangeName, Job, Library, Preview};
 
 pub(super) fn tool_name(tool: Tool) -> &'static str {
     agent(tool).name
@@ -162,6 +163,8 @@ pub(super) enum RowId {
     Agent(Tool),
     /// An agent of the pick list.
     Target(Tool),
+    /// All agents, also ones installed later.
+    Everyone,
     /// A skill in this folder of skills.
     Skill(PathBuf, String),
     Check,
@@ -223,6 +226,11 @@ pub(super) enum Screen {
         results: Vec<(String, Result<(), String>)>,
     },
     Skill(PathBuf, String),
+    /// Which of the skills of one source is looked at.
+    SkillPick(Preview),
+    /// What would be installed (BR-skill-04).
+    SkillPreview(Preview, String),
+    SkillTargets(SkillTargets),
 }
 
 /// The answers to a question before a removal.
@@ -701,7 +709,7 @@ impl Library {
         name.unwrap_or(id)
     }
 
-    fn busy_note(&self) -> Option<String> {
+    pub(super) fn busy_note(&self) -> Option<String> {
         let busy = self.busy.as_ref()?;
         Some(format!("Wait (ctrl+c stops it): {}", busy.label))
     }

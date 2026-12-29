@@ -32,11 +32,11 @@ use tb_core::geom::GridSize;
 use tb_plugins::{
     Catalog, Listing, MarketplaceAction, Marketplaces, McpAction, McpChecks, McpListing,
     PluginAction, PluginError, Tool, agent, agents,
-    skills::{Skill, SkillPlace},
+    skills::{Skill, SkillPlace, Staged},
 };
 
-pub use skills::SkillChange;
 use skills::Skills;
+pub use skills::{Preview, SkillChange};
 use state::{Busy, Cursor, Form, Hit, Input, Screen, Side, Tab};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,7 +71,10 @@ pub enum Job {
     Change { change: Change, tools: Vec<Tool> },
     /// The skills of this computer → [`Update::Skills`].
     ListSkills,
-    /// Remove a skill → [`Update::SkillDone`].
+    /// Fetch the skills of a folder or a git address to be looked at → [`Update::Staged`].
+    /// Nothing is changed yet.
+    Stage(String),
+    /// Install or remove a skill → [`Update::SkillDone`].
     Skill(SkillChange),
     /// Open this address in the browser.
     Open(&'static str),
@@ -127,6 +130,7 @@ pub enum Update {
     },
     /// Every folder skills are read from, and what is in them.
     Skills(Vec<SkillPlace>, Vec<Skill>),
+    Staged(Result<Staged, String>),
     /// How a skill's change went in each place (BR-skill-09).
     SkillDone(Vec<(SkillPlace, Result<(), String>)>),
 }
@@ -268,6 +272,7 @@ impl Library {
             Update::Checks(tool, result) => self.checked(tool, result),
             Update::Done { change, results } => self.done(change, results),
             Update::Skills(places, skills) => self.skills.listed(places, skills),
+            Update::Staged(result) => self.staged(result),
             Update::SkillDone(results) => self.skill_done(results),
         }
         self.fill_targets();

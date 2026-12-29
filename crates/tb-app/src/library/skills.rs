@@ -1,17 +1,47 @@
-//! The skill screen (rules/skills.md): what is installed, and how it is removed.
+//! The skill screen (rules/skills.md): what is installed, and a source looked at before any of it
+//! is installed.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use tb_plugins::skills::{self, Skill, SkillError, SkillPlace};
-use tb_plugins::{Tool, agent};
+use tb_plugins::skills::{
+    self, Skill, SkillError, SkillPlace, Staged, install, stage_folder, stage_git,
+};
+use tb_plugins::{Limits, Tool, agent, shown_source};
 
-use super::state::{Act, Load, REMOVE_ANSWERS, RowId, Screen, Words, tool_name};
+use super::state::{Act, Busy, Input, Load, REMOVE_ANSWERS, RowId, Screen, Tab, Words, tool_name};
+use super::targets::{Targets, tick_box};
 use super::view::{Content, Tone};
-use super::{Job, Library};
+use super::{Job, Library, Page};
+use crate::platform;
+
+const WARNING: &str = "A skill can contain scripts, and an agent that reads the skill may run them. \
+    Install only what you trust.";
+
+/// Skills fetched to a temporary folder. The same one is shown and then installed.
+#[derive(Debug, Clone)]
+pub struct Preview(pub Arc<Staged>);
+
+impl PartialEq for Preview {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Preview {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SkillChange {
-    Remove { name: String, from: SkillPlace },
+    Install {
+        staged: Preview,
+        name: String,
+        /// Where to, and whether the user agreed to replace the one that is there (BR-skill-07).
+        to: Vec<(SkillPlace, bool)>,
+    },
+    Remove {
+        name: String,
+        from: SkillPlace,
+    },
 }
 
 /// Whose folder it is.
@@ -30,7 +60,12 @@ fn names(tools: &[Tool]) -> String {
 
 impl SkillChange {
     pub(super) fn words(&self) -> Words {
-        let ([does, doing, did], name, owners): (_, _, Vec<String>) = match self {
+        let ([does, doing, did], name, owners) = match self {
+            Self::Install { name, to, .. } => (
+                ["add", "Adding", "Added"],
+                name,
+                to.iter().map(|(place, _)| owner(place)).collect(),
+            ),
             Self::Remove { name, from } => (
                 ["remove", "Removing", "Removed"],
                 name,
@@ -44,9 +79,23 @@ impl SkillChange {
         }
     }
 
-    pub(super) fn make(&self) -> Vec<(SkillPlace, Result<(), String>)> {
-        let Self::Remove { name, from } = self;
-        let results = skills::remove(name, std::slice::from_ref(from));
+    /// Makes it in one place after the other, until `stopped`.
+    pub(super) fn make(&self, stopped: impl Fn() -> bool) -> Vec<(SkillPlace, Result<(), String>)> {
+        let results = match self {
+            Self::Install { staged, name, to } => {
+                let mut results = Vec::new();
+                for (place, replace) in to {
+                    if stopped() {
+                        results.push((place.clone(), Err(SkillError::Cancelled)));
+                    } else {
+                        let place = std::slice::from_ref(place);
+                        results.extend(install(&staged.0, name, place, *replace));
+                    }
+                }
+                results
+            }
+            Self::Remove { name, from } => skills::remove(name, std::slice::from_ref(from)),
+        };
         let said = |(place, result): (_, Result<(), SkillError>)| {
             (place, result.map_err(|e| e.to_string()))
         };
@@ -54,11 +103,26 @@ impl SkillChange {
     }
 }
 
+/// Fetches the skills of what the user typed: a folder's full path, or a git address.
+pub(super) fn stage(source: &str, limits: &Limits) -> Result<Staged, SkillError> {
+    let below_home = source
+        .strip_prefix("~/")
+        .and_then(|rest| Some(platform::home()?.join(rest)));
+    let folder = below_home.unwrap_or_else(|| PathBuf::from(source));
+    if folder.is_absolute() {
+        stage_folder(&folder)
+    } else {
+        stage_git(source, limits)
+    }
+}
+
 #[derive(Debug, Default)]
 pub(super) struct Skills {
     pub list: Load<Skill>,
-    /// Every folder skills are read from, the shared one first.
+    /// Every folder skills can be put into, the shared one first.
     places: Vec<SkillPlace>,
+    /// The folder or address being typed.
+    pub source: Input,
 }
 
 impl Skills {
@@ -70,10 +134,96 @@ impl Skills {
         let mut all = self.list.rows().iter();
         all.find(|s| s.name == name && s.place.path == place)
     }
+
+    /// The folders for all agents, also ones installed later: the shared one, and those of the
+    /// agents that do not read it.
+    fn for_everyone(&self) -> Vec<SkillPlace> {
+        let own = |place: &&SkillPlace| {
+            let reads_shared = |&tool: &Tool| {
+                let skills = agent(tool).skills.here();
+                skills.is_some_and(|s| s.reads_shared)
+            };
+            place.shared || !place.tools.iter().any(reads_shared)
+        };
+        self.places.iter().filter(own).cloned().collect()
+    }
+}
+
+/// Which agents a skill is for.
+#[derive(Debug)]
+pub(super) struct SkillTargets {
+    staged: Preview,
+    name: String,
+    /// All agents, also ones installed later. Then none is ticked by itself.
+    everyone: bool,
+    agents: Targets,
+}
+
+impl SkillTargets {
+    pub fn toggle(&mut self, tool: Tool) {
+        self.everyone = false;
+        self.agents.toggle(tool);
+    }
+
+    fn places(&self, skills: &Skills) -> Vec<SkillPlace> {
+        if self.everyone {
+            return skills.for_everyone();
+        }
+        let ticked: Vec<Tool> = self.agents.ticked().collect();
+        let own = |place: &&SkillPlace| {
+            !place.shared && place.tools.iter().any(|tool| ticked.contains(tool))
+        };
+        skills.places.iter().filter(own).cloned().collect()
+    }
+}
+
+impl Preview {
+    /// The skills of a source that holds several.
+    pub(super) fn list(&self, page: &mut Content) {
+        page.text(Tone::Head, "Which skill?");
+        for (at, skill) in self.0.skills.iter().enumerate() {
+            let about = skill.description.clone();
+            page.columns(RowId::Choice(at), &*skill.name, about, String::new());
+        }
+        page.text(Tone::Dim, format!("From: {}", shown_source(&self.0.source)));
+    }
+
+    /// All there is to know before it is installed (BR-skill-04).
+    pub(super) fn preview(&self, page: &mut Content, name: &str) {
+        let Some(skill) = self.0.skills.iter().find(|s| s.name == name) else {
+            return;
+        };
+        page.text(Tone::Head, name);
+        page.act(Act::Add, "Choose the agents…");
+        page.text(Tone::Dim, format!("From: {}", shown_source(&self.0.source)));
+        page.text(Tone::Plain, skill.description.clone());
+        page.text(Tone::Bad, WARNING);
+        page.text(Tone::Head, format!("Files: {}", skill.files.len()));
+        for file in &skill.files {
+            let script = if file.script { " · script" } else { "" };
+            let line = format!("{} · {} bytes{script}", file.path.display(), file.size);
+            page.text(Tone::Dim, line);
+        }
+    }
 }
 
 impl Library {
+    /// The field for a skill's source is in front.
+    pub(super) fn on_skill_source(&self) -> bool {
+        self.page == Page::Skills && self.tab == Tab::Add && self.stack.is_empty()
+    }
+
     pub(super) fn skill_page(&self, page: &mut Content) {
+        if self.tab == Tab::Add {
+            page.field = Some(("From: ", self.skills.source.0.clone()));
+            page.text(
+                Tone::Dim,
+                "A folder's full path, or a git address (https or ssh). git fetches it. You see \
+                 every file before anything is installed.",
+            );
+            return;
+        }
+        page.row(RowId::AddServer, "+ Add a skill");
         match &self.skills.list {
             Load::Listed(all) => {
                 let mut none = true;
@@ -142,6 +292,137 @@ impl Library {
             job: Job::Skill(SkillChange::Remove { name, from }),
             answers: REMOVE_ANSWERS,
         });
+    }
+
+    /// Fetches what is typed, to be looked at.
+    pub(super) fn stage(&mut self) {
+        let source = self.skills.source.0.trim().to_owned();
+        if source.is_empty() {
+            return;
+        }
+        if let Some(note) = self.busy_note() {
+            self.note = Some(note);
+            return;
+        }
+        self.busy = Some(Busy::looking("Fetching the skill…", ""));
+        self.jobs.push(Job::Stage(source));
+    }
+
+    pub(super) fn staged(&mut self, result: Result<Staged, String>) {
+        self.busy.take_if(|busy| !busy.is_change());
+        self.note = None;
+        match result {
+            Err(why) => self.push(Screen::Error(why)),
+            Ok(staged) => {
+                let staged = Preview(Arc::new(staged));
+                let only = match staged.0.skills.as_slice() {
+                    [only] => Some(only.name.clone()),
+                    _ => None,
+                };
+                self.push(match only {
+                    Some(name) => Screen::SkillPreview(staged, name),
+                    None => Screen::SkillPick(staged),
+                });
+            }
+        }
+    }
+
+    pub(super) fn pick_skill_agents(&mut self, staged: Preview, name: String) {
+        let mut agents = Targets::default();
+        let can = self.agents.iter().copied();
+        agents.offer(
+            can.filter(|&tool| agent(tool).skills.here().is_some()),
+            self.start,
+        );
+        self.push(Screen::SkillTargets(SkillTargets {
+            staged,
+            name,
+            everyone: false,
+            agents,
+        }));
+    }
+
+    pub(super) fn tick_everyone(&mut self) {
+        if let Some((Screen::SkillTargets(to), _)) = self.stack.last_mut() {
+            to.everyone = !to.everyone;
+            to.agents.rows.iter_mut().for_each(|row| row.ticked = false);
+        }
+    }
+
+    pub(super) fn skill_targets_page(&self, page: &mut Content, to: &SkillTargets) {
+        page.text(Tone::Head, format!("Add {}: for which agents?", to.name));
+        let box_ = tick_box(to.everyone);
+        let label = format!("{box_} All agents, also ones installed later");
+        page.row(RowId::Everyone, label);
+        to.agents.list(page);
+        for place in self.skills.for_everyone() {
+            let path = place.path.display();
+            page.text(
+                Tone::Dim,
+                if place.shared {
+                    format!(
+                        "All agents: stored in {path}. {} Whether others read it is not known.",
+                        readers(&place)
+                    )
+                } else {
+                    format!("{} gets its own copy in {path}.", names(&place.tools))
+                },
+            );
+        }
+        self.skills_elsewhere(page);
+    }
+
+    /// Installs the skill for the ticked agents, after a question where one would be replaced.
+    pub(super) fn install_skill(&mut self) {
+        let Some((Screen::SkillTargets(to), _)) = self.stack.last() else {
+            return;
+        };
+        let places = to.places(&self.skills);
+        if places.is_empty() {
+            self.note = Some("Tick an agent first, with space.".into());
+            return;
+        }
+        let there = |place: &SkillPlace| self.skills.holds(&place.path, &to.name).is_some();
+        let taken: Vec<String> = places
+            .iter()
+            .filter(|place| there(place))
+            .map(|place| place.path.display().to_string())
+            .collect();
+        let question = format!(
+            "There is already a skill named {} in {}. Replace it?",
+            to.name,
+            taken.join(" and ")
+        );
+        let job = Job::Skill(SkillChange::Install {
+            staged: to.staged.clone(),
+            name: to.name.clone(),
+            to: places
+                .into_iter()
+                .map(|place| {
+                    let replace = there(&place);
+                    (place, replace)
+                })
+                .collect(),
+        });
+        if !taken.is_empty() {
+            self.push(Screen::Confirm {
+                question,
+                job,
+                answers: ["Keep the old one", "Yes, replace"],
+            });
+        } else if self.start(job) {
+            self.leave_added();
+        }
+    }
+
+    /// What was being added is on its way: back to the other skills of its source, or to the tab.
+    pub(super) fn leave_added(&mut self) {
+        let keep = self
+            .stack
+            .iter()
+            .position(|(screen, _)| matches!(screen, Screen::SkillPick(_)));
+        self.stack.truncate(keep.map_or(0, |at| at + 1));
+        self.fresh();
     }
 
     pub(super) fn skill_done(&mut self, results: Vec<(SkillPlace, Result<(), String>)>) {

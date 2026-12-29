@@ -7,7 +7,7 @@ use tb_plugins::{
 
 use super::state::{Act, Cursor, Input, Load, REMOVE_ANSWERS, RowId, Screen, Step, Tab, Target};
 use super::view::{REVIEW_ADD, REVIEW_SKIP, REVIEW_SSE, SCOPES};
-use super::{Change, Job, Library, Outcome};
+use super::{Change, Job, Library, Outcome, SkillChange};
 
 /// The text a key press types. Ctrl with Alt is AltGr, which types too.
 fn typed(event: &KeyEvent) -> Option<&str> {
@@ -189,10 +189,12 @@ impl Library {
     /// The text field in front.
     fn field(&mut self) -> Option<&mut Input> {
         let (search, form) = (self.tab_is_search(), self.on_form());
+        let skill = self.on_skill_source();
         match self.stack.last_mut() {
             Some((Screen::AddSource(_, typed), _)) => Some(typed),
             Some(_) => None,
             None if search => Some(&mut self.query),
+            None if skill => Some(&mut self.skills.source),
             None if form && !self.sides.is_empty() => self.form.field(),
             None => None,
         }
@@ -230,6 +232,8 @@ impl Library {
             } else {
                 self.switch_tab(Tab::Servers);
             }
+        } else if self.on_skill_source() {
+            self.switch_tab(Tab::Installed);
         } else if self.opened_from_list() {
             self.leave_agent();
         } else {
@@ -281,6 +285,8 @@ impl Library {
         }
         match self.stack.last() {
             Some((Screen::Targets(..), _)) => return self.add_to_targets(),
+            Some((Screen::SkillTargets(..), _)) => return self.install_skill(),
+            None if self.on_skill_source() => return self.stage(),
             Some((Screen::AddSource(tool, typed), _)) => {
                 let (tool, from) = (*tool, typed.0.trim().to_owned());
                 if !from.is_empty()
@@ -326,6 +332,7 @@ impl Library {
             }
             RowId::Source(tool, name) => self.push(Screen::Source(tool, name)),
             RowId::Server(tool, name, scope) => self.push(Screen::Server(tool, name, scope)),
+            RowId::Everyone => self.tick_everyone(),
             RowId::Skill(place, name) => self.push(Screen::Skill(place, name)),
             RowId::AddSource(tool) => self.push(Screen::AddSource(tool, Input::default())),
             RowId::ClaudeAccount => self.push(Screen::SignIn),
@@ -348,6 +355,14 @@ impl Library {
     }
 
     fn choose(&mut self, choice: usize) {
+        if let Some((Screen::SkillPick(staged), _)) = self.stack.last() {
+            let staged = staged.clone();
+            if let Some(skill) = staged.0.skills.get(choice) {
+                let name = skill.name.clone();
+                self.push(Screen::SkillPreview(staged, name));
+            }
+            return;
+        }
         match self.form.step {
             Step::Kind if choice == 2 => self.form.ask_json(),
             Step::Kind => {
@@ -446,7 +461,10 @@ impl Library {
                 let job = job.clone();
                 self.pop();
                 if act == Act::Yes {
-                    self.start(job);
+                    let adds = matches!(&job, Job::Skill(SkillChange::Install { .. }));
+                    if self.start(job) && adds {
+                        self.leave_added();
+                    }
                 }
             }
             Screen::SignIn => {
@@ -468,7 +486,15 @@ impl Library {
                     self.ask_remove_skill(&place, name);
                 }
             }
+            Screen::SkillPreview(staged, name) => {
+                let (staged, name) = (staged.clone(), name.clone());
+                if act == Act::Add {
+                    self.pick_skill_agents(staged, name);
+                }
+            }
             Screen::AddSource(..)
+            | Screen::SkillPick(_)
+            | Screen::SkillTargets(_)
             | Screen::Targets(..)
             | Screen::Error(_)
             | Screen::Results { .. } => {}
@@ -478,7 +504,7 @@ impl Library {
     /// A pick list of agents is in front.
     pub(super) fn on_ticks(&self) -> bool {
         match self.stack.last() {
-            Some((screen, _)) => matches!(screen, Screen::Targets(..)),
+            Some((screen, _)) => matches!(screen, Screen::Targets(..) | Screen::SkillTargets(_)),
             None => self.on_form() && self.form.step == Step::Agents,
         }
     }

@@ -10,10 +10,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use tb_plugins::{
-    Cancel, McpAction, McpAdapter, NewMcpServer, PluginAdapter, PluginError, Tool, agent,
+    Cancel, Limits, McpAction, McpAdapter, NewMcpServer, PluginAdapter, PluginError, Tool, agent,
     skills::{self, SkillPlace, skill_places},
 };
 
+use super::skills::stage;
 use super::state::scope_in;
 use super::{Change, Job, Update};
 use crate::platform;
@@ -346,7 +347,12 @@ fn carry_out(
             let skills = skills::list(&places);
             Update::Skills(places, skills)
         }
-        Job::Skill(change) => Update::SkillDone(change.make()),
+        Job::Stage(source) => {
+            let limits = Limits::default();
+            made.stop.add(limits.cancel.clone());
+            Update::Staged(stage(&source, &limits).map_err(|e| e.to_string()))
+        }
+        Job::Skill(change) => Update::SkillDone(change.make(|| made.stop.asked())),
         Job::Open(_) | Job::SignIn | Job::McpSignIn(..) | Job::Cancel => return None,
     })
 }
