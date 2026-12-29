@@ -32,11 +32,6 @@ fn shows(section: Section, height: f32) -> bool {
 }
 
 #[test]
-fn a_message_shows_in_plugins() {
-    assert!(shows(Section::Plugins, 700.0));
-}
-
-#[test]
 fn a_message_shows_in_a_low_window() {
     assert!(shows(Section::Shortcuts, 300.0));
 }

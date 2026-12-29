@@ -7,7 +7,11 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use toml_edit::{DocumentMut, Item, Table, TableLike, value};
 
-use crate::catalog::{added, change_marketplace, parse_catalog};
+use crate::catalog::{
+    added, change_marketplace, credentials, parse_catalog, shown_source, without_credentials,
+};
+use crate::mcp::read;
+use crate::process::{Call, run_with};
 use crate::{
     Catalog, Limits, Listing, Marketplace, MarketplaceAction, Marketplaces, Origin, Plugin,
     PluginAction, PluginAdapter, PluginError, Tool, change, process,
@@ -33,11 +37,12 @@ struct Entry {
     name: Option<String>,
     version: Option<String>,
     enabled: bool,
+    description: Option<String>,
 }
 
 fn parse(text: String) -> Listing {
     let Ok(list) = serde_json::from_str::<List>(&text) else {
-        return Listing::Unknown(text);
+        return Listing::Unknown(without_credentials(&text));
     };
     Listing::Plugins(
         list.installed
@@ -48,6 +53,7 @@ fn parse(text: String) -> Listing {
                 version: e.version,
                 enabled: e.enabled,
                 origin: Origin::Local,
+                description: e.description,
                 id: e.plugin_id,
             })
             .collect(),
@@ -74,7 +80,7 @@ struct From {
 
 fn parse_marketplaces(text: String) -> Marketplaces {
     let Ok(list) = serde_json::from_str::<Sources>(&text) else {
-        return Marketplaces::Unknown(text);
+        return Marketplaces::Unknown(without_credentials(&text));
     };
     Marketplaces::Listed(
         list.marketplaces
@@ -82,7 +88,7 @@ fn parse_marketplaces(text: String) -> Marketplaces {
             .map(|s| Marketplace {
                 tool: Tool::Codex,
                 name: s.name,
-                source: s.marketplace_source.map(|from| from.source),
+                source: s.marketplace_source.map(|from| shown_source(&from.source)),
             })
             .collect(),
     )
@@ -104,7 +110,8 @@ struct Upgraded {
 fn upgraded(answer: &str) -> Result<(), PluginError> {
     let Ok(Upgraded { errors }) = serde_json::from_str(answer) else {
         return Err(PluginError::Failed(format!(
-            "the answer is in an unknown format, so the change is not confirmed:\n{answer}"
+            "the answer is in an unknown format, so the change is not confirmed:\n{}",
+            without_credentials(answer)
         )));
     };
     if errors.is_empty() {
@@ -118,7 +125,7 @@ fn upgraded(answer: &str) -> Result<(), PluginError> {
                 .map_or_else(|| e.to_string(), str::to_owned)
         })
         .collect();
-    Err(PluginError::Failed(said.join("\n")))
+    Err(PluginError::Failed(without_credentials(&said.join("\n"))))
 }
 
 impl Codex {
@@ -169,7 +176,12 @@ impl PluginAdapter for Codex {
     fn run_marketplace(&self, action: &MarketplaceAction) -> Result<(), PluginError> {
         change_marketplace(self, action, || match action {
             MarketplaceAction::Add(source) => {
-                let out = self.command(&["plugin", "marketplace", "add", "--json", source])?;
+                let args = ["plugin", "marketplace", "add", "--json", source];
+                let call = Call {
+                    hide: &credentials(source),
+                    ..Call::default()
+                };
+                let out = run_with(Tool::Codex, &self.program, &args, &self.limits, call)?;
                 added(&out, |a: Added| a.marketplace_name)
             }
             MarketplaceAction::Remove(name) => {
@@ -232,30 +244,33 @@ pub(crate) fn parse_config(text: &str) -> Result<DocumentMut, String> {
         })
 }
 
-/// Changes a `config.toml` and keeps everything the change does not name.
+/// Changes a `config.toml` and keeps everything the change does not name. When another program
+/// writes the file meanwhile, the change is made again on what it wrote, once.
 pub(crate) fn edit(
     config: &Path,
-    change: impl FnOnce(&mut DocumentMut) -> Result<(), &'static str>,
+    mut change: impl FnMut(&mut DocumentMut) -> Result<(), &'static str>,
 ) -> Result<(), PluginError> {
     // A link, as dotfile managers make, stays a link.
     let config = fs::canonicalize(config).unwrap_or_else(|_| config.to_owned());
-    let text = match fs::read_to_string(&config) {
-        Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e.into()),
-    };
-    let mut document = parse_config(&text).map_err(|why| refused(&config, &why))?;
-    change(&mut document).map_err(|why| refused(&config, why))?;
-    replace(&config, document.to_string().as_bytes())?;
-    Ok(())
+    for _ in 0..2 {
+        let text = read(&config)?.unwrap_or_default();
+        let mut document = parse_config(&text).map_err(|why| refused(&config, &why))?;
+        change(&mut document).map_err(|why| refused(&config, why))?;
+        if replace(&config, &text, document.to_string().as_bytes())? {
+            return Ok(());
+        }
+    }
+    let why = "another program keeps writing it; try again";
+    Err(refused(&config, why))
 }
 
 fn refused(config: &Path, why: &str) -> PluginError {
     PluginError::Failed(format!("{} was not changed: {why}", config.display()))
 }
 
-/// Writes the whole new file beside the old one, then swaps them.
-fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+/// Writes the whole new file beside the old one, then swaps them. False, with nothing changed,
+/// when the old one no longer holds `before`.
+fn replace(path: &Path, before: &str, bytes: &[u8]) -> io::Result<bool> {
     let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let mut new = tempfile::NamedTempFile::new_in(folder)?;
     new.write_all(bytes)?;
@@ -263,6 +278,43 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
         new.as_file().set_permissions(old.permissions())?;
     }
     new.as_file().sync_all()?;
+    if read(path)?.unwrap_or_default() != before {
+        return Ok(false);
+    }
     new.persist(path)?;
-    Ok(())
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Bug: what another program writes between the read and the swap is lost.
+    #[test]
+    fn an_edit_does_not_lose_a_write_made_meanwhile() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config.toml");
+        fs::write(&config, "a = 1\n").unwrap();
+        let mut others = 0;
+        edit(&config, |document| {
+            if others == 0 {
+                fs::write(&config, "a = 1\ntheirs = 2\n").unwrap();
+                others += 1;
+            }
+            document["ours"] = value(3);
+            Ok(())
+        })
+        .unwrap();
+        let text = fs::read_to_string(&config).unwrap();
+        assert_eq!(text, "a = 1\ntheirs = 2\nours = 3\n");
+
+        let failed = edit(&config, |document| {
+            others += 1;
+            fs::write(&config, format!("theirs = {others}\n")).unwrap();
+            document["ours"] = value(4);
+            Ok(())
+        });
+        assert!(matches!(failed, Err(PluginError::Failed(_))), "{failed:?}");
+        assert_eq!(fs::read_to_string(&config).unwrap(), "theirs = 3\n");
+    }
 }

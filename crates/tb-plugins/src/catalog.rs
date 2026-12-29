@@ -3,6 +3,7 @@
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+use crate::mcp::password_runs_on;
 use crate::{PluginAdapter, PluginError, Tool};
 
 /// A plugin a marketplace offers and that is not installed.
@@ -68,7 +69,7 @@ pub(crate) fn parse_catalog(tool: Tool, text: String) -> Catalog {
         available: Vec<Offer>,
     }
     let Ok(list) = serde_json::from_str::<List>(&text) else {
-        return Catalog::Unknown(text);
+        return Catalog::Unknown(without_credentials(&text));
     };
     Catalog::Plugins(
         list.available
@@ -84,6 +85,73 @@ pub(crate) fn parse_catalog(tool: Tool, text: String) -> Catalog {
             })
             .collect(),
     )
+}
+
+/// A marketplace source without its user, password and query (BR-mcp-06). `owner/repo`,
+/// `git@host:org/repo` and a folder are themselves.
+pub fn shown_source(source: &str) -> String {
+    let Some((scheme, rest)) = source.split_once("://") else {
+        return source.to_owned();
+    };
+    let end = rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(end);
+    if password_runs_on(authority, tail) {
+        return format!("{scheme}://[hidden]");
+    }
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let (path, query) = tail.split_once('?').unwrap_or((tail, ""));
+    // What follows `#` names a branch or a tag.
+    let named = query.find('#').map_or("", |at| &query[at..]);
+    format!("{scheme}://{host}{path}{named}")
+}
+
+/// A tool's text with every address in it as [`shown_source`] has it.
+pub(crate) fn without_credentials(text: &str) -> String {
+    let mut shown = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("://") {
+        let end = rest[at..]
+            .find(|c: char| c.is_whitespace() || "\"'<>`".contains(c))
+            .map_or(rest.len(), |length| at + length);
+        shown.push_str(&shown_source(&rest[..end]));
+        rest = &rest[end..];
+    }
+    shown + rest
+}
+
+/// The keys in a source, for a tool that quotes one by itself.
+pub(crate) fn credentials(source: &str) -> Vec<String> {
+    let Some((_, rest)) = source.split_once("://") else {
+        return Vec::new();
+    };
+    let end = rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(end);
+    let before_host = if password_runs_on(authority, tail) {
+        rest
+    } else {
+        authority
+    };
+    let mut keys = Vec::new();
+    if let Some((user, _)) = before_host.rsplit_once('@') {
+        keys.push(user.to_owned());
+        keys.extend(
+            user.split_once(':')
+                .map(|(_, password)| password.to_owned()),
+        );
+    }
+    if let Some((_, query)) = rest.split_once('?') {
+        let query = query.split('#').next().unwrap_or_default();
+        keys.push(query.to_owned());
+        keys.extend(
+            query
+                .split('&')
+                .filter_map(|pair| pair.split_once('='))
+                .map(|(_, value)| value.to_owned()),
+        );
+    }
+    keys
 }
 
 /// Never an option, and nothing a Windows `.cmd` launcher could read as a command.
@@ -105,7 +173,8 @@ pub(crate) fn change_marketplace(
     let listed = match action {
         MarketplaceAction::Add(source) if !safe_source(source) => {
             return Err(PluginError::Failed(format!(
-                "{source:?} is not a marketplace source"
+                "{:?} is not a marketplace source",
+                shown_source(source)
             )));
         }
         MarketplaceAction::Remove(name) | MarketplaceAction::Update(name)
@@ -156,7 +225,8 @@ pub(crate) fn added<T: DeserializeOwned>(
 ) -> Result<String, PluginError> {
     serde_json::from_str(answer).map(name).map_err(|_| {
         PluginError::Failed(format!(
-            "the answer is in an unknown format, so the change is not confirmed:\n{answer}"
+            "the answer is in an unknown format, so the change is not confirmed:\n{}",
+            without_credentials(answer)
         ))
     })
 }

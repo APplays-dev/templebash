@@ -7,6 +7,7 @@ mod app;
 mod chrome;
 mod egui_layer;
 mod keys;
+mod library;
 mod menu_window;
 mod platform;
 mod report;

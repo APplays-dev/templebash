@@ -109,7 +109,7 @@ fn places(stops: &[String], names: &[&str]) -> Vec<usize> {
 
 #[test]
 fn a_narrow_window_keeps_the_sections_in_one_row() {
-    const SECTIONS: [&str; 8] = [
+    const SECTIONS: [&str; 7] = [
         "Layout",
         "Templates",
         "Text art",
@@ -117,7 +117,6 @@ fn a_narrow_window_keeps_the_sections_in_one_row() {
         "Cursor",
         "Window",
         "Shortcuts",
-        "Plugins",
     ];
     // Narrow, and narrow and low.
     for height in [500.0, 300.0] {

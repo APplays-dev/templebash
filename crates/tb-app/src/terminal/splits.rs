@@ -63,9 +63,12 @@ impl Terminal {
             let Some(session) = self.tabs.sessions.get(&view) else {
                 continue;
             };
-            let mut grid = match &session.shell {
-                Ok(shell) => shell.snapshot(),
-                Err(error) => {
+            let library = self.library_of(view);
+            // A screen takes the shell's place: nothing the shell prints shows through.
+            let mut grid = match (library, &session.shell) {
+                (Some(library), _) => library.borrow_mut().draw(inner.size),
+                (None, Ok(shell)) => shell.snapshot(),
+                (None, Err(error)) => {
                     let mut lines = vec!["templebash could not start a shell.", error];
                     if cfg!(windows) {
                         lines.push("Install Git for Windows: https://git-scm.com/download/win");
@@ -78,7 +81,8 @@ impl Terminal {
                     chrome::message(inner.size, &lines)
                 }
             };
-            if view == front && self.composing() {
+            // A screen with nothing to type into takes no composed text.
+            if view == front && self.composing() && (library.is_none() || grid.cursor.visible) {
                 chrome::preedit(&mut grid, &self.preedit);
             }
             views.push(Pane {
@@ -186,6 +190,14 @@ impl Terminal {
             ),
             ..event
         };
+        if let Some(index) = self.screen_of(pane.view) {
+            if event.kind == MouseKind::Press(MouseButton::Right) {
+                self.open_menu(event.pos);
+                return Vec::new();
+            }
+            self.screen_mouse(index, &inside);
+            return Vec::new();
+        }
         let session = self.tabs.sessions.get_mut(&pane.view);
         let outcome = session
             .and_then(|s| s.view_mut())

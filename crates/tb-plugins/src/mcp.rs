@@ -24,6 +24,17 @@ pub enum McpScope {
     Project,
 }
 
+impl McpScope {
+    /// `local`, `user` or `project`, as Claude Code's `-s` takes it and the screens say it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::User => "user",
+            Self::Project => "project",
+        }
+    }
+}
+
 /// How a server is reached, without anything that can be a key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum McpTarget {
@@ -290,8 +301,15 @@ fn keys_of(args: &[String], url: Option<&str>, values: &[(String, String)]) -> V
     keys
 }
 
-/// An address's scheme, host and port, and whether it has a path.
-fn shown_address(url: &str) -> String {
+/// A password holding `/`, `?` or `#` written plain ends the host early: what then stands where
+/// the port should be is part of it, and the `@` comes later.
+pub(crate) fn password_runs_on(authority: &str, tail: &str) -> bool {
+    authority.contains(':') && tail.contains('@')
+}
+
+/// An address's scheme, host and port, and whether it has a path: all of it that is safe to show,
+/// because a key can stand anywhere else (BR-mcp-06).
+pub fn shown_address(url: &str) -> String {
     let (scheme, rest) = match url.split_once("://") {
         Some((scheme, rest)) => (format!("{scheme}://"), rest),
         None => (String::new(), url),
@@ -300,6 +318,9 @@ fn shown_address(url: &str) -> String {
     let (authority, tail) = rest.split_at(end);
     let path = tail.split(['?', '#']).next().unwrap_or_default();
     let path = if path.len() > 1 { "/…" } else { path };
+    if password_runs_on(authority, tail) {
+        return format!("{scheme}[hidden]");
+    }
     let host = match authority.rsplit_once('@') {
         Some((_, host)) => host,
         None => {
@@ -319,7 +340,16 @@ fn shown_address(url: &str) -> String {
 
 /// The text of a saved file: `None` when there is no such file.
 pub(crate) fn read(path: &Path) -> io::Result<Option<String>> {
-    match fs::read_to_string(path) {
+    // A pipe or a device would never end.
+    let text = fs::metadata(path).and_then(|about| {
+        if about.is_file() {
+            fs::read_to_string(path)
+        } else {
+            let why = "not a regular file";
+            Err(io::Error::new(io::ErrorKind::InvalidData, why))
+        }
+    });
+    match text {
         Ok(text) => Ok(Some(text)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
@@ -355,6 +385,17 @@ pub(crate) fn checked(
     }
 }
 
+/// Whether `name` can name a new server.
+pub fn is_server_name(name: &str) -> bool {
+    safe_name(name) && !name.contains('.')
+}
+
+/// Whether `address` can be a new server's web address.
+pub fn is_server_address(address: &str) -> bool {
+    (address.starts_with("https://") || address.starts_with("http://"))
+        && !address.chars().any(|c| c.is_control() || c.is_whitespace())
+}
+
 /// Refuses what a tool would read as an option, or could not be what it says. The reason never
 /// quotes a value.
 fn refuse(new: &NewMcpServer) -> Result<(), PluginError> {
@@ -367,17 +408,14 @@ fn refuse(new: &NewMcpServer) -> Result<(), PluginError> {
                     .any(|c| c.is_control() || c.is_whitespace() || "=:".contains(c))
         })
     };
-    let why = if !safe_name(name) || name.contains('.') {
+    let why = if !is_server_name(name) {
         format!("{name:?} is not a server name: use letters, numbers, - and _")
     } else {
         match &new.target {
             NewMcpTarget::Command { program, .. } if program.trim().is_empty() => {
                 "the command is empty".to_owned()
             }
-            NewMcpTarget::Web { address, .. }
-                if !(address.starts_with("https://") || address.starts_with("http://"))
-                    || address.chars().any(|c| c.is_control() || c.is_whitespace()) =>
-            {
+            NewMcpTarget::Web { address, .. } if !is_server_address(address) => {
                 "the web address must start with https:// or http:// and hold no spaces".to_owned()
             }
             NewMcpTarget::Command { env: pairs, .. } | NewMcpTarget::Web { headers: pairs, .. }
@@ -419,7 +457,8 @@ pub(crate) fn change(
     let (name, scope) = match action {
         McpAction::Add(new) => (&new.name, new.scope),
         McpAction::Remove { name, scope } => (name, *scope),
-        // A project's own entry wins over the user's.
+        // Codex only, which has no local scope: the project's entry of this name is changed when
+        // there is one, else the user's. Claude Code's adapter refuses both before this.
         McpAction::Enable(name) | McpAction::Disable(name) => {
             let project = find(&before, name, McpScope::Project).is_some();
             let scope = if project {

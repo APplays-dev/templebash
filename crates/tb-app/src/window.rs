@@ -10,7 +10,7 @@ use tb_core::input::{CellSide, Modifiers, MouseButton, MouseEvent, MouseKind};
 use tb_core::settings::{Settings, WindowSettings};
 use tb_panes::SplitDirection;
 use tb_render::{Frame, Layer, Overlay, RenderStyle, Renderer};
-use tb_settings::{PluginTool, Section, egui};
+use tb_settings::{Section, egui};
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, Ime, MouseScrollDelta, Touch, TouchPhase, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
@@ -20,7 +20,7 @@ use crate::keys;
 use crate::menu_window::MenuWindow;
 use crate::report;
 use crate::settings_window::SettingsWindow;
-use crate::terminal::{Effect, Report, Spawner, Terminal};
+use crate::terminal::{Effect, Spawner, Terminal};
 
 /// Presses closer together than this on one cell count as a double or triple click.
 const MULTI_CLICK: Duration = Duration::from_millis(400);
@@ -273,10 +273,9 @@ impl Window {
         self.terminal.poll(view)
     }
 
-    /// Tells the terminal what a plugin command is changing now.
+    /// Has the terminal take in what its plugin commands answered and are still changing.
     pub fn read_plugin_job(&mut self) {
-        let job = self.settings.plugins.changing();
-        self.terminal.set_plugin_job(job);
+        self.terminal.read_plugin_job();
     }
 
     /// Takes Settings out of the way of a question.
@@ -313,12 +312,6 @@ impl Window {
     /// Opens Settings for the menus; its own chord opens it without the terminal.
     pub fn open_settings(&mut self) {
         self.settings.ui.open(Section::Themes);
-        self.cover();
-        self.request_redraw();
-    }
-
-    pub fn open_plugins(&mut self, only: Option<PluginTool>) {
-        self.settings.ui.open_plugins(only);
         self.cover();
         self.request_redraw();
     }
@@ -566,11 +559,6 @@ impl Window {
         };
         let mut egui_again = None;
         let settings = self.settings.frame(&self.window, &mut egui_again);
-        // The sign-in runs in a tab of its own, which Settings must not cover.
-        if let Some(command) = self.settings.plugins.take_sign_in() {
-            self.settings.ui.close();
-            self.terminal.run_in_new_tab(command, "", Report::ExitCode);
-        }
         let menu = self.terminal.menu.is_open();
         let mut paint = |over: Overlay<'_>| {
             if settings {

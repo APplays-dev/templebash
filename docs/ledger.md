@@ -44,3 +44,5 @@ the project uses them), constraint (scope, limits).
 | U-35 | "do not show git checkbox as it must be installed." | business | promoted | rules/shell.md |
 | U-36 | "show claude code checkbox then claude code must be installed during setup if opted in with reference link to antrophic policies for user to go if they want." | business | promoted, refines U-12 | rules/shell.md |
 | U-37 | "plugin and mcp library should not open a new window or page but they should make that same terminal interactive with all functionality of faetures like claude code do when we hit claude in terminal." | business | promoted, refines U-05, U-09, U-32 | rules/plugins.md, rules/mcp.md |
+| U-38 | "pr merge and release the versioned update 5.0 on github releases when work gets completed." | working | active; for this work it replaces "the user merges" in U-30. "5.0" read as 0.5.0, the next version after 0.4.1 (ASSUMED) | docs/ledger.md, docs/session/state.md |
+| U-39 | "now shift the work on cloud session and make sure that after limit reset it continues." | working | active | docs/ledger.md |

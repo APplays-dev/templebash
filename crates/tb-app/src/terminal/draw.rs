@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use tb_core::geom::CellPos;
+use tb_core::id::ViewId;
 use tb_panes::TabId;
 use tb_term::View;
 
@@ -62,6 +63,16 @@ pub(super) fn paste_lines(text: &str, rows: u16) -> Option<Vec<String>> {
     };
     lines.extend(pasted(shown));
     Some(lines)
+}
+
+/// The lines of a question that names the running plugin or MCP change, and what a yes does to
+/// it: a view or a tab that goes leaves it running, the window takes it along.
+fn job_lines(job: &str, closing: &str) -> [String; 3] {
+    [
+        "A change is still running:".to_owned(),
+        format!("  {job}"),
+        closing.to_owned(),
+    ]
 }
 
 impl Terminal {
@@ -128,16 +139,31 @@ impl Terminal {
         self.tab_title(self.tabs.panes.active_tab())
     }
 
+    /// Why closing `views` asks: a program that runs in one of them, a change that one of them
+    /// makes (BR-plug-17), or both.
+    fn close_lines(&self, views: &[ViewId], place: &str) -> Vec<String> {
+        let change = views.iter().find_map(|&id| self.change_in(id));
+        let mut sessions = views.iter().filter_map(|id| self.tabs.sessions.get(id));
+        let mut lines = Vec::new();
+        if change.is_none() || sessions.any(Session::busy) {
+            lines.push(format!("A program is still running in this {place}."));
+        }
+        let goes_on = "Closing does not stop the change.";
+        lines.extend(change.iter().flat_map(|job| job_lines(job, goes_on)));
+        lines
+    }
+
     /// The open question and where it stands.
     pub(super) fn question(&self) -> Option<(CellPos, Question)> {
         let (lines, yes, no) = match self.ask.as_ref()? {
-            Ask::CloseView(_) if self.tabs.views(self.tabs.panes.active_tab()).len() > 1 => (
-                vec!["A program is still running in this view.".to_owned()],
+            &Ask::CloseView(id, _) if self.tabs.views(self.tabs.panes.active_tab()).len() > 1 => (
+                self.close_lines(&[id], "view"),
                 "[y] close view",
                 "[n] keep",
             ),
-            Ask::CloseView(_) | Ask::CloseTab(_) => (
-                vec!["A program is still running in this tab.".to_owned()],
+            &Ask::CloseView(id, _) => (self.close_lines(&[id], "tab"), "[y] close tab", "[n] keep"),
+            &Ask::CloseTab(tab, _) => (
+                self.close_lines(&self.tabs.views(tab), "tab"),
                 "[y] close tab",
                 "[n] keep",
             ),
@@ -147,8 +173,7 @@ impl Terminal {
                     lines.push("A program is still running.".to_owned());
                 }
                 if let Some(job) = &self.plugin_job {
-                    lines.push("A plugin command is still running:".to_owned());
-                    lines.push(format!("  {job}"));
+                    lines.extend(job_lines(job, "Closing the window stops it."));
                 }
                 (lines, "[y] close window", "[n] keep")
             }

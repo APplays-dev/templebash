@@ -15,14 +15,13 @@ use tb_core::grid::GridSnapshot;
 use tb_core::id::{ThemeId, ViewId};
 use tb_core::input::{Key, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseKind};
 use tb_panes::SplitDirection;
-use tb_settings::PluginTool;
+use tb_plugins::Tool;
 use tb_settings::context_menu::chord_label;
 use tb_term::View;
 
 use super::{Effect, Session, Terminal};
 use crate::chrome::{self, MenuRow};
 use crate::keys::{Command, Zoom};
-use crate::settings_window;
 
 /// `/name` is a folder of the system, so the user is typing a path.
 const SYSTEM_FOLDERS: [&str; 17] = [
@@ -190,34 +189,29 @@ impl Slash {
             Some(Action::OpenSettings),
             Command::Settings,
         ));
-        let plugins = |only| Pick::Run(Command::Plugins(only));
-        all.push(entry(
-            "plugins",
-            "Manage plugins",
-            Some(Action::OpenPlugins),
-            plugins(None),
-        ));
-        all.push(entry(
-            "plugins claude",
-            "Claude only",
-            None,
-            plugins(Some(PluginTool::Claude)),
-        ));
-        if self.codex {
+        type Open = fn(Option<Tool>) -> Command;
+        let keys = Some(Action::OpenPlugins);
+        for (name, about, keys, open) in [
+            ("plugins", "Manage plugins", keys, Command::Plugins as Open),
+            ("mcp", "Manage MCP servers", None, Command::Mcp as Open),
+        ] {
+            let pick = |only| Pick::Run(open(only));
+            all.push(entry(name, about, keys, pick(None)));
+            let claude = pick(Some(Tool::Claude));
             all.push(entry(
-                "plugins codex",
-                "Codex only",
+                &format!("{name} claude"),
+                "Claude only",
                 None,
-                plugins(Some(PluginTool::Codex)),
+                claude,
             ));
-        } else if query == "plugins codex" {
-            // Typed by hand: the screen says it is missing, rather than the shell.
-            all.push(entry(
-                "plugins codex",
-                "Codex is not installed",
-                None,
-                plugins(Some(PluginTool::Codex)),
-            ));
+            let codex = format!("{name} codex");
+            if self.codex {
+                all.push(entry(&codex, "Codex only", None, pick(Some(Tool::Codex))));
+            } else if query == codex {
+                // Typed by hand: the screen says it is missing, rather than the shell.
+                let missing = "Codex is not installed";
+                all.push(entry(&codex, missing, None, pick(Some(Tool::Codex))));
+            }
         }
         all.push(entry("setup", "Run setup again", None, Pick::Setup));
 
@@ -263,13 +257,14 @@ impl Terminal {
             copy,
             split_right: self.can_split(SplitDirection::Right),
             split_down: self.can_split(SplitDirection::Down),
-            codex: settings_window::plugins::codex_installed(),
+            codex: self.tools.codex(),
         });
     }
 
     /// Opens the menu from somewhere else than the keyboard, by typing its `/`.
     pub(super) fn open_commands(&mut self) -> Vec<Effect> {
-        if self.slash.is_some() || !self.view().is_some_and(View::at_empty_prompt) {
+        let screen = self.screen_of(self.tabs.panes.focused()).is_some();
+        if screen || self.slash.is_some() || !self.view().is_some_and(View::at_empty_prompt) {
             return Vec::new();
         }
         self.key(&KeyEvent {

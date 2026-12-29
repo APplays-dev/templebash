@@ -14,6 +14,7 @@ impl Terminal {
         let Some(session) = self.tabs.sessions.remove(&id) else {
             return Vec::new();
         };
+        self.drop_screens(id);
         let in_front = self.tabs.panes.focused() == id;
         if in_front {
             self.close_menu();
@@ -35,8 +36,8 @@ impl Terminal {
             self.renaming = None;
         }
         let gone = match self.ask {
-            Some(Ask::CloseView(a) | Ask::Paste(a, _)) => a == id,
-            Some(Ask::CloseTab(tab)) => self.tabs.views(tab).is_empty(),
+            Some(Ask::CloseView(a, _) | Ask::Paste(a, _)) => a == id,
+            Some(Ask::CloseTab(tab, _)) => self.tabs.views(tab).is_empty(),
             _ => false,
         };
         if gone {
@@ -57,6 +58,7 @@ impl Terminal {
     /// to die takes up to a second. Join them before the program ends; those of views closed just
     /// before, such as the last one, are among them.
     pub fn shut_down(&mut self) -> Vec<JoinHandle<()>> {
+        self.end_screens();
         let sessions = self.tabs.sessions.drain();
         let views = sessions.filter_map(|(_, session)| session.shell.ok());
         let mut ending = std::mem::take(&mut self.ending);
@@ -70,20 +72,50 @@ impl Terminal {
         self.plugin_job = job;
     }
 
-    /// The close question stands and may be settled by the plugin command ending.
+    /// The close question stands and may be settled by the change it names ending.
     pub fn awaits_plugin_job(&self) -> bool {
-        self.plugin_job.is_some() && matches!(self.ask, Some(Ask::CloseWindow { plugin: true }))
+        let named = matches!(
+            self.ask,
+            Some(
+                Ask::CloseView(_, true)
+                    | Ask::CloseTab(_, true)
+                    | Ask::CloseWindow { plugin: true }
+            )
+        );
+        self.plugin_job.is_some() && named
     }
 
-    /// Once the plugin command a close question named has ended: closes the window if that was
-    /// all there was to ask about, as the user wanted. A running program keeps the question.
+    /// Once the change a close question named has ended: does the close the user asked for, if
+    /// that was all there was to ask about. A running program keeps the question.
     pub fn settle_question(&mut self) -> Vec<Effect> {
-        let named = matches!(self.ask, Some(Ask::CloseWindow { plugin: true }));
-        if !named || self.plugin_job.is_some() {
+        let changes = |views: &[ViewId]| views.iter().any(|&id| self.change_in(id).is_some());
+        let (views, changing) = match self.ask {
+            Some(Ask::CloseView(id, true)) => (vec![id], changes(&[id])),
+            Some(Ask::CloseTab(tab, true)) => {
+                let views = self.tabs.views(tab);
+                let changing = changes(&views);
+                (views, changing)
+            }
+            // Also the change of a view that is already closed.
+            Some(Ask::CloseWindow { plugin: true }) => {
+                let views = self.tabs.sessions.keys().copied().collect();
+                (views, self.plugin_job.is_some())
+            }
+            _ => return Vec::new(),
+        };
+        if changing {
             return Vec::new();
         }
-        if self.tabs.sessions.values().any(Session::busy) {
-            self.ask = Some(Ask::CloseWindow { plugin: false });
+        let mut sessions = views.iter().filter_map(|id| self.tabs.sessions.get(id));
+        if sessions.any(Session::busy) {
+            if let Some(
+                Ask::CloseView(_, names)
+                | Ask::CloseTab(_, names)
+                | Ask::CloseWindow { plugin: names },
+            ) = &mut self.ask
+            {
+                *names = false;
+            }
             return Vec::new();
         }
         self.answer(true)
@@ -99,20 +131,25 @@ impl Terminal {
         true
     }
 
-    /// Closes the view, or asks first when it runs a program (BR-term-07).
+    /// Closing the view would cut off its program, or leave its change unseen (BR-plug-17).
+    fn at_work(&self, id: ViewId) -> bool {
+        self.tabs.sessions.get(&id).is_some_and(Session::busy) || self.change_in(id).is_some()
+    }
+
+    /// Closes the view, or asks first when it runs a program or a change (BR-term-07).
     pub(super) fn close_view(&mut self, id: ViewId) -> Vec<Effect> {
         if self.asks_for_plugin_job(1) {
             return Vec::new();
         }
-        if self.tabs.sessions.get(&id).is_some_and(Session::busy) {
-            self.ask = Some(Ask::CloseView(id));
+        if self.at_work(id) {
+            self.ask = Some(Ask::CloseView(id, self.change_in(id).is_some()));
             self.dirty = true;
             return Vec::new();
         }
         self.close(id)
     }
 
-    /// Closes every view of a tab, or asks first when one runs a program.
+    /// Closes every view of a tab, or asks first when one runs a program or a change.
     pub(super) fn close_tab(&mut self, index: usize) -> Vec<Effect> {
         let Some(&tab) = self.tabs.panes.tabs().get(index) else {
             return Vec::new();
@@ -121,14 +158,13 @@ impl Terminal {
         if self.asks_for_plugin_job(views.len()) {
             return Vec::new();
         }
-        let busy = views
-            .into_iter()
-            .find(|id| self.tabs.sessions.get(id).is_some_and(Session::busy));
+        let change = views.iter().any(|&id| self.change_in(id).is_some());
+        let busy = views.into_iter().find(|&id| self.at_work(id));
         if let Some(busy) = busy {
             // The user sees what they are about to close.
             self.select(index);
             self.focus(busy);
-            self.ask = Some(Ask::CloseTab(tab));
+            self.ask = Some(Ask::CloseTab(tab, change));
             self.dirty = true;
             return Vec::new();
         }
@@ -166,8 +202,8 @@ impl Terminal {
         self.dirty = true;
         match ask {
             _ if !yes => Vec::new(),
-            Ask::CloseView(id) => self.close(id),
-            Ask::CloseTab(tab) => self.close_all(tab),
+            Ask::CloseView(id, _) => self.close(id),
+            Ask::CloseTab(tab, _) => self.close_all(tab),
             Ask::CloseWindow { .. } => vec![Effect::CloseWindow],
             Ask::Paste(id, text) => {
                 if let Some(session) = self.tabs.sessions.get_mut(&id) {
