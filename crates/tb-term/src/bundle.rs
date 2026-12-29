@@ -28,7 +28,13 @@ impl Layout {
         let dir = exe.parent()?;
         Some(match self {
             Self::Windows => dir.join("sh"),
-            Self::MacOs => dir.parent()?.join("Resources").join("sh"),
+            Self::MacOs => {
+                let contents = dir.parent()?;
+                let in_app = dir.file_name()? == "MacOS"
+                    && contents.file_name()? == "Contents"
+                    && contents.parent()?.extension()? == "app";
+                in_app.then(|| contents.join("Resources").join("sh"))?
+            }
         })
     }
 
@@ -252,6 +258,23 @@ mod tests {
                 shell(layout, &exe, None).is_none(),
                 "{layout:?}: bash fails"
             );
+        }
+    }
+
+    // Bug: a program that is not in an app takes the `Resources/sh` two folders up as the user's
+    // shell, as `~/bin/templebash` does with `~/Resources/sh`.
+    #[test]
+    fn a_program_outside_an_app_takes_no_mac_folder() {
+        for program in [
+            "bin/templebash",
+            "Temple Bash/Contents/MacOS/templebash",
+            "t.app/Contents/bin/templebash",
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let exe = dir.path().join(program);
+            let root = exe.parent().unwrap().parent().unwrap().join("Resources/sh");
+            MAC.iter().for_each(|file| put(&root, file));
+            assert!(shell(Layout::MacOs, &exe, None).is_none(), "{program}");
         }
     }
 
