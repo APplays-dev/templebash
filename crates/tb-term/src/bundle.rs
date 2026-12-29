@@ -341,7 +341,7 @@ mod built_bundle {
         let shown = in_view(
             &command,
             home.path(),
-            r#"echo "<$(command -v ls)><$(command -v git)>""#,
+            r#"echo "<$(type -P ls)><$(type -P git)>""#,
         );
         let want = if cfg!(windows) {
             "</usr/bin/ls></ucrt64/bin/git>".to_owned()
