@@ -8,6 +8,7 @@ A file is looked up by the last path segment of its url. Standard library only.
 """
 import argparse
 import hashlib
+import http.client
 import sys
 import time
 import urllib.request
@@ -45,7 +46,7 @@ def download(url, dest):
                         f.write(b)
                         h256.update(b)
                 return h256.hexdigest()
-            except OSError as e:
+            except (OSError, http.client.HTTPException) as e:
                 last = e
                 time.sleep(2 * (attempt + 1))
     raise SystemExit(f"download failed for {url}: {last}")
