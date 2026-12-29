@@ -1,4 +1,4 @@
-Rev: 3 | Updated: 2026-12-30
+Rev: 4 | Updated: 2026-12-30
 
 # Plugins (U-05, U-06, U-08 to U-12, U-32, U-33, U-37)
 
@@ -18,4 +18,4 @@ Rev: 3 | Updated: 2026-12-30
 - BH-plug-14 Marketplaces can be listed, added, updated and removed on the screen.
 - BR-plug-15 Settings has no plugin page; the plugin screen is the one place. ASSUMED 2026-12-30
 - BR-plug-16 Only one plugin or MCP change runs at a time in the whole app. Starting a second one, from any screen, says that a change is still running and starts nothing. ASSUMED 2026-12-30
-- BR-plug-17 Closing a view, tab or window while its change is running asks first. ASSUMED 2026-12-30
+- BR-plug-17 Closing a view, tab or window while its change is running asks first, and the question names the change. If the shell in that view ends by itself meanwhile, the view stays until the change is done and the user leaves the screen. ASSUMED 2026-12-30
