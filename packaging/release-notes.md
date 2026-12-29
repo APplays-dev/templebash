@@ -1,4 +1,4 @@
-templebash @LABEL@ is a pre-release and the first download. The files are not signed. It has been tried by hand only on Linux; automatic tests run on Linux, Windows and macOS.
+templebash @LABEL@ is a pre-release. It fixes the missing app icon on Windows and Linux and describes the app in the same words everywhere. The files are not signed. It has been tried by hand only on Linux; automatic tests run on Linux, Windows and macOS.
 
 ## What is in it
 
