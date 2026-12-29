@@ -203,7 +203,9 @@ SettingsUi::default(): open(Section), close(), is_open(), show(&mut egui::Ui, &S
   theme_path() -> &str                          // typed for import and export
   say(message, warning: bool)                   // one line at the bottom
 Environment { file_picker, blur, reduced_motion, reserved: Vec<(KeyChord, &str)>,
-              transparency_limit: Option<fn(&ThemeColors) -> u8> }   // tb-app passes the renderer's
+              transparency_limit: Option<fn(&ThemeColors) -> u8>,   // tb-app passes the renderer's
+              offer_wsl: bool, shells: Vec<ShellEntry { name, choice: ShellChoice }> }
+  set_installs(Vec<InstallRow>)                 // how each install of setup goes
 ContextMenu::default(): open_at(egui::Pos2, has_selection), close(), is_open(), show(&mut egui::Ui) -> Option<Action>
   offer(Offer), key(&KeyEvent) -> Option<Action>, contains(egui::Pos2), take_theme() -> Option<ThemeId>
   set_own_themes(&[Theme])                  // listed under "Theme" after the built-in ones
@@ -215,13 +217,14 @@ returns some `Action` and leaves the `TabChoice`, so look for that first. The na
 top bar and `tb-app` keeps it for as long as the tab.
 
 `Request`: `Apply(Change)`, `Undo`, `Redo`, `ImportTheme`, `ExportTheme(ThemeId)`, `ImportImage`,
-`ChooseImages` (the system's file dialog; `tb-app` uses `rfd`, without GTK), `RunSetup`, `InstallClaude`, `OpenInstallPage`. `tb-app` carries them out. `tb_settings::egui` re-exports egui.
+`ChooseImages` (the system's file dialog; `tb-app` uses `rfd`, without GTK), `RunSetup`, `Install(Install)`, `OpenInstallPage`, `OpenPolicies`. `tb-app` carries them out. `tb_settings::egui` re-exports egui.
 
 First-run setup is shown by the same `SettingsUi`: `open_setup(Found { claude, git })`, where
 `claude` is `Claude::{Installed, Offer(command), Page(address)}`. While it is up `is_open` is true,
 Esc closes it, and its choices leave as `Request::Apply`. `tb-app` shows it by itself only when there
-is no settings file. `Offer` needs the `tb-app` build feature `claude-installer`, which release
-builds refuse (BR-shell-09).
+is no settings file. `Install` is `Git`, `Claude` or `Wsl`; `InstallState` is `Waiting`, `Running`, `Done`,
+`Failed` or `RestartNeeded`. `tb-app` runs them one at a time, off the event loop, and says `Done` only
+after it found the program. An install that runs is not stopped when templebash closes.
 
 ## tb-image (slice 9b)
 
