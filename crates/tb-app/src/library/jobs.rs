@@ -74,13 +74,6 @@ impl Default for Tools {
     }
 }
 
-impl Tools {
-    /// Whether Codex is offered (BR-plug-02, BR-mcp-03). It only looks for the program.
-    pub fn codex(&self) -> bool {
-        (self.plugins)().iter().any(|a| a.tool() == Tool::Codex)
-    }
-}
-
 #[derive(Default)]
 struct Stopped {
     asked: bool,

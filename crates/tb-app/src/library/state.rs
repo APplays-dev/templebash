@@ -111,6 +111,8 @@ pub(super) enum Act {
 /// The tabs, each with its own place in its list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tab {
+    /// The list `/mcp` opens on. It is not drawn as a tab.
+    Agents,
     Installed,
     Discover,
     Marketplaces,
@@ -121,6 +123,7 @@ pub(super) enum Tab {
 impl Tab {
     pub fn name(self) -> &'static str {
         match self {
+            Self::Agents => "Agents",
             Self::Installed => "Installed",
             Self::Discover => "Discover",
             Self::Marketplaces => "Marketplaces",
@@ -140,6 +143,8 @@ pub(super) enum RowId {
     AddSource(Tool),
     ClaudeAccount,
     AddServer,
+    /// An agent of the list `/mcp` opens on.
+    Agent(Tool),
     /// An agent of the pick list.
     Target(Tool),
     Check,
@@ -223,8 +228,6 @@ pub(super) struct Busy {
     change: Option<String>,
     /// A server is being added with the form.
     adds_server: bool,
-    /// Answers still to come.
-    left: usize,
     /// A change's, until the runner takes it along.
     permit: Option<Permit>,
 }
@@ -242,7 +245,6 @@ impl Busy {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum Step {
     #[default]
-    Tool,
     Name,
     Kind,
     Target,
@@ -269,19 +271,10 @@ pub(super) struct Form {
 }
 
 impl Form {
-    /// Empties the form. With one tool there is nothing to ask about it.
-    pub fn restart(&mut self, tools: &[Tool]) {
-        let only = match tools {
-            [tool] => Some(*tool),
-            _ => None,
-        };
+    /// Empties the form, for the agent the server is added to.
+    pub fn restart(&mut self, tool: Option<Tool>) {
         *self = Self {
-            step: if only.is_some() {
-                Step::Name
-            } else {
-                Step::Tool
-            },
-            tool: only,
+            tool,
             ..Self::default()
         };
     }
@@ -293,7 +286,7 @@ impl Form {
             Step::Target => Some(&mut self.target),
             Step::Key => Some(&mut self.key),
             Step::Value => Some(&mut self.value),
-            Step::Tool | Step::Kind | Step::Scope | Step::Review => None,
+            Step::Kind | Step::Scope | Step::Review => None,
         }
     }
 
@@ -355,17 +348,15 @@ impl Form {
                 self.pairs.push((name, std::mem::take(&mut self.value)));
                 self.step = Step::Key;
             }
-            Step::Tool | Step::Kind | Step::Scope | Step::Review => {}
+            Step::Kind | Step::Scope | Step::Review => {}
         }
         None
     }
 
     /// One step back. False at the first.
-    pub fn back(&mut self, tools: usize) -> bool {
+    pub fn back(&mut self) -> bool {
         let scoped = self.tool.is_some_and(asks_scope);
         self.step = match self.step {
-            Step::Tool => return false,
-            Step::Name if tools > 1 => Step::Tool,
             Step::Name => return false,
             Step::Kind => Step::Name,
             Step::Target => Step::Kind,
@@ -571,7 +562,6 @@ impl Library {
                     ..
                 }
             ),
-            left: 1,
             permit: Some(permit),
         });
         self.note = None;
@@ -584,24 +574,19 @@ impl Library {
             self.note = Some(note);
             return;
         }
-        let mut left = 0;
-        for side in &mut self.sides {
-            if !side.servers.rows().is_empty() {
-                side.checks = Some(Load::Waiting);
-                self.jobs.push(Job::Check(side.tool));
-                left += 1;
-            }
-        }
-        if left == 0 {
+        let picked = self.picked;
+        let side = self.sides.iter_mut().find(|s| Some(s.tool) == picked);
+        let Some(side) = side.filter(|s| !s.servers.rows().is_empty()) else {
             self.note = Some("There is no server to check.".into());
             return;
-        }
+        };
+        side.checks = Some(Load::Waiting);
+        self.jobs.push(Job::Check(side.tool));
         self.busy = Some(Busy {
             label: "Checking the servers…".into(),
             done: "Checked.".into(),
             change: None,
             adds_server: false,
-            left,
             permit: None,
         });
     }
@@ -662,11 +647,8 @@ impl Library {
         if let Some(side) = self.side_mut(tool) {
             side.checks = Some(load);
         }
-        if let Some(busy) = self.busy.as_mut().filter(|busy| !busy.is_change()) {
-            busy.left = busy.left.saturating_sub(1);
-            if busy.left == 0 {
-                self.note = self.busy.take().map(|busy| busy.done);
-            }
+        if let Some(busy) = self.busy.take_if(|busy| !busy.is_change()) {
+            self.note = Some(busy.done);
         }
     }
 
@@ -687,10 +669,11 @@ impl Library {
                 results,
             }),
         }
-        if all_done && busy.adds_server {
-            self.form.restart(&self.shown_tools());
+        let added_to = tools.first().copied();
+        if all_done && busy.adds_server && self.form.tool == added_to {
+            self.form.restart(added_to);
             // Only from the form: wherever else the user went, they stay.
-            if self.stack.is_empty() && self.on_form() {
+            if self.stack.is_empty() && self.on_form() && self.picked == added_to {
                 self.switch_tab(Tab::Servers);
             }
         }

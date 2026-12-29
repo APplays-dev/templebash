@@ -55,7 +55,9 @@ impl Library {
         let unasked: Vec<Tool> = self
             .sides
             .iter()
-            .filter(|s| !self.shows(s.tool) && matches!(s.offers, Load::Waiting))
+            .filter(|s| {
+                takes_plugins(s) && !self.shows(s.tool) && matches!(s.offers, Load::Waiting)
+            })
             .map(|s| s.tool)
             .collect();
         for tool in unasked {

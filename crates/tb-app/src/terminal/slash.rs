@@ -15,7 +15,7 @@ use tb_core::grid::GridSnapshot;
 use tb_core::id::{ThemeId, ViewId};
 use tb_core::input::{Key, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseKind};
 use tb_panes::SplitDirection;
-use tb_plugins::Tool;
+use tb_plugins::{Tool, agents};
 use tb_settings::context_menu::chord_label;
 use tb_term::View;
 
@@ -49,8 +49,8 @@ pub(super) struct Slash {
     copy: Option<String>,
     split_right: bool,
     split_down: bool,
-    /// Codex is installed (BR-plug-02).
-    codex: bool,
+    /// The agents installed here (BR-agent-02).
+    agents: Vec<Tool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,20 +197,17 @@ impl Slash {
         ] {
             let pick = |only| Pick::Run(open(only));
             all.push(entry(name, about, keys, pick(None)));
-            let claude = pick(Some(Tool::Claude));
-            all.push(entry(
-                &format!("{name} claude"),
-                "Claude only",
-                None,
-                claude,
-            ));
-            let codex = format!("{name} codex");
-            if self.codex {
-                all.push(entry(&codex, "Codex only", None, pick(Some(Tool::Codex))));
-            } else if query == codex {
-                // Typed by hand: the screen says it is missing, rather than the shell.
-                let missing = "Codex is not installed";
-                all.push(entry(&codex, missing, None, pick(Some(Tool::Codex))));
+            for agent in agents() {
+                let line = format!("{name} {}", agent.word);
+                let about = if self.agents.contains(&agent.tool) {
+                    format!("{} only", agent.name)
+                } else if query == line {
+                    // Typed by hand: the screen says it is missing, rather than the shell.
+                    format!("{} is not installed", agent.name)
+                } else {
+                    continue;
+                };
+                all.push(entry(&line, &about, None, pick(Some(agent.tool))));
             }
         }
         all.push(entry("setup", "Run setup again", None, Pick::Setup));
@@ -257,7 +254,7 @@ impl Terminal {
             copy,
             split_right: self.can_split(SplitDirection::Right),
             split_down: self.can_split(SplitDirection::Down),
-            codex: self.tools.codex(),
+            agents: (self.tools.agents)(),
         });
     }
 

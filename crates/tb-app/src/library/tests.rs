@@ -283,33 +283,44 @@ fn removing_waits_for_a_yes() {
     assert_eq!(library.take_jobs(), vec![]);
 }
 
-// Bug: a check starts the servers without saying so, or never stops running with two tools.
+// Bug: a check starts the servers without saying so, or never stops running for an agent.
 #[test]
 fn a_check_says_it_starts_the_servers_and_ends() {
     let mut library = Library::new(Page::Mcp, None, vec![Tool::Claude, Tool::Codex]);
     library.update(servers(Tool::Claude, &["web"]));
     library.update(servers(Tool::Codex, &["docs"]));
     library.take_jobs();
-    click(&mut library, "Check the servers");
-    assert!(shown(&mut library).contains("starts"));
-    assert_eq!(library.take_jobs(), vec![]);
-    click(&mut library, "Start the check");
-    let checks = vec![Job::Check(Tool::Claude), Job::Check(Tool::Codex)];
-    assert_eq!(library.take_jobs(), checks);
     let answer = |tool, name: &str, state| {
         let name = name.to_owned();
         let results = vec![McpCheck { name, state }];
         Update::Checks(tool, Ok(McpChecks::Results(results)))
     };
-    library.update(answer(Tool::Claude, "web", McpState::Connected));
-    assert!(shown(&mut library).contains("Checking"));
-    library.update(answer(Tool::Codex, "docs", McpState::NeedsSignIn));
-    let screen = shown(&mut library);
-    assert!(!screen.contains("Checking"), "{screen}");
-    assert!(
-        screen.contains("connected") && screen.contains("needs sign-in"),
-        "{screen}"
-    );
+    let agents = [
+        (Tool::Claude, "web", McpState::Connected, "connected"),
+        (Tool::Codex, "docs", McpState::NeedsSignIn, "needs sign-in"),
+    ];
+    for (tool, name, state, word) in agents {
+        click(
+            &mut library,
+            if tool == Tool::Claude {
+                "Claude"
+            } else {
+                "Codex"
+            },
+        );
+        shown(&mut library);
+        click(&mut library, "Check the servers");
+        assert!(shown(&mut library).contains("starts"));
+        assert_eq!(library.take_jobs(), vec![]);
+        click(&mut library, "Start the check");
+        assert_eq!(library.take_jobs(), vec![Job::Check(tool)]);
+        assert!(shown(&mut library).contains("Checking"));
+        library.update(answer(tool, name, state));
+        let screen = shown(&mut library);
+        assert!(!screen.contains("Checking"), "{screen}");
+        assert!(screen.contains(word), "{screen}");
+        press(&mut library, Key::Escape);
+    }
 }
 
 // Bug: a second change starts while one runs, or a failure is shown as done.

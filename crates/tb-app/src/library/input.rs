@@ -171,6 +171,9 @@ impl Library {
 
     fn step_tab(&mut self, by: isize) {
         let tabs = self.tab_list();
+        if tabs.is_empty() {
+            return;
+        }
         let at = tabs.iter().position(|&t| t == self.tab).unwrap_or(0);
         let to = at.saturating_add_signed(by + tabs.len() as isize) % tabs.len();
         self.switch_tab(tabs[to]);
@@ -218,12 +221,14 @@ impl Library {
             self.query.0.clear();
             self.typed_into_field();
         } else if self.on_form() {
-            if self.form.back(self.shown_tools().len()) {
+            if self.form.back() {
                 self.tabs[Tab::Add as usize] = Cursor::default();
                 self.fresh();
             } else {
                 self.switch_tab(Tab::Servers);
             }
+        } else if self.opened_from_list() {
+            self.leave_agent();
         } else {
             return Outcome::Close;
         }
@@ -310,6 +315,7 @@ impl Library {
             RowId::AddSource(tool) => self.push(Screen::AddSource(tool, Input::default())),
             RowId::ClaudeAccount => self.push(Screen::SignIn),
             RowId::AddServer => self.switch_tab(Tab::Add),
+            RowId::Agent(tool) => self.open_agent(tool),
             RowId::Target(tool) => self.tick(tool),
             RowId::Check => self.push(Screen::StartCheck),
             RowId::Find => {
@@ -323,12 +329,6 @@ impl Library {
 
     fn choose(&mut self, choice: usize) {
         match self.form.step {
-            Step::Tool => {
-                self.form.tool = self.sides.get(choice).map(|side| side.tool);
-                // Only Claude asks where a server applies.
-                self.form.scope = None;
-                self.form.step = Step::Name;
-            }
             Step::Kind => {
                 self.form.web = choice == 1;
                 self.form.step = Step::Target;

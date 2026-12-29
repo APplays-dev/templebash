@@ -66,7 +66,7 @@ impl Content {
         self.columns(id, label, String::new(), String::new());
     }
 
-    fn columns(&mut self, id: RowId, label: impl Into<String>, about: String, note: String) {
+    pub fn columns(&mut self, id: RowId, label: impl Into<String>, about: String, note: String) {
         self.items.push(Item::Row {
             id,
             label: label.into(),
@@ -156,6 +156,9 @@ fn check_word(side: &Side, name: &str) -> Option<&'static str> {
 
 impl Library {
     pub(super) fn tab_list(&self) -> &'static [Tab] {
+        if self.tab == Tab::Agents || self.elsewhere().is_some() {
+            return &[];
+        }
         match self.page {
             Page::Plugins => &PLUGIN_TABS,
             Page::Mcp => &MCP_TABS,
@@ -169,9 +172,14 @@ impl Library {
             page.text(Tone::Dim, "The tool is not installed.");
             return page;
         }
+        if let Some(line) = self.elsewhere() {
+            page.text(Tone::Plain, line);
+            return page;
+        }
         match self.stack.last() {
             Some((screen, _)) => self.screen(screen, &mut page),
             None => match self.tab {
+                Tab::Agents => self.agent_list(&mut page),
                 Tab::Installed => self.installed_list(&mut page),
                 Tab::Discover => self.discover(&mut page),
                 Tab::Marketplaces => self.source_list(&mut page),
@@ -294,7 +302,10 @@ impl Library {
 
     fn server_list(&self, page: &mut Content) {
         page.row(RowId::AddServer, "+ Add a server");
-        page.row(RowId::Check, "Check the servers…");
+        let mcp = self.picked.and_then(|tool| agent(tool).mcp.here());
+        if mcp.is_some_and(|m| m.check.here().is_some()) {
+            page.row(RowId::Check, "Check the servers…");
+        }
         page.row(RowId::Find, "Find servers (opens the browser)");
         for side in self.shown_sides() {
             self.head(page, side.tool);
@@ -526,16 +537,6 @@ impl Library {
             page.missing(tool);
         }
         match form.step {
-            Step::Tool => {
-                page.text(Tone::Head, "Add a server: which tool?");
-                for (i, side) in self.sides.iter().enumerate() {
-                    if side.missing() {
-                        page.missing(side.tool);
-                    } else {
-                        page.row(RowId::Choice(i), tool_name(side.tool));
-                    }
-                }
-            }
             Step::Name => {
                 page.field = Some(("Name: ", form.name.0.clone()));
                 page.help(

@@ -129,7 +129,7 @@ impl Library {
         let wanted: u16 = tabs.iter().map(|t| text_width(t.name()) + 3).sum();
         let right = cols - 1;
         let mut col = 1;
-        if 1 + text_width(&title) + wanted <= right {
+        if tabs.is_empty() || 1 + text_width(&title) + wanted <= right {
             col = write(
                 grid,
                 (col, 0),
@@ -186,7 +186,7 @@ impl Library {
         let top = self.stack.is_empty();
         let form = self.on_form();
         let searching = self.tab == Tab::Discover && !self.query.0.is_empty();
-        let back = if top && !form && !searching {
+        let back = if top && !form && !searching && !self.opened_from_list() {
             "close"
         } else {
             "back"
@@ -219,7 +219,7 @@ impl Library {
         } else if lines(content, size.cols - 4).len() > high {
             keys.push(("↑↓", "scroll", None));
         }
-        if top {
+        if top && !self.tab_list().is_empty() {
             keys.push(("tab", "next tab", Some((Key::Tab, Modifiers::empty()))));
             if self.tab == Tab::Discover {
                 keys.push(("type", "search", None));
