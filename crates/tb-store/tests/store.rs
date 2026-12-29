@@ -266,7 +266,10 @@ fn deleting_what_is_selected_falls_back_to_a_builtin() {
 
     store.apply(Change::DeleteTemplate(template)).unwrap();
     let settings = store.snapshot();
-    assert_eq!(settings.template, TemplateId::new("center-top"));
+    assert_eq!(
+        settings.template,
+        TemplateId::new(builtin::DEFAULT_TEMPLATE)
+    );
     assert_eq!(
         settings.find_theme(&theme).unwrap().template,
         settings.template
