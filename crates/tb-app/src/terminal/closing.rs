@@ -101,12 +101,17 @@ impl Terminal {
         true
     }
 
-    /// Closes the view, or asks first when it runs a program (BR-term-07).
+    /// Closing the view would cut off its program, or leave its change unseen (BR-plug-17).
+    fn at_work(&self, id: ViewId) -> bool {
+        self.tabs.sessions.get(&id).is_some_and(Session::busy) || self.change_in(id).is_some()
+    }
+
+    /// Closes the view, or asks first when it runs a program or a change (BR-term-07).
     pub(super) fn close_view(&mut self, id: ViewId) -> Vec<Effect> {
         if self.asks_for_plugin_job(1) {
             return Vec::new();
         }
-        if self.tabs.sessions.get(&id).is_some_and(Session::busy) {
+        if self.at_work(id) {
             self.ask = Some(Ask::CloseView(id));
             self.dirty = true;
             return Vec::new();
@@ -114,7 +119,7 @@ impl Terminal {
         self.close(id)
     }
 
-    /// Closes every view of a tab, or asks first when one runs a program.
+    /// Closes every view of a tab, or asks first when one runs a program or a change.
     pub(super) fn close_tab(&mut self, index: usize) -> Vec<Effect> {
         let Some(&tab) = self.tabs.panes.tabs().get(index) else {
             return Vec::new();
@@ -123,9 +128,7 @@ impl Terminal {
         if self.asks_for_plugin_job(views.len()) {
             return Vec::new();
         }
-        let busy = views
-            .into_iter()
-            .find(|id| self.tabs.sessions.get(id).is_some_and(Session::busy));
+        let busy = views.into_iter().find(|&id| self.at_work(id));
         if let Some(busy) = busy {
             // The user sees what they are about to close.
             self.select(index);

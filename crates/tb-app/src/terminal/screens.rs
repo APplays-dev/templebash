@@ -9,11 +9,11 @@ use std::sync::Arc;
 use tb_core::id::ViewId;
 use tb_core::input::{KeyEvent, MouseEvent};
 use tb_plugins::{Tool, mcp_login};
-use tb_term::{ShellCommand, View};
+use tb_term::{ExitStatus, ShellCommand, View, ViewEvent};
 
 use super::{Effect, Report, Terminal, views};
 use crate::keys::{self, Command};
-use crate::library::{Job, Library, Outcome, Page, Runner};
+use crate::library::{Changes, Job, Library, Outcome, Page, Runner};
 use crate::platform;
 
 /// A screen over one view, and what runs for it.
@@ -28,15 +28,21 @@ pub(super) struct Panel {
     folder: Option<PathBuf>,
     /// A sign-in opened in another tab: list again when the user is back.
     away: bool,
+    /// The end of the view's shell, held back for this screen's change (BR-plug-17).
+    exit: Option<ExitStatus>,
 }
 
 impl Panel {
     /// Hands the runner what the screen wants run. Returns what only the window can do.
     fn send(&mut self) -> Vec<Job> {
         let mut others = Vec::new();
-        for job in self.library.get_mut().take_jobs() {
+        let library = self.library.get_mut();
+        for job in library.take_jobs() {
             match job {
                 Job::Open(_) | Job::SignIn | Job::McpSignIn(..) => others.push(job),
+                job @ (Job::Plugin(..) | Job::Marketplace(..) | Job::Mcp(..)) => {
+                    self.runner.push_holding(job, library.take_permit());
+                }
                 job => self.runner.push(job),
             }
         }
@@ -56,6 +62,39 @@ impl Terminal {
     /// The screen that `view` shows.
     pub(super) fn screen_of(&self, view: ViewId) -> Option<usize> {
         self.screens.iter().position(|p| p.shown && p.view == view)
+    }
+
+    /// The change started from `view` that is running, in words, its screen shown or not.
+    pub(super) fn change_in(&self, view: ViewId) -> Option<String> {
+        let screens = self.screens.iter().filter(|p| p.view == view);
+        screens.filter_map(Panel::changing).next()
+    }
+
+    /// Keeps back the end of `view`'s shell while its change runs, and shows the screen again if
+    /// the user had left it (BR-plug-17). [`Terminal::due_exit`] hands it on later.
+    pub(super) fn holds_exit(&mut self, view: ViewId, status: ExitStatus) -> bool {
+        let shown = self.screen_of(view).is_some();
+        let mut screens = self.screens.iter_mut();
+        let Some(panel) = screens.find(|p| p.view == view && p.changing().is_some()) else {
+            return false;
+        };
+        panel.exit = Some(status);
+        panel.shown |= !shown;
+        self.slash = None;
+        self.dirty = true;
+        true
+    }
+
+    /// The end that was held back, once the view's change is done and its screen left.
+    pub(super) fn due_exit(&mut self, view: ViewId) -> Option<ViewEvent> {
+        if self.screen_of(view).is_some() || self.change_in(view).is_some() {
+            return None;
+        }
+        let screens = self.screens.iter_mut().filter(|p| p.view == view);
+        screens
+            .filter_map(|p| p.exit.take())
+            .next()
+            .map(ViewEvent::Exit)
     }
 
     /// The library over `view`, to draw it.
@@ -96,14 +135,17 @@ impl Terminal {
         let runner = Runner::new(self.tools.clone(), folder.clone(), move || wake(view));
         match runner {
             Ok(runner) => {
+                let mut library = Library::new(page, tools);
+                library.share_changes(Changes::of_app());
                 let mut panel = Panel {
                     view,
                     shown: true,
                     asked,
-                    library: RefCell::new(Library::new(page, tools)),
+                    library: RefCell::new(library),
                     runner,
                     folder,
                     away: false,
+                    exit: None,
                 };
                 panel.send();
                 self.screens.push(panel);
@@ -190,7 +232,7 @@ impl Terminal {
                 None => return panel.say("Claude Code is not installed.".into()),
             },
             Job::McpSignIn(tool, name) => match mcp_login(tool, &name) {
-                Some((program, args)) => sign_in_command(program, &args, folder, cfg!(windows)),
+                Some((program, args)) => mcp_sign_in_command(program, &args, folder, cfg!(windows)),
                 None => {
                     let line = "Cannot sign in: the tool is gone, or the name has other signs.";
                     return panel.say(line.into());
@@ -225,6 +267,15 @@ impl Terminal {
             if panel.changing().is_none() {
                 panel.runner.close();
             }
+            let view = panel.view;
+            // A held end may be due now: the window then polls the view.
+            if self
+                .screens
+                .iter()
+                .any(|p| p.view == view && p.exit.is_some())
+            {
+                (self.spawner.wake)(view);
+            }
         }
         self.dirty = true;
     }
@@ -233,6 +284,7 @@ impl Terminal {
     pub(super) fn drop_screens(&mut self, view: ViewId) {
         for index in 0..self.screens.len() {
             if self.screens[index].view == view {
+                self.screens[index].exit = None;
                 self.close_screen(index);
             }
         }
@@ -265,7 +317,7 @@ impl Terminal {
             }
         }
         self.screens
-            .retain(|p| !(p.runner.closed() && p.runner.finished()));
+            .retain(|p| p.exit.is_some() || !(p.runner.closed() && p.runner.finished()));
         let job = self.screens.iter().find_map(Panel::changing);
         self.set_plugin_job(job);
     }
@@ -305,5 +357,37 @@ pub(super) fn sign_in_command(
         args: all,
         env: Vec::new(),
         cwd,
+    }
+}
+
+/// The sign-in to a server, run in the view's folder: a server saved for a project or a folder is
+/// found only from there (BH-mcp-08).
+pub(super) fn mcp_sign_in_command(
+    tool: PathBuf,
+    args: &[String],
+    folder: Option<PathBuf>,
+    windows: bool,
+) -> ShellCommand {
+    if !(windows && tool.extension().is_some_and(|e| e == "cmd")) {
+        return sign_in_command(tool, args, folder, windows);
+    }
+    // `cmd` splits an unquoted path at `&`, and the quotes of an argument do not reach it as
+    // written. It replaces a variable before it reads the line, so the quotes travel in one.
+    let mut quoted = OsString::from("\"");
+    quoted.push(tool);
+    quoted.push("\"");
+    let mut all: Vec<OsString> = ["/d", "/v:off", "/c", "%TB_SIGN_IN%"]
+        .map(Into::into)
+        .into();
+    all.extend(args.iter().map(OsString::from));
+    ShellCommand {
+        program: "cmd.exe".into(),
+        args: all,
+        env: vec![
+            ("TB_SIGN_IN".into(), quoted),
+            // An npm script starts `node` by name: never one that lies in the project.
+            ("NoDefaultCurrentDirectoryInExePath".into(), "1".into()),
+        ],
+        cwd: folder,
     }
 }

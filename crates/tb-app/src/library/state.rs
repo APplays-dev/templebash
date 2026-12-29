@@ -7,9 +7,10 @@ use tb_core::input::{Key, Modifiers};
 use tb_plugins::{
     AvailablePlugin, Catalog, Listing, Marketplace, MarketplaceAction, Marketplaces, McpAction,
     McpCheck, McpChecks, McpListing, McpScope, McpServer, McpTarget, NewMcpServer, NewMcpTarget,
-    Plugin, PluginAction, PluginError, Tool,
+    Plugin, PluginAction, PluginError, Tool, shown_address,
 };
 
+use super::jobs::Permit;
 use super::{Job, Library};
 
 pub(super) fn tool_name(tool: Tool) -> &'static str {
@@ -186,6 +187,8 @@ pub(super) struct Busy {
     job: Option<Job>,
     /// Answers still to come.
     left: usize,
+    /// A change's, until the runner takes it along.
+    permit: Option<Permit>,
 }
 
 impl Busy {
@@ -471,18 +474,29 @@ impl Library {
         Some(format!("Wait (ctrl+c stops it): {}", busy.label))
     }
 
-    /// Starts a change, unless something is running. True when it started.
+    /// The permit of the change just started, to go with its job.
+    pub fn take_permit(&mut self) -> Option<Permit> {
+        self.busy.as_mut()?.permit.take()
+    }
+
+    /// Starts a change, unless something is running here or a change anywhere. True when it
+    /// started.
     pub(super) fn start(&mut self, job: Job) -> bool {
         if let Some(note) = self.busy_note() {
             self.note = Some(note);
             return false;
         }
+        let Some(permit) = self.changes.take() else {
+            self.note = Some("A change is still running.".into());
+            return false;
+        };
         let (label, done) = words(&job);
         self.busy = Some(Busy {
             label,
             done,
             job: Some(job.clone()),
             left: 1,
+            permit: Some(permit),
         });
         self.note = None;
         self.jobs.push(job);
@@ -511,6 +525,7 @@ impl Library {
             done: "Checked.".into(),
             job: None,
             left,
+            permit: None,
         });
     }
 
@@ -669,33 +684,6 @@ pub(super) fn new_target_line(target: &NewMcpTarget) -> String {
             program: program.clone(),
             argument_count: args.len(),
         }),
-        NewMcpTarget::Web { address, .. } => host_of(address),
+        NewMcpTarget::Web { address, .. } => shown_address(address),
     }
-}
-
-/// An address's scheme, host and port, and whether it has a path, as the saved servers show it.
-fn host_of(url: &str) -> String {
-    let (scheme, rest) = match url.split_once("://") {
-        Some((scheme, rest)) => (format!("{scheme}://"), rest),
-        None => (String::new(), url),
-    };
-    let end = rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len());
-    let (authority, tail) = rest.split_at(end);
-    let path = tail.split(['?', '#']).next().unwrap_or_default();
-    let path = if path.len() > 1 { "/…" } else { path };
-    let host = match authority.rsplit_once('@') {
-        Some((_, host)) => host,
-        None => {
-            // A password holding `/`, `?` or `#` ends the host early. What then stands where
-            // the port should be is part of it.
-            let after = authority.rsplit(']').next().unwrap_or_default();
-            if let Some((_, port)) = after.split_once(':')
-                && !port.bytes().all(|b| b.is_ascii_digit())
-            {
-                return format!("{scheme}[hidden]");
-            }
-            authority
-        }
-    };
-    format!("{scheme}{host}{path}")
 }

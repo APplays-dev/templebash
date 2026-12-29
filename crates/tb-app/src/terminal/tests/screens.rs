@@ -8,7 +8,7 @@ use tb_plugins::{
 };
 
 use super::*;
-use crate::terminal::screens::sign_in_command;
+use crate::terminal::screens::{mcp_sign_in_command, sign_in_command};
 
 /// A tool with one plugin installed and one to add, whose changes take until `go`.
 #[derive(Clone)]
@@ -254,4 +254,164 @@ fn a_command_script_is_signed_in_without_its_folder_on_the_command_line() {
     let line: Vec<_> = command.args.iter().map(|a| a.to_string_lossy()).collect();
     assert_eq!(line, ["/d", "/c", r".\claude.cmd", "auth", "login"]);
     assert_eq!(command.cwd, Some(folder));
+}
+
+/// Opens the plugin screen of the view in front, goes to the first plugin's page and picks "Add".
+fn add_from_screen(window: &mut Window) {
+    window.act(Action::OpenPlugins);
+    window.shows("✓ notes");
+    window.press(Key::Enter, Modifiers::empty(), None);
+    window.press(Key::Enter, Modifiers::empty(), None);
+}
+
+fn changes_running(window: &Window) -> usize {
+    let screens = window.terminal.screens.iter();
+    screens
+        .filter(|p| p.library.borrow().running().is_some())
+        .count()
+}
+
+/// Back to the shell from a plugin's page.
+fn leave_screen(window: &mut Window) {
+    window.press(Key::Escape, Modifiers::empty(), None);
+    window.press(Key::Escape, Modifiers::empty(), None);
+    assert!(!window.view_text().contains("Discover"));
+}
+
+// Bugs: a second change starts while one runs, from another window, from another view, or after
+// the first one's screen was closed; the lock is never given back.
+#[test]
+fn one_change_runs_at_a_time_in_the_whole_app() {
+    let (mut first, go) = open(false, &[(Tool::Claude, "notes")]);
+    let (mut second, _go) = open(false, &[(Tool::Claude, "notes")]);
+    add_from_screen(&mut first);
+    assert_eq!(changes_running(&first), 1);
+
+    add_from_screen(&mut second);
+    assert_eq!(changes_running(&second), 0);
+    let seen = second.view_text();
+    assert!(seen.contains("A change is still running."), "{seen}");
+
+    leave_screen(&mut first);
+    first.act(Action::SplitRight);
+    add_from_screen(&mut first);
+    assert_eq!(changes_running(&first), 1);
+    let seen = first.view_text();
+    assert!(seen.contains("A change is still"), "{seen}");
+
+    go.store(true, Ordering::Relaxed);
+    first.wait("end of the change", |w| changes_running(w) == 0);
+    // Still on the plugin's page: "Add" again.
+    second.press(Key::Enter, Modifiers::empty(), None);
+    assert_eq!(changes_running(&second), 1);
+}
+
+// Bug: a view or a tab that is not the last closes over its running change without a question,
+// also once its screen is closed.
+#[test]
+fn closing_a_view_or_tab_asks_while_its_change_runs() {
+    let (mut window, _go) = open(false, &[(Tool::Claude, "notes")]);
+    let other = window.terminal.tabs.panes.focused();
+    window.act(Action::SplitRight);
+    let changing = window.terminal.tabs.panes.focused();
+    add_from_screen(&mut window);
+    window.terminal.read_plugin_job();
+
+    let asks = |window: &mut Window, question: &str| {
+        let seen = window.screen();
+        assert!(seen.contains(question), "{seen}");
+        window.press(Key::Char('n'), Modifiers::empty(), Some("n"));
+        assert!(window.terminal.owns(changing));
+        assert!(window.effects.is_empty(), "{:?}", window.effects);
+    };
+    window.act(Action::CloseView);
+    asks(&mut window, "[y] close view");
+    leave_screen(&mut window);
+    window.act(Action::CloseView);
+    asks(&mut window, "[y] close view");
+
+    window.act(Action::NewTab);
+    assert!(window.terminal.close_tab(0).is_empty());
+    asks(&mut window, "[y] close tab");
+
+    // A view without a change of its own closes at once.
+    window.terminal.focus(other);
+    window.act(Action::CloseView);
+    assert!(!window.terminal.owns(other), "{}", window.screen());
+
+    window.terminal.focus(changing);
+    window.act(Action::CloseView);
+    window.press(Key::Char('y'), Modifiers::empty(), Some("y"));
+    assert!(!window.terminal.owns(changing));
+}
+
+// Bugs: a sign-in to a project's server runs beside the command script and does not find it; the
+// script's path, which may hold `&`, goes on the command line; `node` is taken from the project.
+#[test]
+fn a_server_sign_in_through_a_command_script_runs_in_the_views_folder() {
+    let script = PathBuf::from("/a&b (x86)/npm/claude.cmd");
+    let project = PathBuf::from("/code/project");
+    let args = ["mcp", "login", "docs"].map(str::to_owned);
+    let command = mcp_sign_in_command(script, &args, Some(project.clone()), true);
+    assert_eq!(command.cwd, Some(project));
+    let line: Vec<_> = command.args.iter().map(|a| a.to_string_lossy()).collect();
+    assert_eq!(
+        line,
+        ["/d", "/v:off", "/c", "%TB_SIGN_IN%", "mcp", "login", "docs"]
+    );
+    let env = |name: &str| {
+        let set = command.env.iter().find(|(key, _)| key == name);
+        set.map(|(_, value)| value.to_string_lossy().into_owned())
+    };
+    assert_eq!(
+        env("TB_SIGN_IN").as_deref(),
+        Some("\"/a&b (x86)/npm/claude.cmd\"")
+    );
+    assert_eq!(
+        env("NoDefaultCurrentDirectoryInExePath").as_deref(),
+        Some("1")
+    );
+}
+
+// Bug: the question about a view or a tab with a change says that a program runs, and not what a
+// yes would cut off.
+#[test]
+fn the_question_about_a_view_or_tab_names_its_change() {
+    let (mut window, _go) = open(false, &[(Tool::Claude, "notes")]);
+    add_from_screen(&mut window);
+    window.act(Action::NewTab);
+    assert!(window.terminal.close_tab(0).is_empty());
+    let seen = window.screen();
+    assert!(seen.contains("Claude: add aaa@shop"), "{seen}");
+    assert!(!seen.contains("A program is"), "{seen}");
+}
+
+// Bugs: the shell of the last view ends while its change runs, and the window goes or asks about
+// itself; the view goes before the user has seen how the change went, or never goes.
+#[test]
+fn a_view_whose_shell_ends_stays_for_its_change() {
+    let (mut window, go) = open(false, &[(Tool::Claude, "notes")]);
+    let view = window.terminal.tabs.panes.focused();
+    add_from_screen(&mut window);
+    window.terminal.read_plugin_job();
+    leave_screen(&mut window);
+    window.run("exit");
+    window.wait("screen again, or the end of the window", |w| {
+        let seen = w.screen();
+        !w.effects.is_empty() || seen.contains("close window") || seen.contains("Discover")
+    });
+    let seen = window.screen();
+    assert!(window.effects.is_empty(), "{:?}", window.effects);
+    assert!(!seen.contains("close window"), "{seen}");
+
+    go.store(true, Ordering::Relaxed);
+    window.shows("Added aaa@shop.");
+    // As the window does before it hands over what woke it.
+    window.terminal.read_plugin_job();
+    assert!(window.terminal.owns(view) && window.effects.is_empty());
+
+    window.press(Key::Escape, Modifiers::empty(), None);
+    window.wait("closed window", |w| {
+        w.effects.contains(&Effect::CloseWindow)
+    });
 }

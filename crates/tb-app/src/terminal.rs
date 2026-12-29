@@ -570,14 +570,17 @@ impl Terminal {
             self.dirty = true;
         }
         let mut effects = Vec::new();
-        for event in events.into_iter().flatten() {
+        for event in events.into_iter().flatten().chain(self.due_exit(id)) {
             match event {
                 ViewEvent::OutputReady => self.dirty |= shown,
                 ViewEvent::Title(_) | ViewEvent::Cwd(_) => self.dirty = true,
                 ViewEvent::Bell => {}
                 ViewEvent::CopyToClipboard(text) => effects.push(Effect::Copy(text)),
                 ViewEvent::Exit(status) => {
-                    // A screen goes with its shell.
+                    // A screen goes with its shell, after its change (BR-plug-17).
+                    if self.holds_exit(id, status) {
+                        continue;
+                    }
                     self.drop_screens(id);
                     // The window's end is the command's end, so the last view does not go alone.
                     let asks = self.plugin_job.is_some() && self.tabs.sessions.len() == 1;

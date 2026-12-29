@@ -290,8 +290,9 @@ fn keys_of(args: &[String], url: Option<&str>, values: &[(String, String)]) -> V
     keys
 }
 
-/// An address's scheme, host and port, and whether it has a path.
-fn shown_address(url: &str) -> String {
+/// An address's scheme, host and port, and whether it has a path: all of it that is safe to show,
+/// because a key can stand anywhere else (BR-mcp-06).
+pub fn shown_address(url: &str) -> String {
     let (scheme, rest) = match url.split_once("://") {
         Some((scheme, rest)) => (format!("{scheme}://"), rest),
         None => (String::new(), url),
