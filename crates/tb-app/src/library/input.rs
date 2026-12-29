@@ -164,19 +164,18 @@ impl Library {
 
     /// The text field in front.
     fn field(&mut self) -> Option<&mut Input> {
+        let (search, form) = (self.tab_is_search(), self.on_form());
         match self.stack.last_mut() {
             Some((Screen::AddSource(_, typed), _)) => Some(typed),
             Some(_) => None,
-            None => match (self.page, self.tab) {
-                (Page::Plugins, 0) => Some(&mut self.query),
-                (Page::Mcp, 1) if !self.sides.is_empty() => self.form.field(),
-                _ => None,
-            },
+            None if search => Some(&mut self.query),
+            None if form && !self.sides.is_empty() => self.form.field(),
+            None => None,
         }
     }
 
     fn type_text(&mut self, text: &str) {
-        if self.stack.is_empty() && self.page == Page::Mcp && self.tab == 1 {
+        if self.stack.is_empty() && self.on_form() {
             self.form.type_text(text);
         } else if let Some(field) = self.field() {
             field.0.push_str(text);
@@ -200,7 +199,7 @@ impl Library {
         } else if self.tab_is_search() && !self.query.0.is_empty() {
             self.query.0.clear();
             self.typed_into_field();
-        } else if self.page == Page::Mcp && self.tab == 1 {
+        } else if self.on_form() {
             if self.form.back(self.sides.len()) {
                 self.tabs[1] = Cursor::default();
                 self.fresh();
@@ -264,7 +263,7 @@ impl Library {
                 }
                 return;
             }
-            None if self.page == Page::Mcp && self.tab == 1 && self.form.field().is_some() => {
+            None if self.on_form() && self.form.field().is_some() => {
                 if let Some(tool) = self.form.tool {
                     self.note = self.form.next(tool).map(Into::into);
                     self.tabs[1] = Cursor::default();

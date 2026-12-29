@@ -1,6 +1,8 @@
 //! The screen as cells: a titled thin border with the tabs in it, the list or page, a status line
 //! and the keys in the bottom border. Every colour is a role, so themes apply.
 
+use std::ops::Range;
+
 use tb_core::color::ColorRole;
 use tb_core::geom::{CellPos, GridSize};
 use tb_core::grid::{Attrs, CellColor, CursorState, GridSnapshot};
@@ -176,7 +178,7 @@ impl Library {
     fn keys(&mut self, grid: &mut GridSnapshot) {
         let GridSize { cols, rows } = grid.size();
         let top = self.stack.is_empty();
-        let form = self.page == Page::Mcp && self.tab == 1;
+        let form = self.on_form();
         let searching = self.page == Page::Plugins && self.tab == 0 && !self.query.0.is_empty();
         let back = if top && !form && !searching {
             "close"
@@ -229,72 +231,39 @@ impl Library {
     }
 
     fn body(&mut self, grid: &mut GridSnapshot, content: &Content) {
-        let GridSize { cols, rows } = grid.size();
-        let room = cols - 4;
+        let rows = grid.size().rows;
         let mut row = 1;
-        let mut end = rows - 1;
         if let Some((label, typed)) = &content.field
-            && row < end
+            && row < rows - 1
         {
-            let at = write(
-                grid,
-                (2, row),
-                usize::from(room),
-                label,
-                (ACCENT, Attrs::BOLD),
-            );
-            let left = usize::from((cols - 2).saturating_sub(at + 1));
-            let col = if left == 0 {
-                at
-            } else {
-                put(
-                    grid,
-                    at,
-                    row,
-                    &tail(&clean(typed), left),
-                    TEXT,
-                    Attrs::empty(),
-                )
-            };
-            grid.cursor = CursorState {
-                pos: CellPos::new(col.min(cols - 2), row),
-                visible: true,
-                ..CursorState::default()
-            };
+            field(grid, label, typed);
             row += 1;
         }
+        let end = self.status(grid, row, rows - 1);
+        self.scrolling(grid, content, row..end);
+    }
+
+    /// The line about the last thing done, or what runs, below the list. Returns the row the
+    /// list ends before.
+    fn status(&self, grid: &mut GridSnapshot, row: u16, end: u16) -> u16 {
         let status = self
             .note
             .clone()
             .or_else(|| self.busy.as_ref().map(|busy| busy.label.clone()));
         // In a view this low the list matters more.
-        if let Some(status) = status
-            && end.saturating_sub(row) >= 2
-        {
-            end -= 1;
-            write(
-                grid,
-                (2, end),
-                usize::from(room),
-                &status,
-                (ACCENT, Attrs::empty()),
-            );
-        }
+        let Some(status) = status.filter(|_| end.saturating_sub(row) >= 2) else {
+            return end;
+        };
+        let room = usize::from(grid.size().cols - 4);
+        write(grid, (2, end - 1), room, &status, (ACCENT, Attrs::empty()));
+        end - 1
+    }
 
-        let mut lines = Vec::new();
-        for item in &content.items {
-            match item {
-                Item::Text(tone, text) => {
-                    lines.extend(wrap(text, room).into_iter().map(|l| Line::Text(*tone, l)));
-                }
-                Item::Row {
-                    id,
-                    label,
-                    about,
-                    note,
-                } => lines.push(Line::Row(id, label, about, note)),
-            }
-        }
+    /// The part that scrolls, in `rows`.
+    fn scrolling(&mut self, grid: &mut GridSnapshot, content: &Content, rows: Range<u16>) {
+        let cols = grid.size().cols;
+        let room = cols - 4;
+        let lines = lines(content, room);
         // The column the second part of every row starts in.
         let names = content.items.iter().filter_map(|item| match item {
             Item::Row { label, about, .. } if !about.is_empty() => Some(text_width(label)),
@@ -310,22 +279,9 @@ impl Library {
                 .iter()
                 .position(|l| matches!(l, Line::Row(other, ..) if *other == id))
         });
-        let high = usize::from(end.saturating_sub(row));
-        self.page_rows = high.max(1);
-        let cursor = self.cursor_mut();
-        cursor.scroll = cursor.scroll.min(lines.len().saturating_sub(high));
-        if let Some(line) = chosen_line.filter(|_| !cursor.free && high > 0) {
-            if chosen == Some(0) && line < high {
-                // With what stands above the first row.
-                cursor.scroll = 0;
-            } else {
-                cursor.scroll = cursor.scroll.clamp((line + 1).saturating_sub(high), line);
-            }
-        }
-        let scroll = cursor.scroll;
-        self.hidden = chosen_line.is_some_and(|line| line < scroll || line >= scroll + high);
+        let scroll = self.scroll_to(lines.len(), chosen, chosen_line, rows.len());
 
-        for ((index, line), row) in lines.iter().enumerate().skip(scroll).zip(row..end) {
+        for ((index, line), row) in lines.iter().enumerate().skip(scroll).zip(rows) {
             match line {
                 Line::Text(tone, text) => {
                     let look = match tone {
@@ -339,13 +295,7 @@ impl Library {
                 Line::Row(id, label, about, note) => {
                     row_line(grid, row, [label, about, note], name_room);
                     if Some(index) == chosen_line {
-                        for col in 1..cols - 1 {
-                            if let Some(cell) = grid.cell_mut(CellPos::new(col, row)) {
-                                // One colour, or the reversed bar takes a shade per column.
-                                cell.fg = TEXT;
-                                cell.attrs |= Attrs::INVERSE;
-                            }
-                        }
+                        highlight(grid, row);
                     }
                     self.hits.push(Hit {
                         row,
@@ -354,6 +304,85 @@ impl Library {
                     });
                 }
             }
+        }
+    }
+
+    /// The first line on show, with `high` rows for `lines` of them.
+    fn scroll_to(
+        &mut self,
+        lines: usize,
+        chosen: Option<usize>,
+        chosen_line: Option<usize>,
+        high: usize,
+    ) -> usize {
+        self.page_rows = high.max(1);
+        let cursor = self.cursor_mut();
+        cursor.scroll = cursor.scroll.min(lines.saturating_sub(high));
+        if let Some(line) = chosen_line.filter(|_| !cursor.free && high > 0) {
+            if chosen == Some(0) && line < high {
+                // With what stands above the first row.
+                cursor.scroll = 0;
+            } else {
+                cursor.scroll = cursor.scroll.clamp((line + 1).saturating_sub(high), line);
+            }
+        }
+        let scroll = cursor.scroll;
+        self.hidden = chosen_line.is_some_and(|line| line < scroll || line >= scroll + high);
+        scroll
+    }
+}
+
+/// The field that is typed into, on the first row, with the cursor after it.
+fn field(grid: &mut GridSnapshot, label: &str, typed: &str) {
+    let cols = grid.size().cols;
+    let room = usize::from(cols - 4);
+    let at = write(grid, (2, 1), room, label, (ACCENT, Attrs::BOLD));
+    let left = usize::from((cols - 2).saturating_sub(at + 1));
+    let col = if left == 0 {
+        at
+    } else {
+        put(
+            grid,
+            at,
+            1,
+            &tail(&clean(typed), left),
+            TEXT,
+            Attrs::empty(),
+        )
+    };
+    grid.cursor = CursorState {
+        pos: CellPos::new(col.min(cols - 2), 1),
+        visible: true,
+        ..CursorState::default()
+    };
+}
+
+/// The content as lines of `room` cells.
+fn lines(content: &Content, room: u16) -> Vec<Line<'_>> {
+    let mut lines = Vec::new();
+    for item in &content.items {
+        match item {
+            Item::Text(tone, text) => {
+                lines.extend(wrap(text, room).into_iter().map(|l| Line::Text(*tone, l)));
+            }
+            Item::Row {
+                id,
+                label,
+                about,
+                note,
+            } => lines.push(Line::Row(id, label, about, note)),
+        }
+    }
+    lines
+}
+
+/// Marks the chosen row, between the borders.
+fn highlight(grid: &mut GridSnapshot, row: u16) {
+    for col in 1..grid.size().cols - 1 {
+        if let Some(cell) = grid.cell_mut(CellPos::new(col, row)) {
+            // One colour, or the reversed bar takes a shade per column.
+            cell.fg = TEXT;
+            cell.attrs |= Attrs::INVERSE;
         }
     }
 }

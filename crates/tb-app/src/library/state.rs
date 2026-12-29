@@ -198,28 +198,7 @@ impl Busy {
 
     /// The change in a few words, with the tool that makes it.
     pub fn change(&self) -> Option<String> {
-        let (tool, does, what) = match self.job.as_ref()? {
-            Job::Plugin(tool, action) => match action {
-                PluginAction::Add(id) => (tool, "add", id),
-                PluginAction::Remove(id) => (tool, "remove", id),
-                PluginAction::Enable(id) => (tool, "turn on", id),
-                PluginAction::Disable(id) => (tool, "turn off", id),
-                PluginAction::Update(id) => (tool, "update", id),
-            },
-            Job::Marketplace(tool, action) => match action {
-                MarketplaceAction::Add(from) => (tool, "add marketplace", from),
-                MarketplaceAction::Remove(name) => (tool, "remove marketplace", name),
-                MarketplaceAction::Update(name) => (tool, "update marketplace", name),
-            },
-            Job::Mcp(tool, action) => match action {
-                McpAction::Add(new) => (tool, "add server", &new.name),
-                McpAction::Remove { name, .. } => (tool, "remove server", name),
-                McpAction::Enable(name) => (tool, "turn on server", name),
-                McpAction::Disable(name) => (tool, "turn off server", name),
-            },
-            _ => return None,
-        };
-        Some(format!("{}: {does} {what}", tool_name(*tool)))
+        words(self.job.as_ref()?).map(|words| words.change)
     }
 }
 
@@ -414,35 +393,64 @@ fn split_command(line: &str) -> Vec<String> {
     words
 }
 
-/// What runs, and what to say when it went well.
-fn words(job: &Job) -> (String, String) {
-    let say =
-        |doing: &str, did: &str, what: &str| (format!("{doing} {what}…"), format!("{did} {what}."));
-    match job {
-        Job::Plugin(_, action) => match action {
-            PluginAction::Add(id) => say("Adding", "Added", id),
-            PluginAction::Remove(id) => say("Removing", "Removed", id),
-            PluginAction::Enable(id) => say("Turning on", "Turned on", id),
-            PluginAction::Disable(id) => say("Turning off", "Turned off", id),
-            PluginAction::Update(id) => say("Updating", "Updated", id),
-        },
-        Job::Marketplace(_, action) => match action {
-            MarketplaceAction::Add(from) => say("Adding", "Added", &format!("marketplace {from}")),
-            MarketplaceAction::Remove(name) => {
-                say("Removing", "Removed", &format!("marketplace {name}"))
-            }
-            MarketplaceAction::Update(name) => {
-                say("Updating", "Updated", &format!("marketplace {name}"))
-            }
-        },
-        Job::Mcp(_, action) => match action {
-            McpAction::Add(new) => say("Adding", "Added", &new.name),
-            McpAction::Remove { name, .. } => say("Removing", "Removed", name),
-            McpAction::Enable(name) => say("Turning on", "Turned on", name),
-            McpAction::Disable(name) => say("Turning off", "Turned off", name),
-        },
-        _ => Default::default(),
-    }
+/// A change in words.
+#[derive(Debug, Default)]
+struct Words {
+    /// While it runs.
+    label: String,
+    /// Once it went well.
+    done: String,
+    /// For a question about it, with the tool that makes it.
+    change: String,
+}
+
+/// To do, doing and done.
+type Verb = [&'static str; 3];
+
+const ADD: Verb = ["add", "Adding", "Added"];
+const REMOVE: Verb = ["remove", "Removing", "Removed"];
+const TURN_ON: Verb = ["turn on", "Turning on", "Turned on"];
+const TURN_OFF: Verb = ["turn off", "Turning off", "Turned off"];
+const UPDATE: Verb = ["update", "Updating", "Updated"];
+
+/// `None` for a job that changes nothing.
+fn words(job: &Job) -> Option<Words> {
+    // The kind stands before the name: in the question, and on the screen where it says more.
+    let (tool, [does, doing, did], kind, shown_kind, what) = match job {
+        Job::Plugin(tool, action) => {
+            let (verb, id) = match action {
+                PluginAction::Add(id) => (ADD, id),
+                PluginAction::Remove(id) => (REMOVE, id),
+                PluginAction::Enable(id) => (TURN_ON, id),
+                PluginAction::Disable(id) => (TURN_OFF, id),
+                PluginAction::Update(id) => (UPDATE, id),
+            };
+            (tool, verb, "", "", id)
+        }
+        Job::Marketplace(tool, action) => {
+            let (verb, what) = match action {
+                MarketplaceAction::Add(from) => (ADD, from),
+                MarketplaceAction::Remove(name) => (REMOVE, name),
+                MarketplaceAction::Update(name) => (UPDATE, name),
+            };
+            (tool, verb, "marketplace ", "marketplace ", what)
+        }
+        Job::Mcp(tool, action) => {
+            let (verb, name) = match action {
+                McpAction::Add(new) => (ADD, &new.name),
+                McpAction::Remove { name, .. } => (REMOVE, name),
+                McpAction::Enable(name) => (TURN_ON, name),
+                McpAction::Disable(name) => (TURN_OFF, name),
+            };
+            (tool, verb, "server ", "", name)
+        }
+        _ => return None,
+    };
+    Some(Words {
+        label: format!("{doing} {shown_kind}{what}…"),
+        done: format!("{did} {shown_kind}{what}."),
+        change: format!("{}: {does} {kind}{what}", tool_name(*tool)),
+    })
 }
 
 impl Library {
@@ -490,7 +498,7 @@ impl Library {
             self.note = Some("A change is still running.".into());
             return false;
         };
-        let (label, done) = words(&job);
+        let Words { label, done, .. } = words(&job).unwrap_or_default();
         self.busy = Some(Busy {
             label,
             done,
@@ -608,7 +616,7 @@ impl Library {
                 if added {
                     self.form.restart(&self.sides);
                     // Only from the form: wherever else the user went, they stay.
-                    if self.stack.is_empty() && self.tab == 1 {
+                    if self.stack.is_empty() && self.on_form() {
                         self.switch_tab(0);
                     }
                 }

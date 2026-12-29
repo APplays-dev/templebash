@@ -170,6 +170,11 @@ impl Library {
         self.prune();
     }
 
+    /// The tab with the form that adds a server is chosen.
+    fn on_form(&self) -> bool {
+        self.page == Page::Mcp && self.tab == 1
+    }
+
     fn list(&mut self, tool: Tool) {
         match self.page {
             Page::Plugins => self.jobs.extend([
