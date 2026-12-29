@@ -202,7 +202,7 @@ impl Terminal {
                 None => return panel.say("Claude Code is not installed.".into()),
             },
             Job::McpSignIn(tool, name) => match mcp_login(tool, &name) {
-                Some((program, args)) => sign_in_command(program, &args, folder, cfg!(windows)),
+                Some((program, args)) => mcp_sign_in_command(program, &args, folder, cfg!(windows)),
                 None => {
                     let line = "Cannot sign in: the tool is gone, or the name has other signs.";
                     return panel.say(line.into());
@@ -317,5 +317,37 @@ pub(super) fn sign_in_command(
         args: all,
         env: Vec::new(),
         cwd,
+    }
+}
+
+/// The sign-in to a server, run in the view's folder: a server saved for a project or a folder is
+/// found only from there (BH-mcp-08).
+pub(super) fn mcp_sign_in_command(
+    tool: PathBuf,
+    args: &[String],
+    folder: Option<PathBuf>,
+    windows: bool,
+) -> ShellCommand {
+    if !(windows && tool.extension().is_some_and(|e| e == "cmd")) {
+        return sign_in_command(tool, args, folder, windows);
+    }
+    // `cmd` splits an unquoted path at `&`, and the quotes of an argument do not reach it as
+    // written. It replaces a variable before it reads the line, so the quotes travel in one.
+    let mut quoted = OsString::from("\"");
+    quoted.push(tool);
+    quoted.push("\"");
+    let mut all: Vec<OsString> = ["/d", "/v:off", "/c", "%TB_SIGN_IN%"]
+        .map(Into::into)
+        .into();
+    all.extend(args.iter().map(OsString::from));
+    ShellCommand {
+        program: "cmd.exe".into(),
+        args: all,
+        env: vec![
+            ("TB_SIGN_IN".into(), quoted),
+            // An npm script starts `node` by name: never one that lies in the project.
+            ("NoDefaultCurrentDirectoryInExePath".into(), "1".into()),
+        ],
+        cwd: folder,
     }
 }

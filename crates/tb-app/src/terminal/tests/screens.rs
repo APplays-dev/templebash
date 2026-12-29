@@ -8,7 +8,7 @@ use tb_plugins::{
 };
 
 use super::*;
-use crate::terminal::screens::sign_in_command;
+use crate::terminal::screens::{mcp_sign_in_command, sign_in_command};
 
 /// A tool with one plugin installed and one to add, whose changes take until `go`.
 #[derive(Clone)]
@@ -343,4 +343,32 @@ fn closing_a_view_or_tab_asks_while_its_change_runs() {
     window.act(Action::CloseView);
     window.press(Key::Char('y'), Modifiers::empty(), Some("y"));
     assert!(!window.terminal.owns(changing));
+}
+
+// Bugs: a sign-in to a project's server runs beside the command script and does not find it; the
+// script's path, which may hold `&`, goes on the command line; `node` is taken from the project.
+#[test]
+fn a_server_sign_in_through_a_command_script_runs_in_the_views_folder() {
+    let script = PathBuf::from("/a&b (x86)/npm/claude.cmd");
+    let project = PathBuf::from("/code/project");
+    let args = ["mcp", "login", "docs"].map(str::to_owned);
+    let command = mcp_sign_in_command(script, &args, Some(project.clone()), true);
+    assert_eq!(command.cwd, Some(project));
+    let line: Vec<_> = command.args.iter().map(|a| a.to_string_lossy()).collect();
+    assert_eq!(
+        line,
+        ["/d", "/v:off", "/c", "%TB_SIGN_IN%", "mcp", "login", "docs"]
+    );
+    let env = |name: &str| {
+        let set = command.env.iter().find(|(key, _)| key == name);
+        set.map(|(_, value)| value.to_string_lossy().into_owned())
+    };
+    assert_eq!(
+        env("TB_SIGN_IN").as_deref(),
+        Some("\"/a&b (x86)/npm/claude.cmd\"")
+    );
+    assert_eq!(
+        env("NoDefaultCurrentDirectoryInExePath").as_deref(),
+        Some("1")
+    );
 }
