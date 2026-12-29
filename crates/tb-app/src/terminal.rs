@@ -647,6 +647,7 @@ mod tests {
     mod menu_enter;
     mod menus;
     mod plugin_close;
+    #[cfg(unix)]
     mod program_tab;
     mod review;
     mod screen_end;
@@ -654,6 +655,7 @@ mod tests {
     mod slash;
     mod splits;
     mod start_screen;
+    #[cfg(unix)]
     mod start_shell;
     mod tabs;
 
