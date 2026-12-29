@@ -9,12 +9,14 @@ use tb_core::art::{
     self, ArtSize, ArtTheme, MAX_PICTURE_NAME, MAX_PICTURE_WIDTH, MIN_PICTURE_WIDTH, Technique,
     TextArt,
 };
-use tb_core::change::{Change, TemplateEdit};
+use tb_core::change::{Change, SizeEdit, TemplateEdit};
 use tb_core::color::ColorRole;
 use tb_core::geom::CELL_ADVANCE;
 use tb_core::id::{ArtId, PieceId};
 use tb_core::settings::Settings;
-use tb_core::template::{ArtColor, ArtSource, Charset, DESIGN_COLUMNS, Piece, PieceKind, Template};
+use tb_core::template::{
+    ArtColor, ArtSource, Charset, DESIGN_COLUMNS, Piece, PieceKind, SizeClass, Template,
+};
 use tb_core::theme::ThemeColors;
 
 use crate::kit::{self, color};
@@ -505,9 +507,9 @@ fn placed(template: &Template, source: ArtSource, art: &TextArt) -> Change {
                 piece.width = art.columns;
             }
             piece.height = art.rows;
-            TemplateEdit::UpdatePiece(piece)
+            SizeEdit::UpdatePiece(piece)
         }
-        None => TemplateEdit::AddPiece(Piece {
+        None => SizeEdit::AddPiece(Piece {
             id: PieceId::new("art"),
             visible: true,
             x: left(DESIGN_COLUMNS / 2),
@@ -521,7 +523,7 @@ fn placed(template: &Template, source: ArtSource, art: &TextArt) -> Change {
             },
         }),
     };
-    Change::EditTemplate(template.id.clone(), edit)
+    Change::EditTemplate(template.id.clone(), TemplateEdit::At(SizeClass::Wide, edit))
 }
 
 fn use_on_start(

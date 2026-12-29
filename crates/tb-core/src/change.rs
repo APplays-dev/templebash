@@ -5,7 +5,7 @@ use crate::art::TextArt;
 use crate::color::Rgb;
 use crate::id::{ArtId, PieceId, TemplateId, ThemeId};
 use crate::settings::{CursorSettings, PaneStyle, ShellChoice, WindowSettings};
-use crate::template::{Layout, Piece};
+use crate::template::{Layout, Piece, SizeClass};
 use crate::theme::{CursorStyle, Theme};
 
 /// A colour of a theme that the user can edit.
@@ -34,6 +34,15 @@ pub enum ThemeEdit {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TemplateEdit {
     Name(String),
+    /// An automatic size gets its own arrangement with its first edit.
+    At(SizeClass, SizeEdit),
+    /// Makes the medium or small size automatic again.
+    ResetSize(SizeClass),
+}
+
+/// An edit of the layout or the pieces of one size.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SizeEdit {
     Layout(Layout),
     /// Appended at the end.
     AddPiece(Piece),

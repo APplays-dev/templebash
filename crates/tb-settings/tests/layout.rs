@@ -2,12 +2,13 @@
 
 use std::collections::HashMap;
 
-use tb_core::change::{Change, TemplateEdit};
+use tb_core::change::{Change, SizeEdit, TemplateEdit};
 use tb_core::id::{ArtId, PieceId, TemplateId};
 use tb_core::settings::Settings;
 use tb_core::start::{self, Screen};
 use tb_core::template::{
-    ArtColor, ArtSource, BoxLine, Charset, Layout, LineValue, Piece, PieceKind, Template, TextBox,
+    ArtColor, ArtSource, BoxLine, Charset, Layout, LineValue, Piece, PieceKind, SizeClass,
+    Template, TextBox,
 };
 use tb_settings::egui::{self, Event, PointerButton, Pos2, RawInput, Rect, vec2};
 use tb_settings::{History, Request, Section, SettingsUi};
@@ -130,7 +131,12 @@ fn drag(settings: &mut Settings, label: &str, (cols, rows): (u16, u16), (dcol, d
     for events in steps {
         asked.extend(frame(&context, &mut ui, settings, events, label).0);
     }
-    let [Request::Apply(Change::EditTemplate(_, TemplateEdit::UpdatePiece(piece)))] = &asked[..]
+    let [
+        Request::Apply(Change::EditTemplate(
+            _,
+            TemplateEdit::At(SizeClass::Wide, SizeEdit::UpdatePiece(piece)),
+        )),
+    ] = &asked[..]
     else {
         panic!("one edit for one drag, not {asked:?}");
     };

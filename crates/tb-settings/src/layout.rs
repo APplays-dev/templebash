@@ -1,13 +1,13 @@
 //! Layout: the pieces of the start screen, where they are and what they hold (BH-set-03, 04).
 
 use egui::{DragValue, Ui};
-use tb_core::change::{Change, TemplateEdit};
+use tb_core::change::{Change, SizeEdit, TemplateEdit};
 use tb_core::id::PieceId;
 use tb_core::settings::Settings;
 use tb_core::template::{
     ArtColor, ArtSource, BoxLine, Charset, LayoutMode, LineStyle, LineValue, MAX_LAYOUT_WIDTH_PX,
     MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_X, MAX_PIECE_Y, MAX_PIECES, MIN_LAYOUT_WIDTH_PX,
-    Piece, PieceKind, STACK_COLUMNS, StackAlign, Template, TextBox,
+    Piece, PieceKind, STACK_COLUMNS, SizeClass, StackAlign, Template, TextBox,
 };
 
 use crate::layout_canvas::{self, name};
@@ -30,7 +30,7 @@ pub const COPIED: &str = "Built-in templates never change: your change was made 
 
 /// Asks for one edit of `template`. Only one in a frame: a second edit of a built-in would make a
 /// second copy.
-fn edit(page: &mut SettingsUi, template: &Template, edit: TemplateEdit, out: &mut Vec<Request>) {
+fn edit(page: &mut SettingsUi, template: &Template, edit: SizeEdit, out: &mut Vec<Request>) {
     let asked = |r: &Request| matches!(r, Request::Apply(Change::EditTemplate(..)));
     if out.iter().any(asked) {
         return;
@@ -38,6 +38,7 @@ fn edit(page: &mut SettingsUi, template: &Template, edit: TemplateEdit, out: &mu
     if screen::is_builtin(template) {
         page.say(COPIED, false);
     }
+    let edit = TemplateEdit::At(SizeClass::Wide, edit);
     let change = Change::EditTemplate(template.id.clone(), edit);
     out.push(Request::Apply(change));
 }
@@ -103,7 +104,7 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
                 kind: PieceKind::Text(next),
                 ..piece.clone()
             };
-            edit(page, template, TemplateEdit::UpdatePiece(piece), out);
+            edit(page, template, SizeEdit::UpdatePiece(piece), out);
         }
     }
     small_windows(ui, page, template, out);
@@ -211,7 +212,7 @@ fn pieces(
                 response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, &label));
                 response.on_hover_text(label.clone()).clicked()
             };
-            let order = |to| Some(TemplateEdit::ReorderPiece(piece.id.clone(), to));
+            let order = |to| Some(SizeEdit::ReorderPiece(piece.id.clone(), to));
             if small(ui, i > 0, "↑", "Move up") {
                 change = order(i - 1);
             }
@@ -226,10 +227,10 @@ fn pieces(
                     ..piece.clone()
                 };
                 page.layout.selected = Some(copy.id.clone());
-                change = Some(TemplateEdit::AddPiece(copy));
+                change = Some(SizeEdit::AddPiece(copy));
             }
             if small(ui, true, "×", "Remove") {
-                change = Some(TemplateEdit::RemovePiece(piece.id.clone()));
+                change = Some(SizeEdit::RemovePiece(piece.id.clone()));
             }
         });
     }
@@ -251,7 +252,7 @@ fn pieces(
                     kind,
                 };
                 page.layout.selected = Some(piece.id.clone());
-                change = Some(TemplateEdit::AddPiece(piece));
+                change = Some(SizeEdit::AddPiece(piece));
             }
         }
     });
@@ -344,7 +345,7 @@ fn selected_piece(
         (next.width, next.height) = (art.columns, art.rows);
     }
     if &next != piece {
-        edit(page, template, TemplateEdit::UpdatePiece(next), out);
+        edit(page, template, SizeEdit::UpdatePiece(next), out);
     }
 }
 
@@ -421,6 +422,6 @@ fn small_windows(ui: &mut Ui, page: &mut SettingsUi, template: &Template, out: &
         },
     );
     if next != template.layout {
-        edit(page, template, TemplateEdit::Layout(next), out);
+        edit(page, template, SizeEdit::Layout(next), out);
     }
 }

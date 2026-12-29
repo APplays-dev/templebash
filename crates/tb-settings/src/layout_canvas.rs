@@ -5,7 +5,7 @@ use egui::{
     CursorIcon, Id, Key, Modifiers, Pos2, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui,
     Vec2, WidgetInfo, pos2, style::ScrollAnimation, vec2,
 };
-use tb_core::change::TemplateEdit;
+use tb_core::change::SizeEdit;
 use tb_core::geom::CellRect;
 use tb_core::id::PieceId;
 use tb_core::settings::Settings;
@@ -145,7 +145,7 @@ pub fn show(
     settings: &Settings,
     template: &Template,
     columns: u16,
-) -> Option<TemplateEdit> {
+) -> Option<SizeEdit> {
     // An undo can take away what is being dragged.
     if drag
         .as_ref()
@@ -342,7 +342,7 @@ pub fn show(
             }
             if gone || !ui.input(|i| i.pointer.primary_down()) {
                 if d.now != *piece {
-                    edit = Some(TemplateEdit::UpdatePiece(d.now.clone()));
+                    edit = Some(SizeEdit::UpdatePiece(d.now.clone()));
                 }
                 *drag = None;
             }
@@ -401,7 +401,7 @@ fn keys(
     columns: u16,
     piece: &Piece,
     from: CellRect,
-) -> Option<TemplateEdit> {
+) -> Option<SizeEdit> {
     // Without this the arrows would move the focus instead.
     ui.memory_mut(|m| {
         m.set_focus_lock_filter(
@@ -418,7 +418,7 @@ fn keys(
             || i.consume_key(Modifiers::NONE, Key::Backspace)
     });
     if delete {
-        return Some(TemplateEdit::RemovePiece(piece.id.clone()));
+        return Some(SizeEdit::RemovePiece(piece.id.clone()));
     }
     for (shift, dcol, drow) in arrows(ui) {
         if (dcol, drow) == (0, 0) {
@@ -436,7 +436,7 @@ fn keys(
         };
         let next = changed(template, settings, columns, piece, from, handle, dcol, drow);
         if &next != piece {
-            return Some(TemplateEdit::UpdatePiece(next));
+            return Some(SizeEdit::UpdatePiece(next));
         }
     }
     None

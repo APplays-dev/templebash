@@ -5,14 +5,16 @@ use std::sync::Arc;
 
 use tb_core::art::{MAX_PICTURE_NAME, TextArt};
 use tb_core::builtin;
-use tb_core::change::{Change, ColorSlot, TemplateEdit, ThemeEdit};
+use tb_core::change::{Change, ColorSlot, SizeEdit, TemplateEdit, ThemeEdit};
 use tb_core::id::{ArtId, TemplateId, ThemeId};
+use tb_core::layout;
 use tb_core::settings::{
     MAX_BLUR, MAX_CURSOR_SPEED, MAX_FONT_SIZE, MIN_CURSOR_SPEED, MIN_FONT_SIZE, Settings,
 };
 use tb_core::template::{
-    ArtSource, MAX_BOX_LINES, MAX_LAYOUT_WIDTH_PX, MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_X,
-    MAX_PIECE_Y, MAX_PIECES, MIN_LAYOUT_WIDTH_PX, PieceKind, Template,
+    Arrangement, ArtSource, DESIGN_COLUMNS, Layout, LayoutMode, MAX_BOX_LINES, MAX_LAYOUT_WIDTH_PX,
+    MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_X, MAX_PIECE_Y, MAX_PIECES, MIN_LAYOUT_WIDTH_PX,
+    Piece, PieceKind, SizeClass, Template,
 };
 use tb_core::theme::Theme;
 
@@ -21,6 +23,8 @@ use crate::{Applied, StoreError};
 
 const MAX_TEMPLATE_NAME: usize = 28;
 const FALLBACK_ART: &str = "midnight-moon";
+/// Logical pixels of one cell at the default font size, as `layout::arrange` takes it.
+const CELL_WIDTH: f32 = 8.4;
 const OWN: &str = "your theme";
 
 /// Everything that is saved and undone.
@@ -144,16 +148,15 @@ fn repair(s: &mut Settings) {
     for template in &mut s.own_templates {
         template.id.0 = free_id(&template.id.0, |id| taken.contains(id));
         taken.insert(template.id.0.clone());
-        template.pieces.truncate(MAX_PIECES);
-        for piece in &mut template.pieces {
-            if let PieceKind::Text(text) = &mut piece.kind {
-                text.lines.truncate(MAX_BOX_LINES);
+        for (layout, pieces) in sizes(template) {
+            pieces.truncate(MAX_PIECES);
+            for piece in pieces {
+                if let PieceKind::Text(text) = &mut piece.kind {
+                    text.lines.truncate(MAX_BOX_LINES);
+                }
             }
+            clamp_layout(layout);
         }
-        template.layout.max_width_px = template
-            .layout
-            .max_width_px
-            .clamp(MIN_LAYOUT_WIDTH_PX, MAX_LAYOUT_WIDTH_PX);
     }
     let mut taken: HashSet<String> = builtin::themes().iter().map(|t| t.id.0.clone()).collect();
     for i in 0..s.own_themes.len() {
@@ -183,12 +186,30 @@ fn clamp_values(s: &mut Settings) {
     };
     s.window.transparency = s.window.transparency.min(100);
     s.window.blur = s.window.blur.min(MAX_BLUR);
-    for piece in s.own_templates.iter_mut().flat_map(|t| &mut t.pieces) {
+    for piece in s
+        .own_templates
+        .iter_mut()
+        .flat_map(sizes)
+        .flat_map(|(_, p)| p)
+    {
         piece.x = piece.x.min(MAX_PIECE_X);
         piece.y = piece.y.min(MAX_PIECE_Y);
         piece.width = piece.width.min(MAX_PIECE_WIDTH);
         piece.height = piece.height.min(MAX_PIECE_HEIGHT);
     }
+}
+
+/// The layout and the pieces of every size a template holds, the wide one first.
+fn sizes(t: &mut Template) -> impl Iterator<Item = (&mut Layout, &mut Vec<Piece>)> {
+    let own = t.medium.iter_mut().chain(&mut t.small);
+    std::iter::once((&mut t.layout, &mut t.pieces))
+        .chain(own.map(|a| (&mut a.layout, &mut a.pieces)))
+}
+
+fn clamp_layout(layout: &mut Layout) {
+    layout.max_width_px = layout
+        .max_width_px
+        .clamp(MIN_LAYOUT_WIDTH_PX, MAX_LAYOUT_WIDTH_PX);
 }
 
 fn free_id(wanted: &str, taken: impl Fn(&str) -> bool) -> String {
@@ -473,6 +494,118 @@ fn check_boxes(kind: &PieceKind) -> Result<(), StoreError> {
     }
 }
 
+/// `v` columns of `from`, as columns of `to`.
+fn scaled(v: u16, to: u16, from: u16) -> u16 {
+    (f32::from(v) * f32::from(to) / f32::from(from)).round() as u16
+}
+
+/// The `x` that `layout::place` draws at column `col` for art `cols` wide, in a size whose
+/// `design` columns are drawn in `width`. Art is not scaled, and art that is centred in the design
+/// stays centred, so there the scaled column is not always the answer.
+fn art_x(col: u16, cols: u16, design: u16, width: u16) -> u16 {
+    let drawn = |x: u16| {
+        let at = scaled(x, width, design);
+        if (x + cols / 2).abs_diff(design / 2) <= 2 {
+            (at + scaled(cols, width, design) / 2).saturating_sub(cols / 2)
+        } else {
+            at
+        }
+    };
+    let near = scaled(col, design, width);
+    (0..=design)
+        .filter(|&x| drawn(x) == col)
+        .min_by_key(|x| x.abs_diff(near))
+        .unwrap_or(near)
+}
+
+/// The arrangement an automatic size gets with its first edit: where its pieces are placed at the
+/// size's design width, written as positions, so that the look there does not change.
+fn settled(template: &Template, size: SizeClass) -> Arrangement {
+    let columns = size.design_columns();
+    let area = layout::area(&template.layout, columns, CELL_WIDTH);
+    let mut own = Arrangement {
+        layout: template.layout,
+        pieces: template.pieces.clone(),
+    };
+    own.layout.stack_when_small = false;
+    if area.stacked {
+        own.layout.mode = LayoutMode::Stacked;
+    }
+    // A stacked size starts at the left of the view and fills it.
+    let (left, width) = if area.stacked {
+        (0, columns)
+    } else {
+        (area.left, area.width)
+    };
+    let placed = layout::arrange(template, columns);
+    for piece in &mut own.pieces {
+        match placed.iter().find(|p| p.piece == piece.id) {
+            Some(at) => {
+                let col = at.rect.origin.col.saturating_sub(left);
+                let cols = at.rect.size.cols;
+                piece.y = at.rect.origin.row;
+                (piece.x, piece.width) = match piece.kind {
+                    PieceKind::Art { .. } => (art_x(col, cols, columns, width), cols),
+                    PieceKind::Text(_) => {
+                        (scaled(col, columns, width), scaled(cols, columns, width))
+                    }
+                };
+            }
+            // A hidden piece keeps its share of the width, for when it is shown.
+            None => {
+                piece.x = scaled(piece.x, columns, DESIGN_COLUMNS);
+                piece.width = match piece.kind {
+                    PieceKind::Art { .. } => piece.width.min(columns),
+                    PieceKind::Text(_) => scaled(piece.width, columns, DESIGN_COLUMNS),
+                };
+            }
+        }
+    }
+    own
+}
+
+fn edit_size(
+    layout: &mut Layout,
+    pieces: &mut Vec<Piece>,
+    edit: &SizeEdit,
+) -> Result<(), StoreError> {
+    let place = |pieces: &[Piece], id| {
+        pieces
+            .iter()
+            .position(|p| &p.id == id)
+            .ok_or(StoreError::Invalid("there is no such piece"))
+    };
+    match edit {
+        SizeEdit::Layout(new) => {
+            *layout = *new;
+            clamp_layout(layout);
+        }
+        SizeEdit::AddPiece(piece) => {
+            if pieces.len() >= MAX_PIECES {
+                return Err(StoreError::Invalid("the template has too many pieces"));
+            }
+            if place(pieces, &piece.id).is_ok() {
+                return Err(StoreError::Invalid("there is a piece with that id already"));
+            }
+            check_boxes(&piece.kind)?;
+            pieces.push(piece.clone());
+        }
+        SizeEdit::UpdatePiece(piece) => {
+            check_boxes(&piece.kind)?;
+            let at = place(pieces, &piece.id)?;
+            pieces[at] = piece.clone();
+        }
+        SizeEdit::RemovePiece(piece) => {
+            pieces.remove(place(pieces, piece)?);
+        }
+        SizeEdit::ReorderPiece(piece, to) => {
+            let moved = pieces.remove(place(pieces, piece)?);
+            pieces.insert((*to).min(pieces.len()), moved);
+        }
+    }
+    Ok(())
+}
+
 /// Returns the id of the copy, when the template was a built-in.
 fn edit_template(
     s: &mut Settings,
@@ -481,13 +614,6 @@ fn edit_template(
 ) -> Result<Option<TemplateId>, StoreError> {
     let before = template(s, id)?;
     let mut after = before.clone();
-    let place = |id| {
-        before
-            .pieces
-            .iter()
-            .position(|p| &p.id == id)
-            .ok_or(StoreError::Invalid("there is no such piece"))
-    };
     match edit {
         TemplateEdit::Name(name) => {
             after.name = clean_name(name, MAX_TEMPLATE_NAME);
@@ -495,33 +621,33 @@ fn edit_template(
                 return Err(StoreError::Invalid("a name cannot be empty"));
             }
         }
-        TemplateEdit::Layout(layout) => {
-            after.layout = *layout;
-            after.layout.max_width_px = layout
-                .max_width_px
-                .clamp(MIN_LAYOUT_WIDTH_PX, MAX_LAYOUT_WIDTH_PX);
-        }
-        TemplateEdit::AddPiece(piece) => {
-            if before.pieces.len() >= MAX_PIECES {
-                return Err(StoreError::Invalid("the template has too many pieces"));
+        TemplateEdit::At(size, edit) => {
+            let own = match size {
+                SizeClass::Wide => None,
+                SizeClass::Medium => Some(&mut after.medium),
+                SizeClass::Small => Some(&mut after.small),
+            };
+            match own {
+                None => edit_size(&mut after.layout, &mut after.pieces, edit)?,
+                Some(own) => {
+                    let start = own.clone().unwrap_or_else(|| settled(before, *size));
+                    let mut next = start.clone();
+                    edit_size(&mut next.layout, &mut next.pieces, edit)?;
+                    if matches!(edit, SizeEdit::Layout(_)) {
+                        next.layout.stack_when_small = false;
+                    }
+                    // An edit that changes nothing leaves an automatic size automatic.
+                    if next != start {
+                        *own = Some(next);
+                    }
+                }
             }
-            if place(&piece.id).is_ok() {
-                return Err(StoreError::Invalid("there is a piece with that id already"));
-            }
-            check_boxes(&piece.kind)?;
-            after.pieces.push(piece.clone());
         }
-        TemplateEdit::UpdatePiece(piece) => {
-            check_boxes(&piece.kind)?;
-            after.pieces[place(&piece.id)?] = piece.clone();
+        TemplateEdit::ResetSize(SizeClass::Wide) => {
+            return Err(StoreError::Invalid("the wide size cannot be reset"));
         }
-        TemplateEdit::RemovePiece(piece) => {
-            after.pieces.remove(place(piece)?);
-        }
-        TemplateEdit::ReorderPiece(piece, to) => {
-            let moved = after.pieces.remove(place(piece)?);
-            after.pieces.insert((*to).min(after.pieces.len()), moved);
-        }
+        TemplateEdit::ResetSize(SizeClass::Medium) => after.medium = None,
+        TemplateEdit::ResetSize(SizeClass::Small) => after.small = None,
     }
     if &after == before {
         return Ok(None);
@@ -612,7 +738,12 @@ fn remove_art(
             theme.art = ArtId::new(FALLBACK_ART);
         }
     }
-    for piece in s.own_templates.iter_mut().flat_map(|t| &mut t.pieces) {
+    for piece in s
+        .own_templates
+        .iter_mut()
+        .flat_map(sizes)
+        .flat_map(|(_, p)| p)
+    {
         if let PieceKind::Art { source, .. } = &mut piece.kind
             && matches!(source, ArtSource::Piece(art) if art == id)
         {
@@ -640,10 +771,15 @@ pub(crate) fn merge_key(change: &Change, applied: &Applied) -> Option<String> {
             let id = applied.new_template.as_ref().unwrap_or(id);
             match edit {
                 TemplateEdit::Name(_) => format!("template {id:?} name"),
-                TemplateEdit::Layout(_) => format!("template {id:?} layout"),
-                TemplateEdit::UpdatePiece(p) => format!("template {id:?} piece {:?}", p.id),
-                TemplateEdit::ReorderPiece(p, _) => format!("template {id:?} order {p:?}"),
-                TemplateEdit::AddPiece(_) | TemplateEdit::RemovePiece(_) => return None,
+                TemplateEdit::At(size, edit) => match edit {
+                    SizeEdit::Layout(_) => format!("template {id:?} {size:?} layout"),
+                    SizeEdit::UpdatePiece(p) => {
+                        format!("template {id:?} {size:?} piece {:?}", p.id)
+                    }
+                    SizeEdit::ReorderPiece(p, _) => format!("template {id:?} {size:?} order {p:?}"),
+                    SizeEdit::AddPiece(_) | SizeEdit::RemovePiece(_) => return None,
+                },
+                TemplateEdit::ResetSize(_) => return None,
             }
         }
         Change::SelectTheme(_) => "select theme".into(),
