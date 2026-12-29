@@ -1,0 +1,11 @@
+# Each program of the macOS bundle and the licence files it must have.
+bash COPYING
+coreutils COPYING
+findutils COPYING
+sed COPYING
+grep COPYING
+gawk COPYING
+tar COPYING
+gzip COPYING
+diffutils COPYING
+less COPYING LICENSE
