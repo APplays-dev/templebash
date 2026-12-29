@@ -1,0 +1,354 @@
+//! Codex's servers: `[mcp_servers]` in its `config.toml`, and `codex mcp list`.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, TableLike, Value, value};
+
+use crate::codex::{edit, implicit_table, parse_config, put_enabled};
+use crate::mcp::{Raw, Read, Saved, change, checked, listing, read};
+use crate::process::{Call, run_with};
+use crate::{
+    Cancel, Limits, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope, McpState,
+    NewMcpTarget, PluginError, Tool,
+};
+
+pub struct CodexMcp {
+    pub program: PathBuf,
+    /// `~/.codex/config.toml`: the user's servers.
+    pub config: PathBuf,
+    /// The view's folder, whose `.codex/config.toml` holds the project's servers.
+    pub folder: Option<PathBuf>,
+    pub limits: Limits,
+}
+
+/// `None` for anything but text.
+fn text(item: &Item) -> Option<String> {
+    item.as_str().map(str::to_owned)
+}
+
+fn pairs(item: Option<&Item>) -> Option<Vec<(String, String)>> {
+    let Some(item) = item else {
+        return Some(Vec::new());
+    };
+    item.as_table_like()?
+        .iter()
+        .map(|(name, v)| Some((name.to_owned(), text(v)?)))
+        .collect()
+}
+
+/// A variable's name. Anything else written there could be the token itself.
+fn variable(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// `None` when the entry cannot be understood.
+fn entry(name: &str, scope: McpScope, table: &dyn TableLike) -> Option<Saved> {
+    let optional = |key| match table.get(key) {
+        Some(item) => text(item).map(Some),
+        None => Some(None),
+    };
+    let args = match table.get("args") {
+        Some(item) => item
+            .as_array()?
+            .iter()
+            .map(|a| a.as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()?,
+        None => Vec::new(),
+    };
+    let mut values = pairs(table.get("env"))?;
+    values.extend(pairs(table.get("http_headers"))?);
+    // These take their values from the environment: the file holds names only.
+    let mut names: Vec<String> = pairs(table.get("env_http_headers"))?
+        .into_iter()
+        .map(|(header, _)| header)
+        .collect();
+    if let Some(passed) = table.get("env_vars").and_then(Item::as_array) {
+        names.extend(
+            passed
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|n| variable(n))
+                .map(str::to_owned),
+        );
+    }
+    if let Some(token) = optional("bearer_token_env_var")? {
+        names.push(if variable(&token) {
+            token
+        } else {
+            "bearer_token_env_var".to_owned()
+        });
+    }
+    let enabled = match table.get("enabled") {
+        Some(item) => item.as_bool()?,
+        None => true,
+    };
+    let raw = Raw {
+        command: optional("command")?,
+        args,
+        url: optional("url")?,
+        values,
+        names,
+    };
+    Saved::new(name, scope, Some(enabled), raw)
+}
+
+/// Adds the file's servers. `None` when the file cannot be understood.
+fn take(all: &mut Vec<Saved>, scope: McpScope, path: &Path) -> Result<Option<()>, PluginError> {
+    let text = match read(path) {
+        Ok(Some(text)) => text,
+        Ok(None) => return Ok(Some(())),
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    let Ok(document) = parse_config(&text) else {
+        return Ok(None);
+    };
+    let Some(servers) = document.get("mcp_servers") else {
+        return Ok(Some(()));
+    };
+    let Some(servers) = servers.as_table_like() else {
+        return Ok(None);
+    };
+    for (name, item) in servers.iter() {
+        let Some(saved) = item.as_table_like().and_then(|t| entry(name, scope, t)) else {
+            return Ok(None);
+        };
+        all.push(saved);
+    }
+    Ok(Some(()))
+}
+
+fn strings(pairs: &[(String, String)]) -> Item {
+    let table: InlineTable = pairs
+        .iter()
+        .map(|(name, v)| (name.as_str(), Value::from(v.as_str())))
+        .collect();
+    value(table)
+}
+
+/// The new server's own table.
+fn definition(target: &NewMcpTarget) -> Table {
+    let mut table = Table::new();
+    match target {
+        NewMcpTarget::Command { program, args, env } => {
+            table.insert("command", value(program.as_str()));
+            if !args.is_empty() {
+                table.insert("args", value(args.iter().collect::<Array>()));
+            }
+            if !env.is_empty() {
+                table.insert("env", strings(env));
+            }
+        }
+        NewMcpTarget::Web { address, headers } => {
+            table.insert("url", value(address.as_str()));
+            if !headers.is_empty() {
+                table.insert("http_headers", strings(headers));
+            }
+        }
+    }
+    table
+}
+
+/// The position of the first table printed after `position`.
+fn next_after(table: &Table, position: isize) -> Option<isize> {
+    table
+        .iter()
+        .filter_map(|(_, item)| item.as_table())
+        .flat_map(|t| {
+            let own = t.position().filter(|p| *p > position && !t.is_implicit());
+            [own, next_after(t, position)]
+        })
+        .flatten()
+        .min()
+}
+
+/// Puts `text` above the table at `position`.
+fn put_above(table: &mut Table, position: isize, text: &str) -> bool {
+    for (_, item) in table.iter_mut() {
+        let Some(t) = item.as_table_mut() else {
+            continue;
+        };
+        if t.position() == Some(position) && !t.is_implicit() {
+            let prefix = t.decor().prefix().and_then(|p| p.as_str()).unwrap_or("\n");
+            let prefix = format!("{text}{}", prefix.trim_start_matches('\n'));
+            t.decor_mut().set_prefix(prefix);
+            return true;
+        }
+        if put_above(t, position, text) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Takes a server out. A comment that a blank line sets apart from its section is not about it,
+/// and stays.
+fn remove(document: &mut DocumentMut, name: &str) -> Result<(), &'static str> {
+    let removed = document
+        .get_mut("mcp_servers")
+        .and_then(Item::as_table_like_mut)
+        .ok_or("`mcp_servers` is not a table")?
+        .remove(name);
+    let Some(Item::Table(removed)) = removed else {
+        return Ok(());
+    };
+    let prefix = removed.decor().prefix().and_then(|p| p.as_str());
+    let Some((above, _)) = prefix.and_then(|p| p.rsplit_once("\n\n")) else {
+        return Ok(());
+    };
+    if !above.contains('#') {
+        return Ok(());
+    }
+    let above = format!("{above}\n\n");
+    let next = removed
+        .position()
+        .and_then(|p| next_after(document.as_table(), p));
+    if !next.is_some_and(|next| put_above(document.as_table_mut(), next, &above)) {
+        let rest = document.trailing().as_str().unwrap_or_default();
+        let rest = format!("\n{above}{rest}");
+        document.set_trailing(rest);
+    }
+    Ok(())
+}
+
+/// What one server of `codex mcp list --json` says about itself.
+#[derive(Deserialize)]
+struct Listed {
+    name: String,
+    auth_status: Option<String>,
+}
+
+/// Codex does not say whether a server connects, only whether it needs a sign-in.
+fn parse_checks(text: &str) -> McpChecks {
+    let Ok(all) = serde_json::from_str::<Vec<Listed>>(text) else {
+        return McpChecks::Unknown;
+    };
+    McpChecks::Results(
+        all.into_iter()
+            .map(|s| McpCheck {
+                name: s.name,
+                state: match s.auth_status.as_deref() {
+                    Some("not_logged_in") => McpState::NeedsSignIn,
+                    _ => McpState::Other,
+                },
+            })
+            .collect(),
+    )
+}
+
+impl CodexMcp {
+    /// The project's file. `None` with no folder, or when it is the user's own file.
+    fn project_config(&self) -> Option<PathBuf> {
+        let path = self.folder.as_ref()?.join(".codex").join("config.toml");
+        let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_owned());
+        (real(&path) != real(&self.config)).then_some(path)
+    }
+
+    fn saved(&self) -> Read {
+        let mut all = Vec::new();
+        if take(&mut all, McpScope::User, &self.config)?.is_none() {
+            return Ok(None);
+        }
+        if let Some(project) = self.project_config()
+            && take(&mut all, McpScope::Project, &project)?.is_none()
+        {
+            return Ok(None);
+        }
+        Ok(Some(all))
+    }
+
+    fn installed(&self) -> Result<(), PluginError> {
+        if self.program.is_file() {
+            Ok(())
+        } else {
+            Err(PluginError::NotInstalled(Tool::Codex))
+        }
+    }
+
+    fn file_of(&self, scope: McpScope) -> Result<PathBuf, PluginError> {
+        match scope {
+            McpScope::User => Ok(self.config.clone()),
+            McpScope::Project => self.project_config().ok_or_else(|| {
+                PluginError::Failed("this folder has no project settings of its own".to_owned())
+            }),
+            McpScope::Local => Err(PluginError::Unsupported(Tool::Codex)),
+        }
+    }
+}
+
+impl McpAdapter for CodexMcp {
+    fn tool(&self) -> Tool {
+        Tool::Codex
+    }
+
+    fn canceller(&self) -> Cancel {
+        self.limits.cancel.clone()
+    }
+
+    fn servers(&self) -> Result<McpListing, PluginError> {
+        self.installed()?;
+        listing(self.saved())
+    }
+
+    fn check(&self) -> Result<McpChecks, PluginError> {
+        checked(self.saved(), |keys| {
+            let call = Call {
+                folder: self.folder.as_deref(),
+                hide: keys,
+                private_output: true,
+                ..Call::default()
+            };
+            let args = &["mcp", "list", "--json"];
+            run_with(Tool::Codex, &self.program, args, &self.limits, call)
+        })
+        .map(|text| parse_checks(&text))
+    }
+
+    fn run(&self, action: &McpAction) -> Result<(), PluginError> {
+        self.installed()?;
+        // Codex has no local scope.
+        if let McpAction::Add(new) = action {
+            self.file_of(new.scope)?;
+        }
+        change(
+            || self.saved(),
+            &self.limits.cancel,
+            action,
+            |scope, _| {
+                let file = self.file_of(scope)?;
+                if self.limits.cancel.stops() {
+                    return Err(PluginError::Cancelled);
+                }
+                if let Some(folder) = file.parent() {
+                    fs::create_dir_all(folder)?;
+                }
+                edit(&file, |document| {
+                    let (name, enabled) = match action {
+                        McpAction::Add(new) => {
+                            document
+                                .entry("mcp_servers")
+                                .or_insert_with(implicit_table)
+                                .as_table_like_mut()
+                                .ok_or("`mcp_servers` is not a table")?
+                                .insert(&new.name, Item::Table(definition(&new.target)));
+                            return Ok(());
+                        }
+                        McpAction::Remove { name, .. } => return remove(document, name),
+                        McpAction::Enable(name) => (name, true),
+                        McpAction::Disable(name) => (name, false),
+                    };
+                    let server = document
+                        .get_mut("mcp_servers")
+                        .and_then(|all| all.as_table_like_mut()?.get_mut(name))
+                        .and_then(Item::as_table_like_mut)
+                        .ok_or("the server's entry is not a table")?;
+                    put_enabled(server, enabled);
+                    Ok(())
+                })
+            },
+        )
+    }
+}

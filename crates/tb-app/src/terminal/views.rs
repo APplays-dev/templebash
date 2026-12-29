@@ -44,6 +44,7 @@ impl Terminal {
         self.renaming = None;
         self.menu.close();
         self.preedit.clear();
+        self.back_to_screen();
         self.dirty = true;
     }
 
@@ -51,7 +52,7 @@ impl Terminal {
     /// one that names a server: any program can report it, and looking at it connects there.
     pub(super) fn folder_in_front(&self) -> Option<PathBuf> {
         let folder = self.view().and_then(View::cwd)?;
-        (!names_a_server(folder) && folder.is_dir()).then(|| folder.to_owned())
+        is_local(folder).then(|| folder.to_owned())
     }
 
     /// Runs a shell in the view `id`, which already has its place.
@@ -148,6 +149,11 @@ impl Terminal {
             self.switched();
         }
     }
+}
+
+/// A folder that is there and is safe to look into.
+pub(super) fn is_local(folder: &Path) -> bool {
+    !names_a_server(folder) && folder.is_dir()
 }
 
 /// True for `//server/share` and `\\\\server\\share`, in any mix of the two slashes.

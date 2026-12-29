@@ -21,7 +21,7 @@ const FAINT: CellColor = CellColor::Role(ColorRole::Faint);
 const ACCENT: CellColor = CellColor::Role(ColorRole::Accent);
 
 /// Cells a character takes: 0 for marks that join the one before, 2 for wide ones.
-fn width(c: char) -> u16 {
+pub(crate) fn width(c: char) -> u16 {
     match u32::from(c) {
         0x0300..=0x036f | 0x200b..=0x200f | 0x20d0..=0x20ff | 0xfe00..=0xfe0f => 0,
         0x1100..=0x115f
@@ -38,13 +38,13 @@ fn width(c: char) -> u16 {
     }
 }
 
-fn text_width(text: &str) -> u16 {
+pub(crate) fn text_width(text: &str) -> u16 {
     text.chars()
         .fold(0u16, |sum, c| sum.saturating_add(width(c)))
 }
 
 /// Writes `text` from `col` and returns the next free column. What does not fit is left out.
-fn put(
+pub(crate) fn put(
     grid: &mut GridSnapshot,
     mut col: u16,
     row: u16,
@@ -104,7 +104,7 @@ pub fn preedit(grid: &mut GridSnapshot, text: &str) {
 }
 
 /// `text` cut to `max` cells, with an ellipsis where something is missing.
-fn cut(text: &str, max: usize) -> String {
+pub(crate) fn cut(text: &str, max: usize) -> String {
     if usize::from(text_width(text)) <= max {
         return text.to_owned();
     }
@@ -214,7 +214,7 @@ pub struct NameField {
 }
 
 /// The end of `text` in at most `max` cells, with an ellipsis where the start is missing.
-fn tail(text: &str, max: usize) -> String {
+pub(crate) fn tail(text: &str, max: usize) -> String {
     if usize::from(text_width(text)) <= max {
         return text.to_owned();
     }
@@ -330,6 +330,29 @@ fn fit_notice(notice: &str, room: usize) -> String {
     format!("▌ {} {link}", cut(notice[..at].trim_end(), before))
 }
 
+/// A thin border around the whole grid, in `fg`. The inside is left as it is.
+pub(crate) fn outline(grid: &mut GridSnapshot, fg: CellColor) {
+    let GridSize { cols, rows } = grid.size();
+    for row in 0..rows {
+        for col in 0..cols {
+            let (top, bottom) = (row == 0, row + 1 == rows);
+            let (left, right) = (col == 0, col + 1 == cols);
+            let ch = match (top, bottom, left, right) {
+                (true, _, true, _) => '┌',
+                (true, _, _, true) => '┐',
+                (_, true, true, _) => '└',
+                (_, true, _, true) => '┘',
+                (true, ..) | (_, true, ..) => '─',
+                (_, _, true, _) | (_, _, _, true) => '│',
+                _ => continue,
+            };
+            if let Some(cell) = grid.cell_mut(CellPos::new(col, row)) {
+                (cell.ch, cell.fg) = (ch, fg);
+            }
+        }
+    }
+}
+
 /// One command of the `/` menu.
 pub struct MenuRow {
     pub name: String,
@@ -355,20 +378,10 @@ fn menu_box(cols: u16, rows: &[MenuRow], selected: usize, fills: bool) -> GridSn
         for col in 0..cols {
             if let Some(cell) = grid.cell_mut(CellPos::new(col, row)) {
                 (cell.fg, cell.bg) = (ACCENT, CellColor::Surface);
-                let (top, bottom) = (row == 0, row + 1 == size.rows);
-                let (left, right) = (col == 0, col + 1 == cols);
-                cell.ch = match (top, bottom, left, right) {
-                    (true, _, true, _) => '┌',
-                    (true, _, _, true) => '┐',
-                    (_, true, true, _) => '└',
-                    (_, true, _, true) => '┘',
-                    (true, ..) | (_, true, ..) => '─',
-                    (_, _, true, _) | (_, _, _, true) => '│',
-                    _ => ' ',
-                };
             }
         }
     }
+    outline(&mut grid, ACCENT);
     put(&mut grid, 2, 0, " commands ", ACCENT, Attrs::BOLD);
     let names = 16.min(cols / 2);
     for (index, (row, command)) in (1..).zip(rows).enumerate() {
@@ -449,20 +462,10 @@ pub fn question(room: GridSize, lines: &[String], yes: &str, no: &str) -> Questi
         for col in 0..cols {
             if let Some(cell) = grid.cell_mut(CellPos::new(col, row)) {
                 cell.fg = FAINT;
-                let (top, bottom) = (row == 0, row + 1 == rows);
-                let (left, right) = (col == 0, col + 1 == cols);
-                cell.ch = match (top, bottom, left, right) {
-                    (true, _, true, _) => '┌',
-                    (true, _, _, true) => '┐',
-                    (_, true, true, _) => '└',
-                    (_, true, _, true) => '┘',
-                    (true, ..) | (_, true, ..) => '─',
-                    (_, _, true, _) | (_, _, _, true) => '│',
-                    _ => ' ',
-                };
             }
         }
     }
+    outline(&mut grid, FAINT);
     let inner = usize::from(cols.saturating_sub(6));
     let buttons = rows.saturating_sub(below);
     let end = if roomy {

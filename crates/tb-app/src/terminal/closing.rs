@@ -14,6 +14,7 @@ impl Terminal {
         let Some(session) = self.tabs.sessions.remove(&id) else {
             return Vec::new();
         };
+        self.drop_screens(id);
         let in_front = self.tabs.panes.focused() == id;
         if in_front {
             self.close_menu();
@@ -57,6 +58,7 @@ impl Terminal {
     /// to die takes up to a second. Join them before the program ends; those of views closed just
     /// before, such as the last one, are among them.
     pub fn shut_down(&mut self) -> Vec<JoinHandle<()>> {
+        self.end_screens();
         let sessions = self.tabs.sessions.drain();
         let views = sessions.filter_map(|(_, session)| session.shell.ok());
         let mut ending = std::mem::take(&mut self.ending);

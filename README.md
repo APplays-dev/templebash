@@ -147,11 +147,14 @@ To close a tab, click its close mark or middle-click it. To rename one, right-cl
 
 The menu needs bash or zsh. It never opens while a program such as `vim` runs, and a path such as `/usr/bin/ls` goes to your shell unchanged.
 
-### Claude and Codex plugins
+### Claude and Codex plugins and MCP servers
 
-`/plugins claude` and `/plugins codex` open a page for each tool's plugins. You can add, remove, turn on and turn off plugins, and update Claude plugins. Codex appears only when you have installed it.
+`/plugins` and `/mcp` turn the view you typed them in into a screen for managing plugins and MCP servers. Add `claude` or `codex` to the command to see one tool. Esc goes back a step and then gives you your shell back, as you left it. Other views keep working meanwhile.
 
-templebash drives the tools you installed; it installs neither of them. **Sign in Claude Code** runs `claude auth login` in a new tab, so templebash never sees your password.
+- **Plugins.** Search every marketplace, add, remove, turn on and turn off plugins, update Claude plugins, and add, update and remove marketplaces.
+- **MCP servers.** See the saved servers without starting them, check them, add and remove them, turn Codex servers on and off, and sign in to them. Values of keys are never shown.
+
+templebash drives the tools you installed. Codex appears only when you have installed it. **Claude account: sign in** runs `claude auth login` in a new tab, so templebash never sees your password.
 
 ### Also
 
@@ -175,7 +178,7 @@ templebash drives the tools you installed; it installs neither of them. **Sign i
 | Go to tab 1 to 9 | Ctrl+Shift+1 to Ctrl+Shift+9 | Command+1 to Command+9 |
 | Go to the next or previous tab | Ctrl+Tab, Ctrl+Shift+Tab | Ctrl+Tab, Ctrl+Shift+Tab |
 | Open Settings | Ctrl+Shift+S | Command+, |
-| Open the plugin pages | Ctrl+Shift+P | Command+Shift+P |
+| Open the plugin screen | Ctrl+Shift+P | Command+Shift+P |
 | Open the menu | Shift+F10 or the Menu key | Shift+F10 |
 | Copy | Ctrl+Shift+C | Command+C |
 | Paste | Ctrl+Shift+V | Command+V |
