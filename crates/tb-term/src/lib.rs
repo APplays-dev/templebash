@@ -353,6 +353,14 @@ impl View {
                 }
                 Some(Mark::BracketedPaste) => self.paste_owner = self.pty.front(),
                 Some(mark) => {
+                    // Windows cannot tell that the program which turned bracketed paste on is gone,
+                    // and no system can for a built-in. A new prompt says so; a shell that wants
+                    // bracketed paste turns it on after its prompt mark.
+                    if matches!(mark, Mark::Prompt) && (cfg!(windows) || self.enter_runs) {
+                        // Not `parser`, which may be inside the mark's own terminator.
+                        self.local_parser
+                            .advance(&mut Limited(&mut self.term), b"\x1b[?2004l");
+                    }
                     if matches!(mark, Mark::Running) {
                         self.opening = None;
                     }
@@ -599,7 +607,8 @@ impl View {
     }
 
     /// Bracketed paste is on, and was not left on by a program that is no longer in front, such as
-    /// an `ssh` that lost its connection. Windows cannot tell which program turned it on.
+    /// an `ssh` that lost its connection. Windows cannot tell which program turned it on; there a
+    /// shell's next prompt mark turns it off.
     fn bracketed_paste(&self) -> bool {
         self.term.mode().contains(TermMode::BRACKETED_PASTE)
             && self
