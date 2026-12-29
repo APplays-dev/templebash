@@ -1,6 +1,6 @@
 //! What each screen says and lists. Drawing and input both work from this.
 
-use tb_plugins::{McpScope, McpState, McpTarget, Origin, Plugin, Tool};
+use tb_plugins::{McpScope, McpState, McpTarget, Origin, Plugin, Support, Tool, agent};
 
 use super::state::{Act, Load, RowId, Screen, Side, Step, new_target_line, target_line, tool_name};
 use super::{Library, Page};
@@ -9,7 +9,6 @@ const SIGN_IN_NOTICE: &str = "This is Claude Code's own sign-in, so it also sign
     on this computer. templebash never sees, stores or sends your password or token.";
 const CHECK_NOTICE: &str = "A check connects to each server through the tool itself, which starts \
     the servers.";
-const CLAUDE_SWITCH: &str = "To turn a server on or off, use /mcp inside Claude Code.";
 /// The most of an unknown answer that is shown.
 const RAW_SHOWN: usize = 2000;
 /// What stands for a value: always as wide, so that its length is not told.
@@ -109,11 +108,7 @@ impl Content {
     }
 
     fn missing(&mut self, tool: Tool) {
-        let line = match tool {
-            Tool::Claude => "Claude Code is not installed. Run /setup to install it.",
-            Tool::Codex => "Codex is not installed. Install it, then open this screen again.",
-        };
-        self.text(Tone::Dim, line);
+        self.text(Tone::Dim, agent(tool).missing);
     }
 }
 
@@ -264,7 +259,8 @@ impl Library {
                 );
             }
             // Last, so that the first plugin is highlighted once the list is here.
-            if side.tool == Tool::Claude && !side.missing() {
+            let account = agent(side.tool).plugins.here().is_some_and(|p| p.account);
+            if account && !side.missing() {
                 page.row(RowId::ClaudeAccount, "Claude account: sign in…");
             }
         }
@@ -398,10 +394,13 @@ impl Library {
             return;
         };
         page.text(Tone::Head, name.clone());
+        let can = agent(tool).plugins.here();
         // Actions come before the text, so that they are in sight in a small view.
         let state = match installed {
             None => {
-                page.act(Act::Add, "Add");
+                if can.is_some_and(|c| c.add.here().is_some()) {
+                    page.act(Act::Add, "Add");
+                }
                 "not installed"
             }
             Some(p) if p.origin == Origin::Account => {
@@ -417,16 +416,19 @@ impl Library {
                 "built in"
             }
             Some(p) => {
-                if p.enabled {
-                    page.act(Act::TurnOff, "Turn off");
-                } else {
-                    page.act(Act::TurnOn, "Turn on");
+                if can.is_some_and(|c| c.on_off.here().is_some()) {
+                    if p.enabled {
+                        page.act(Act::TurnOff, "Turn off");
+                    } else {
+                        page.act(Act::TurnOn, "Turn on");
+                    }
                 }
-                // Codex has no update.
-                if tool == Tool::Claude {
+                if can.is_some_and(|c| c.update.here().is_some()) {
                     page.act(Act::Update, "Update");
                 }
-                page.act(Act::Remove, "Remove…");
+                if can.is_some_and(|c| c.remove.here().is_some()) {
+                    page.act(Act::Remove, "Remove…");
+                }
                 if p.enabled {
                     "installed, on"
                 } else {
@@ -467,13 +469,14 @@ impl Library {
             Some(false) => page.act(Act::TurnOn, "Turn on"),
             None => {}
         }
+        let mcp = agent(tool).mcp.here();
         let web = matches!(server.target, McpTarget::Web { .. });
-        if web {
+        if web && mcp.is_some_and(|m| m.sign_in.here().is_some()) {
             page.act(Act::SignIn, "Sign in (opens a tab)");
         }
         page.act(Act::Remove, "Remove…");
-        if tool == Tool::Claude {
-            page.text(Tone::Plain, CLAUDE_SWITCH);
+        if let Some(Support::Elsewhere(how)) = mcp.map(|m| m.on_off) {
+            page.text(Tone::Plain, format!("To turn a server on or off, {how}."));
         }
         page.text(Tone::Dim, format!("Tool: {}", tool_name(tool)));
         page.text(Tone::Dim, format!("Applies to: {}", scope_about(scope)));

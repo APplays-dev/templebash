@@ -1,16 +1,23 @@
-//! Claude and Codex plugins and MCP servers, through each tool's command line and saved files.
+//! The coding agents' plugins and MCP servers, through each tool's command line and saved files.
 //!
 //! Every call blocks until the tool answers, so run it off the event loop. Keep the
 //! adapter's [`Cancel`] to stop it from the UI thread.
 
+mod agent;
 mod catalog;
 mod claude;
 mod codex;
 mod find;
+mod json_edit;
 mod mcp;
 mod mcp_claude;
-mod mcp_codex;
+mod mcp_file;
+mod mcp_json;
+mod mcp_toml;
+mod plugin_cli;
 mod process;
+mod saved_file;
+pub mod skills;
 
 use std::io;
 use std::path::PathBuf;
@@ -18,6 +25,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+pub use agent::{
+    Agent, McpKind, McpSupport, PluginSupport, SkillSupport, Support, agent, agents, holds,
+    installed_agents,
+};
 pub use catalog::{
     AvailablePlugin, Catalog, Marketplace, MarketplaceAction, Marketplaces, shown_source,
 };
@@ -26,11 +37,12 @@ pub use codex::Codex;
 pub use find::{claude_program, claude_settings, codex_config, search_dirs};
 pub use mcp::{
     MCP_REGISTRY_URL, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope, McpServer,
-    McpState, McpTarget, NewMcpServer, NewMcpTarget, installed_mcp, installed_mcp_in,
+    McpState, McpTarget, NewMcpServer, NewMcpTarget, WebTransport, installed_mcp, installed_mcp_in,
     is_server_address, is_server_name, mcp_login, shown_address,
 };
 pub use mcp_claude::ClaudeMcp;
-pub use mcp_codex::CodexMcp;
+pub use mcp_json::{JsonProblem, PastedServer, parse_servers};
+pub use mcp_toml::CodexMcp;
 
 /// Where account plugins are changed (BH-plug-04).
 pub const ACCOUNT_PLUGINS_URL: &str = "https://claude.ai/customize/plugins/yours";
@@ -39,6 +51,12 @@ pub const ACCOUNT_PLUGINS_URL: &str = "https://claude.ai/customize/plugins/yours
 pub enum Tool {
     Claude,
     Codex,
+    Grok,
+    Gemini,
+    Antigravity,
+    Copilot,
+    Devin,
+    Cursor,
 }
 
 /// Where a plugin belongs.
@@ -193,19 +211,29 @@ pub fn installed() -> Vec<Box<dyn PluginAdapter>> {
     installed_in(&search_dirs(), codex_config())
 }
 
-/// Claude is always there, and says `NotInstalled` when it is missing. Codex is there only
+/// Claude is always there, and says `NotInstalled` when it is missing. The others are there only
 /// when installed (BR-plug-02).
 pub fn installed_in(dirs: &[PathBuf], codex_config: PathBuf) -> Vec<Box<dyn PluginAdapter>> {
     let mut adapters: Vec<Box<dyn PluginAdapter>> = vec![Box::new(Claude {
         program: find::find("claude", dirs).unwrap_or_default(),
         limits: Limits::default(),
     })];
-    if let Some(program) = find::find("codex", dirs) {
-        adapters.push(Box::new(Codex {
-            program,
-            config: codex_config,
-            limits: Limits::default(),
-        }));
+    for agent in agents() {
+        if agent.tool == Tool::Claude {
+            continue;
+        }
+        let Some(program) = agent.program(dirs) else {
+            continue;
+        };
+        if agent.tool == Tool::Codex {
+            adapters.push(Box::new(Codex {
+                program,
+                config: codex_config.clone(),
+                limits: Limits::default(),
+            }));
+        } else {
+            adapters.extend(plugin_cli::adapter(agent.tool, program));
+        }
     }
     adapters
 }

@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use tb_plugins::{
     ClaudeMcp, CodexMcp, Limits, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope,
-    McpServer, McpState, McpTarget, NewMcpServer, NewMcpTarget, PluginError,
+    McpServer, McpState, McpTarget, NewMcpServer, NewMcpTarget, PluginError, WebTransport,
 };
 use tempfile::TempDir;
 
@@ -271,6 +271,7 @@ fn a_failed_add_is_not_done_and_its_error_holds_no_key() {
     // The path of an address can be the key itself.
     let mut add = new_server("w", McpScope::User);
     add.target = NewMcpTarget::Web {
+        transport: WebTransport::Http,
         address: "https://host.test/s/SECRET-path-token/mcp".into(),
         headers: Vec::new(),
     };
