@@ -250,6 +250,11 @@ impl Terminal {
         self.shortcuts = shortcuts;
     }
 
+    /// The shell that new tabs and splits run. Views already open keep theirs.
+    pub fn set_shell(&mut self, command: ShellCommand) {
+        self.spawner.command = command;
+    }
+
     /// How borders and dividers look.
     pub fn set_pane_style(&mut self, style: PaneStyle) {
         self.dirty |= style != self.style;
@@ -780,6 +785,22 @@ mod tests {
         window.wait("closed window", |w| {
             w.effects.contains(&Effect::CloseWindow)
         });
+    }
+
+    // Bug: a shell picked in Settings does not reach the new views of a window already open
+    // (BR-shell-07).
+    #[cfg(unix)]
+    #[test]
+    fn new_views_run_the_shell_picked_after_the_window_opened() {
+        let mut window = Window::open();
+        let mut picked = window.terminal.spawner.command.clone();
+        picked.env.push(("TB_PICKED".into(), "yes".into()));
+        window.terminal.set_shell(picked);
+        window.run("echo old=$TB_PICKED.");
+        window.shows("old=.");
+        window.act(Action::NewTab);
+        window.run("echo new=$TB_PICKED.");
+        window.shows("new=yes.");
     }
 
     // Bug: closing a tab or the window kills a running program without a question (BR-term-07).

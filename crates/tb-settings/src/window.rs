@@ -75,7 +75,7 @@ fn shell(ui: &mut Ui, page: &mut SettingsUi, chosen: &ShellChoice, out: &mut Vec
         if let Some(own) = own {
             kit::hint(ui, &format!("In use: {own}"));
         }
-        kit::hint(ui, "New windows use it.");
+        kit::hint(ui, "New views use it.");
     });
     if let Some(pick) = pick.filter(|pick| pick != chosen) {
         out.push(Request::Apply(Change::SetShell(pick)));
