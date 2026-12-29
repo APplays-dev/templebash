@@ -14,6 +14,8 @@
 //! processes are looked for, when [`View::is_busy`] or [`View::at_empty_prompt`] needs it. A shell
 //! whose programs Windows does not list, such as WSL, is always busy and never at a prompt.
 
+#[cfg(any(windows, target_os = "macos", test))]
+mod bundle;
 #[cfg(any(windows, test))]
 mod children;
 mod input;
@@ -67,13 +69,14 @@ pub struct ShellCommand {
 }
 
 impl ShellCommand {
-    /// The user's own shell (BR-shell-01).
+    /// The user's own shell (BR-shell-01). On Windows and macOS the bundled bash, when a whole
+    /// bundle is installed with the program (BR-shell-02).
     pub fn system_default() -> Self {
         integration::system_default()
     }
 
-    /// True on Windows without Git for Windows: [`Self::system_default`] is then the command
-    /// prompt, which has no Linux commands.
+    /// True on Windows without a bundle and without Git for Windows: [`Self::system_default`] is
+    /// then the command prompt, which has no Linux commands.
     pub fn system_default_is_command_prompt() -> bool {
         integration::is_command_prompt()
     }

@@ -16,6 +16,8 @@ const BASHRC: &str = r#"
 if [ -n "${TB_LOGIN-}" ]; then
   unset TB_LOGIN
   if [ -r /etc/profile ]; then . /etc/profile; fi
+  # macOS' profile moves the system's tools before the bundled ones; the user's files come after.
+  if [ -n "${TB_BUNDLE_PATH-}" ]; then PATH=$TB_BUNDLE_PATH:$PATH; unset TB_BUNDLE_PATH; fi
   if [ -r ~/.bash_profile ]; then . ~/.bash_profile
   elif [ -r ~/.bash_login ]; then . ~/.bash_login
   elif [ -r ~/.profile ]; then . ~/.profile
@@ -226,9 +228,24 @@ pub(crate) fn inject(command: &ShellCommand) -> Option<(ShellCommand, TempDir)> 
     Some((out, dir))
 }
 
-/// The user's shell: `$SHELL`, as a login shell on macOS like other terminals there.
+/// The shell of the bundle installed with the program, if a whole one is.
+#[cfg(any(windows, target_os = "macos"))]
+fn bundled() -> Option<ShellCommand> {
+    crate::bundle::installed()
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn bundled() -> Option<ShellCommand> {
+    None
+}
+
+/// The bundled shell, else the user's: `$SHELL`, as a login shell on macOS like other terminals
+/// there.
 #[cfg(unix)]
 pub(crate) fn system_default() -> ShellCommand {
+    if let Some(shell) = bundled() {
+        return shell;
+    }
     let program = std::env::var_os("SHELL")
         .map(PathBuf::from)
         .filter(|p| p.is_file())
@@ -297,12 +314,15 @@ pub(crate) fn is_command_prompt() -> bool {
 
 #[cfg(windows)]
 pub(crate) fn is_command_prompt() -> bool {
-    git_bash().is_none()
+    bundled().is_none() && git_bash().is_none()
 }
 
-/// Git for Windows' bash if it is installed, else the command prompt.
+/// The bundled bash, else Git for Windows' if it is installed, else the command prompt.
 #[cfg(windows)]
 pub(crate) fn system_default() -> ShellCommand {
+    if let Some(shell) = bundled() {
+        return shell;
+    }
     let (program, args) = match git_bash() {
         Some(bash) => (bash, vec!["--login".into(), "-i".into()]),
         None => (
@@ -336,6 +356,44 @@ mod tests {
         let (_, dir) = inject(&bash).unwrap();
         let mode = fs::metadata(dir.path()).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o700);
+    }
+
+    // Bug: Linux takes up a folder beside the program and leaves the user's own shell
+    // (BR-shell-01).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_never_takes_a_folder_beside_the_program() {
+        struct Made(PathBuf);
+        impl Drop for Made {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let exe = std::env::current_exe().unwrap();
+        let dir = exe.parent().unwrap();
+        // Where Windows and where macOS would look, each with all that would make it usable.
+        let folders = [dir.join("sh"), dir.parent().unwrap().join("Resources")];
+        let _made: Vec<Made> = folders
+            .iter()
+            .map(|f| {
+                fs::create_dir(f).unwrap();
+                Made(f.clone())
+            })
+            .collect();
+        for file in [
+            "bin/bash", "bin/ls", "bin/grep", "bin/sed", "bin/awk", "bin/find",
+        ] {
+            let file = folders[1].join("sh").join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink("/bin/bash", file).unwrap();
+        }
+        let shell = system_default();
+        assert!(
+            !shell.program.starts_with(&folders[1]),
+            "{:?}",
+            shell.program
+        );
+        assert!(shell.env.is_empty(), "{:?}", shell.env);
     }
 
     // Bug: Git installed elsewhere is not found, and the shell has no Linux commands (BR-shell-05).
