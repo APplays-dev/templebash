@@ -195,7 +195,8 @@ pub struct View {
     term: Term<Listener>,
     events: Receiver<Event>,
     parser: Processor,
-    /// For `feed_output`, so that it cannot land inside a sequence from the program.
+    /// For what templebash writes to the screen itself, so that it cannot land inside a sequence
+    /// that `parser` is reading from the program.
     local_parser: Processor,
     scanner: Scanner,
     osc_limit: OscLimit,
@@ -356,11 +357,9 @@ impl View {
                 }
                 Some(Mark::BracketedPaste) => self.paste_owner = self.pty.front(),
                 Some(mark) => {
-                    // Windows cannot tell that the program which turned bracketed paste on is gone,
-                    // and no system can for a built-in. A new prompt says so; a shell that wants
-                    // bracketed paste turns it on after its prompt mark.
-                    if matches!(mark, Mark::Prompt) && (cfg!(windows) || self.enter_runs) {
-                        // Not `parser`, which may be inside the mark's own terminator.
+                    // Unseen when the paste's owner ends: on Windows, and anywhere for a built-in.
+                    let owner_unknowable = cfg!(windows) || self.enter_runs;
+                    if matches!(mark, Mark::Prompt) && owner_unknowable {
                         self.local_parser
                             .advance(&mut Limited(&mut self.term), b"\x1b[?2004l");
                     }
