@@ -31,6 +31,28 @@ pub fn current(settings: &Settings) -> &Template {
         .unwrap_or_else(|| builtin::default_template())
 }
 
+/// `template` as Settings edits its `size`. An automatic size is shown as the arrangement that its
+/// first edit gives it, so that nothing moves then. That arrangement is put in every field that
+/// drawing and editing read.
+pub fn sized(template: &Template, size: SizeClass) -> Template {
+    let own = match size {
+        SizeClass::Wide => return template.clone(),
+        SizeClass::Medium => template.medium.as_ref(),
+        SizeClass::Small => template.small.as_ref(),
+    };
+    let own = own
+        .cloned()
+        .unwrap_or_else(|| layout::settled(template, size));
+    Template {
+        id: template.id.clone(),
+        name: template.name.clone(),
+        layout: own.layout,
+        pieces: own.pieces.clone(),
+        medium: Some(own.clone()),
+        small: Some(own),
+    }
+}
+
 /// What the fields say in Settings: made up, so that no detail of this computer is shown.
 fn sample_values() -> HashMap<Field, String> {
     use Field::*;
@@ -155,8 +177,14 @@ pub fn placements(template: &Template, settings: &Settings, columns: u16) -> Vec
 /// `template` with `piece` in the place of the piece that has its id.
 pub fn with(template: &Template, piece: &Piece) -> Template {
     let mut next = template.clone();
-    if let Some(old) = next.pieces.iter_mut().find(|p| p.id == piece.id) {
-        *old = piece.clone();
+    let others = next.medium.iter_mut().chain(&mut next.small);
+    let all = others
+        .map(|own| &mut own.pieces)
+        .chain(std::iter::once(&mut next.pieces));
+    for pieces in all {
+        if let Some(old) = pieces.iter_mut().find(|p| p.id == piece.id) {
+            *old = piece.clone();
+        }
     }
     next
 }
@@ -175,9 +203,10 @@ pub fn settle(
     row: u16,
 ) -> Piece {
     let area = area(template, settings, columns);
+    let design = SizeClass::of(columns).design_columns();
     let relative = u32::from(col.saturating_sub(area.left));
-    let guess = (relative * u32::from(DESIGN_COLUMNS) + u32::from(area.width) / 2)
-        / u32::from(area.width.max(1));
+    let guess =
+        (relative * u32::from(design) + u32::from(area.width) / 2) / u32::from(area.width.max(1));
     let guess = (guess as u16).min(MAX_PIECE_X);
     let mut trial = with(template, piece);
     let mut sizes = Sizes::new();
@@ -187,9 +216,14 @@ pub fn settle(
             let Some(x) = x.filter(|x| *x <= MAX_PIECE_X) else {
                 continue;
             };
-            if let Some(p) = trial.pieces.iter_mut().find(|p| p.id == piece.id) {
-                (p.x, p.y) = (x, row);
-            }
+            trial = with(
+                &trial,
+                &Piece {
+                    x,
+                    y: row,
+                    ..piece.clone()
+                },
+            );
             let placed = place(&trial, settings, columns, &mut sizes);
             let Some(at) = placed.iter().find(|p| p.piece == piece.id) else {
                 continue;

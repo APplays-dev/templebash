@@ -3,7 +3,8 @@
 use crate::geom::{CellPos, CellRect, GridSize};
 use crate::id::PieceId;
 use crate::template::{
-    Layout, LayoutMode, LineStyle, Piece, PieceKind, STACK_COLUMNS, SizeClass, StackAlign, Template,
+    Arrangement, DESIGN_COLUMNS, Layout, LayoutMode, LineStyle, Piece, PieceKind, STACK_COLUMNS,
+    SizeClass, StackAlign, Template,
 };
 
 /// Logical pixels of one cell at the default font size.
@@ -78,6 +79,76 @@ fn overlaps(a: CellRect, b: CellRect) -> bool {
         && b.origin.col < a.origin.col.saturating_add(a.size.cols)
         && a.origin.row < b.origin.row.saturating_add(b.size.rows)
         && b.origin.row < a.origin.row.saturating_add(a.size.rows)
+}
+
+/// `v` columns of `from`, as columns of `to`.
+fn scaled(v: u16, to: u16, from: u16) -> u16 {
+    (f32::from(v) * f32::from(to) / f32::from(from)).round() as u16
+}
+
+/// The `x` that `layout::place` draws at column `col` for art `cols` wide, in a size whose
+/// `design` columns are drawn in `width`. Art is not scaled, and art that is centred in the design
+/// stays centred, so there the scaled column is not always the answer.
+fn art_x(col: u16, cols: u16, design: u16, width: u16) -> u16 {
+    let drawn = |x: u16| {
+        let at = scaled(x, width, design);
+        if (x + cols / 2).abs_diff(design / 2) <= 2 {
+            (at + scaled(cols, width, design) / 2).saturating_sub(cols / 2)
+        } else {
+            at
+        }
+    };
+    let near = scaled(col, design, width);
+    (0..=design)
+        .filter(|&x| drawn(x) == col)
+        .min_by_key(|x| x.abs_diff(near))
+        .unwrap_or(near)
+}
+
+/// The arrangement an automatic size gets with its first edit: where its pieces are placed at the
+/// size's design width, written as positions, so that the look there does not change.
+pub fn settled(template: &Template, size: SizeClass) -> Arrangement {
+    let columns = size.design_columns();
+    let room = area(&template.layout, columns, CELL_WIDTH);
+    let mut own = Arrangement {
+        layout: template.layout,
+        pieces: template.pieces.clone(),
+    };
+    own.layout.stack_when_small = false;
+    if room.stacked {
+        own.layout.mode = LayoutMode::Stacked;
+    }
+    // A stacked size starts at the left of the view and fills it.
+    let (left, width) = if room.stacked {
+        (0, columns)
+    } else {
+        (room.left, room.width)
+    };
+    let placed = arrange(template, columns);
+    for piece in &mut own.pieces {
+        match placed.iter().find(|p| p.piece == piece.id) {
+            Some(at) => {
+                let col = at.rect.origin.col.saturating_sub(left);
+                let cols = at.rect.size.cols;
+                piece.y = at.rect.origin.row;
+                (piece.x, piece.width) = match piece.kind {
+                    PieceKind::Art { .. } => (art_x(col, cols, columns, width), cols),
+                    PieceKind::Text(_) => {
+                        (scaled(col, columns, width), scaled(cols, columns, width))
+                    }
+                };
+            }
+            // A hidden piece keeps its share of the width, for when it is shown.
+            None => {
+                piece.x = scaled(piece.x, columns, DESIGN_COLUMNS);
+                piece.width = match piece.kind {
+                    PieceKind::Art { .. } => piece.width.min(columns),
+                    PieceKind::Text(_) => scaled(piece.width, columns, DESIGN_COLUMNS),
+                };
+            }
+        }
+    }
+    own
 }
 
 /// Like [`arrange`], for pieces whose size depends on the room they get. `size` is asked how large

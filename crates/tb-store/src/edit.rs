@@ -12,9 +12,9 @@ use tb_core::settings::{
     MAX_BLUR, MAX_CURSOR_SPEED, MAX_FONT_SIZE, MIN_CURSOR_SPEED, MIN_FONT_SIZE, Settings,
 };
 use tb_core::template::{
-    Arrangement, ArtSource, DESIGN_COLUMNS, Layout, LayoutMode, MAX_BOX_LINES, MAX_LAYOUT_WIDTH_PX,
-    MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_X, MAX_PIECE_Y, MAX_PIECES, MIN_LAYOUT_WIDTH_PX,
-    Piece, PieceKind, SizeClass, Template,
+    ArtSource, Layout, MAX_BOX_LINES, MAX_LAYOUT_WIDTH_PX, MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH,
+    MAX_PIECE_X, MAX_PIECE_Y, MAX_PIECES, MIN_LAYOUT_WIDTH_PX, Piece, PieceKind, SizeClass,
+    Template,
 };
 use tb_core::theme::Theme;
 
@@ -23,8 +23,6 @@ use crate::{Applied, StoreError};
 
 const MAX_TEMPLATE_NAME: usize = 28;
 const FALLBACK_ART: &str = "midnight-moon";
-/// Logical pixels of one cell at the default font size, as `layout::arrange` takes it.
-const CELL_WIDTH: f32 = 8.4;
 const OWN: &str = "your theme";
 
 /// Everything that is saved and undone.
@@ -494,76 +492,6 @@ fn check_boxes(kind: &PieceKind) -> Result<(), StoreError> {
     }
 }
 
-/// `v` columns of `from`, as columns of `to`.
-fn scaled(v: u16, to: u16, from: u16) -> u16 {
-    (f32::from(v) * f32::from(to) / f32::from(from)).round() as u16
-}
-
-/// The `x` that `layout::place` draws at column `col` for art `cols` wide, in a size whose
-/// `design` columns are drawn in `width`. Art is not scaled, and art that is centred in the design
-/// stays centred, so there the scaled column is not always the answer.
-fn art_x(col: u16, cols: u16, design: u16, width: u16) -> u16 {
-    let drawn = |x: u16| {
-        let at = scaled(x, width, design);
-        if (x + cols / 2).abs_diff(design / 2) <= 2 {
-            (at + scaled(cols, width, design) / 2).saturating_sub(cols / 2)
-        } else {
-            at
-        }
-    };
-    let near = scaled(col, design, width);
-    (0..=design)
-        .filter(|&x| drawn(x) == col)
-        .min_by_key(|x| x.abs_diff(near))
-        .unwrap_or(near)
-}
-
-/// The arrangement an automatic size gets with its first edit: where its pieces are placed at the
-/// size's design width, written as positions, so that the look there does not change.
-fn settled(template: &Template, size: SizeClass) -> Arrangement {
-    let columns = size.design_columns();
-    let area = layout::area(&template.layout, columns, CELL_WIDTH);
-    let mut own = Arrangement {
-        layout: template.layout,
-        pieces: template.pieces.clone(),
-    };
-    own.layout.stack_when_small = false;
-    if area.stacked {
-        own.layout.mode = LayoutMode::Stacked;
-    }
-    // A stacked size starts at the left of the view and fills it.
-    let (left, width) = if area.stacked {
-        (0, columns)
-    } else {
-        (area.left, area.width)
-    };
-    let placed = layout::arrange(template, columns);
-    for piece in &mut own.pieces {
-        match placed.iter().find(|p| p.piece == piece.id) {
-            Some(at) => {
-                let col = at.rect.origin.col.saturating_sub(left);
-                let cols = at.rect.size.cols;
-                piece.y = at.rect.origin.row;
-                (piece.x, piece.width) = match piece.kind {
-                    PieceKind::Art { .. } => (art_x(col, cols, columns, width), cols),
-                    PieceKind::Text(_) => {
-                        (scaled(col, columns, width), scaled(cols, columns, width))
-                    }
-                };
-            }
-            // A hidden piece keeps its share of the width, for when it is shown.
-            None => {
-                piece.x = scaled(piece.x, columns, DESIGN_COLUMNS);
-                piece.width = match piece.kind {
-                    PieceKind::Art { .. } => piece.width.min(columns),
-                    PieceKind::Text(_) => scaled(piece.width, columns, DESIGN_COLUMNS),
-                };
-            }
-        }
-    }
-    own
-}
-
 fn edit_size(
     layout: &mut Layout,
     pieces: &mut Vec<Piece>,
@@ -630,7 +558,9 @@ fn edit_template(
             match own {
                 None => edit_size(&mut after.layout, &mut after.pieces, edit)?,
                 Some(own) => {
-                    let start = own.clone().unwrap_or_else(|| settled(before, *size));
+                    let start = own
+                        .clone()
+                        .unwrap_or_else(|| layout::settled(before, *size));
                     let mut next = start.clone();
                     edit_size(&mut next.layout, &mut next.pieces, edit)?;
                     if matches!(edit, SizeEdit::Layout(_)) {

@@ -14,9 +14,7 @@ use tb_core::color::ColorRole;
 use tb_core::geom::CELL_ADVANCE;
 use tb_core::id::{ArtId, PieceId};
 use tb_core::settings::Settings;
-use tb_core::template::{
-    ArtColor, ArtSource, Charset, DESIGN_COLUMNS, Piece, PieceKind, SizeClass, Template,
-};
+use tb_core::template::{ArtColor, ArtSource, Charset, Piece, PieceKind, SizeClass, Template};
 use tb_core::theme::ThemeColors;
 
 use crate::kit::{self, color};
@@ -198,7 +196,12 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
             pending(ui, page, settings, colors, out)
         });
     }
-    let template = settings.find_template(&settings.template);
+    // The size chosen under Layout is the one shown here and written to (BR-start-13).
+    let size = page.layout.size();
+    let view = settings
+        .find_template(&settings.template)
+        .map(|t| screen::sized(t, size));
+    let template = view.as_ref();
     let used = template.and_then(art_source);
     let own = own_pictures(settings);
     if !own.is_empty() {
@@ -479,9 +482,10 @@ fn art_source(template: &Template) -> Option<&ArtSource> {
 }
 
 /// The change that puts `art` in the art piece of `template`, adding one where it has none.
-fn placed(template: &Template, source: ArtSource, art: &TextArt) -> Change {
+fn placed(template: &Template, size: SizeClass, source: ArtSource, art: &TextArt) -> Change {
+    let design = size.design_columns();
     let left = |centre: u16| {
-        let most = DESIGN_COLUMNS.saturating_sub(art.columns);
+        let most = design.saturating_sub(art.columns);
         centre.saturating_sub(art.columns / 2).min(most)
     };
     let there = template
@@ -512,7 +516,7 @@ fn placed(template: &Template, source: ArtSource, art: &TextArt) -> Change {
         None => SizeEdit::AddPiece(Piece {
             id: PieceId::new("art"),
             visible: true,
-            x: left(DESIGN_COLUMNS / 2),
+            x: left(design / 2),
             y: 0,
             width: art.columns,
             height: art.rows,
@@ -523,7 +527,7 @@ fn placed(template: &Template, source: ArtSource, art: &TextArt) -> Change {
             },
         }),
     };
-    Change::EditTemplate(template.id.clone(), TemplateEdit::At(SizeClass::Wide, edit))
+    Change::EditTemplate(template.id.clone(), TemplateEdit::At(size, edit))
 }
 
 fn use_on_start(
@@ -536,8 +540,14 @@ fn use_on_start(
     let Some(template) = template else {
         return;
     };
-    out.push(Request::Apply(placed(template, source, art)));
-    page.say("New windows show it on their start screen.", false);
+    let size = page.layout.size();
+    out.push(Request::Apply(placed(template, size, source, art)));
+    let shown = match size {
+        SizeClass::Wide => "New windows show it on their start screen.",
+        SizeClass::Medium => "Set for the Medium size only, as chosen under Layout.",
+        SizeClass::Small => "Set for the Small size only, as chosen under Layout.",
+    };
+    page.say(shown, false);
 }
 
 /// Narrow pieces two to a row, wide ones alone.

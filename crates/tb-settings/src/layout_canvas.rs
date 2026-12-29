@@ -10,7 +10,7 @@ use tb_core::geom::CellRect;
 use tb_core::id::PieceId;
 use tb_core::settings::Settings;
 use tb_core::template::{
-    ArtSource, DESIGN_COLUMNS, MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_Y, Piece, PieceKind,
+    ArtSource, MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_Y, Piece, PieceKind, SizeClass,
     Template,
 };
 
@@ -71,7 +71,8 @@ fn changed(
         PieceKind::Text(_) => {
             if wide {
                 let cols = plus(from.size.cols, dcol, 1, u16::MAX);
-                let design = f32::from(cols) * f32::from(DESIGN_COLUMNS) / f32::from(area.width);
+                let of = SizeClass::of(columns).design_columns();
+                let design = f32::from(cols) * f32::from(of) / f32::from(area.width);
                 next.width = (design.round() as u16).clamp(10, MAX_PIECE_WIDTH);
             }
             if tall {
