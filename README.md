@@ -1,10 +1,14 @@
 <p align="center">
-  <img src="docs/images/hero-midnight.png" width="800" alt="templebash in the Midnight theme with a customized start screen: a moon over mountains drawn in characters, beside boxes for hardware, software and session, above the prompt">
+  <img src="packaging/icon/templebash.svg" width="128" alt="templebash logo: a green temple made of blocks, with a prompt cursor in its doorway">
 </p>
 
 <h1 align="center">templebash</h1>
 
 <p align="center">A Bash-like terminal with customizable themes, split views and a start screen you can design.</p>
+
+<p align="center">
+  <img src="docs/images/hero-midnight.png" width="800" alt="templebash in the Midnight theme with a customized start screen: a moon over mountains drawn in characters, beside boxes for hardware, software and session, above the prompt">
+</p>
 
 templebash runs the shell that is already on your computer. Around it you get a start screen made of text art, a `/` command menu, and a Settings window for the parts you would otherwise edit by hand.
 
