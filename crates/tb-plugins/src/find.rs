@@ -3,7 +3,7 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
-/// The folders searched for `claude` and `codex`: `PATH`, then the usual install places.
+/// The folders searched for the agents' programs: `PATH`, then the usual install places.
 pub fn search_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = env::var_os("PATH")
         .map(|path| env::split_paths(&path).collect())

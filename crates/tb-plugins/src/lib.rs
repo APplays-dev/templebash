@@ -1,8 +1,9 @@
-//! Claude and Codex plugins and MCP servers, through each tool's command line and saved files.
+//! The coding agents' plugins and MCP servers, through each tool's command line and saved files.
 //!
 //! Every call blocks until the tool answers, so run it off the event loop. Keep the
 //! adapter's [`Cancel`] to stop it from the UI thread.
 
+mod agent;
 mod catalog;
 mod claude;
 mod codex;
@@ -18,6 +19,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+pub use agent::{
+    Agent, McpKind, McpSupport, PluginSupport, SkillSupport, Support, agent, agents,
+    installed_agents,
+};
 pub use catalog::{
     AvailablePlugin, Catalog, Marketplace, MarketplaceAction, Marketplaces, shown_source,
 };
@@ -39,6 +44,12 @@ pub const ACCOUNT_PLUGINS_URL: &str = "https://claude.ai/customize/plugins/yours
 pub enum Tool {
     Claude,
     Codex,
+    Grok,
+    Gemini,
+    Antigravity,
+    Copilot,
+    Devin,
+    Cursor,
 }
 
 /// Where a plugin belongs.
