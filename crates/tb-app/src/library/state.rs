@@ -274,6 +274,8 @@ pub(super) struct Form {
     pub targets: Targets,
     pub name: Input,
     pub web: bool,
+    /// A web server that speaks SSE and not HTTP.
+    pub sse: bool,
     /// The command line or the web address.
     pub target: Input,
     /// The variables or headers entered so far.
@@ -430,6 +432,11 @@ impl Form {
     }
 
     pub fn server(&self) -> NewMcpServer {
+        let transport = if self.sse {
+            WebTransport::Sse
+        } else {
+            WebTransport::Http
+        };
         let pairs = self.pairs.iter().map(|(name, value)| {
             // `Authorization: Bearer x` is typed with a space after the colon.
             let value = if self.web {
@@ -441,7 +448,7 @@ impl Form {
         });
         let target = if self.web {
             NewMcpTarget::Web {
-                transport: WebTransport::Http,
+                transport,
                 address: self.target.0.trim().to_owned(),
                 headers: pairs.collect(),
             }

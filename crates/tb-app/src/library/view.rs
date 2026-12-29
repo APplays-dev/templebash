@@ -532,6 +532,15 @@ impl Library {
         } else {
             page.row(RowId::Choice(REVIEW_ADD), "Add the server");
         }
+        if form.web {
+            let (now, other) = if form.sse {
+                ("SSE", "HTTP")
+            } else {
+                ("HTTP", "SSE")
+            };
+            let label = format!("Reached by {now}: change to {other}");
+            page.row(RowId::Choice(REVIEW_SSE), label);
+        }
         let server = form.server();
         for tool in form.targets.ticked() {
             let name = tool_name(tool);
@@ -633,6 +642,7 @@ impl Library {
 
 /// What the choices of the review do.
 pub(super) const REVIEW_ADD: usize = 0;
+pub(super) const REVIEW_SSE: usize = 1;
 
 /// The order of the form's scope choices.
 pub(super) const SCOPES: [McpScope; 3] = [McpScope::Local, McpScope::User, McpScope::Project];

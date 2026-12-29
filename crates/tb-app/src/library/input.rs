@@ -6,7 +6,7 @@ use tb_plugins::{
 };
 
 use super::state::{Act, Cursor, Input, Load, RowId, Screen, Step, Tab, Target};
-use super::view::{REVIEW_ADD, SCOPES};
+use super::view::{REVIEW_ADD, REVIEW_SSE, SCOPES};
 use super::{Change, Job, Library, Outcome};
 
 /// The text a key press types. Ctrl with Alt is AltGr, which types too.
@@ -346,8 +346,10 @@ impl Library {
                 self.form.step = Step::Review;
             }
             Step::Review => {
-                if choice == REVIEW_ADD {
-                    self.add_server();
+                match choice {
+                    REVIEW_ADD => self.add_server(),
+                    REVIEW_SSE => self.form.sse = !self.form.sse,
+                    _ => {}
                 }
                 return;
             }
