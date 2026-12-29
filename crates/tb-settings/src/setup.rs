@@ -22,6 +22,33 @@ pub struct Found {
     pub git: Option<&'static str>,
 }
 
+/// What setup can install.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Install {
+    Git,
+    Claude,
+    Wsl,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallState {
+    Waiting,
+    Running,
+    Done,
+    Failed,
+    /// Installed, and there after the system is restarted.
+    RestartNeeded,
+}
+
+/// How one install goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstallRow {
+    pub what: Install,
+    pub state: InstallState,
+    /// What the installer last said.
+    pub text: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Claude {
     Installed,

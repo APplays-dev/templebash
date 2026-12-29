@@ -1,5 +1,7 @@
 //! First-run setup: when it shows, what it finds on this computer, and Anthropic's installer.
 
+mod installs;
+
 use std::path::Path;
 use std::process::{Command, Stdio};
 

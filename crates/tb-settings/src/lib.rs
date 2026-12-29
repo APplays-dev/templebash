@@ -34,7 +34,7 @@ pub use plugins::{
     PluginCommand, PluginOffer, PluginPart, PluginRequest, PluginRow, PluginSource, PluginTool,
     PluginUpdate,
 };
-pub use setup::{Claude, Found};
+pub use setup::{Claude, Found, Install, InstallRow, InstallState};
 pub use text_art::{ArtJob, ArtOptions, ArtPaint, ArtStyle, PREVIEW_ID};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
