@@ -1,4 +1,4 @@
-Rev: 1 | Updated: 2026-12-28
+Rev: 2 | Updated: 2026-12-30
 
 # templebash rules
 
@@ -13,6 +13,7 @@ The approved look is the preview, `docs/design-system/preview/index.html`.
 | start-screen.md | start screen, templates, text art, themes |
 | settings.md | the Settings window |
 | plugins.md | Claude and Codex plugins, Claude sign-in |
+| mcp.md | Claude and Codex MCP servers |
 | scope.md | in and out of version 1, quality bars |
 
 Words: **view** = one shell on screen. **Split** = two or more views in one tab. **Piece** = one thing on the start screen (art or text box).
