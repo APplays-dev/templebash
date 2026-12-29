@@ -199,8 +199,9 @@ fn install(window: &mut Window, what: Install) {
     shared().start(task);
 }
 
-/// The install command of the package manager that is there. `has` says whether a program is.
-fn package_command(has: impl Fn(&str) -> bool) -> Option<Vec<&'static str>> {
+/// The install command of the package manager that is there. `has` says whether a program is, and
+/// `root` whether this is root.
+fn package_command(has: impl Fn(&str) -> bool, root: bool) -> Option<Vec<&'static str>> {
     let managers: [&[&str]; 5] = [
         &["apt-get", "install", "git"],
         &["dnf", "install", "git"],
@@ -209,9 +210,11 @@ fn package_command(has: impl Fn(&str) -> bool) -> Option<Vec<&'static str>> {
         &["apk", "add", "git"],
     ];
     let manager = managers.into_iter().find(|command| has(command[0]))?;
-    // Either asks for the password itself, in the tab.
-    let raise = ["sudo", "doas"].into_iter().find(|name| has(name))?;
-    Some([&[raise], manager].concat())
+    // Either asks for the password itself, in the tab. Root needs neither.
+    match ["sudo", "doas"].into_iter().find(|name| has(name)) {
+        Some(raise) => Some([&[raise], manager].concat()),
+        None => root.then(|| manager.to_vec()),
+    }
 }
 
 /// `run` in a shell that writes its exit code to `status` when it ends, however it ends.
@@ -237,7 +240,8 @@ fn git_in_a_tab(window: &mut Window) {
         let run = [["/d", "/c"].as_slice(), &WINGET_GIT].concat();
         (WINGET_GIT.join(" "), command("cmd.exe", &run), None)
     } else {
-        let Some(run) = package_command(|name| program(&[name]).is_some()) else {
+        let root = succeeds("sh", &["-c", r#"[ "$(id -u)" -eq 0 ]"#]);
+        let Some(run) = package_command(|name| program(&[name]).is_some(), root) else {
             let why = "Setup knows no package manager here. Install Git by hand.";
             return shared().fail(Install::Git, why);
         };
