@@ -1,4 +1,4 @@
-Rev: 5 | Updated: 2026-12-30
+Rev: 6 | Updated: 2026-12-30
 
 # Plugins (U-05, U-06, U-08 to U-12, U-32, U-33, U-37, U-43, U-45, U-47)
 
@@ -20,5 +20,5 @@ Rev: 5 | Updated: 2026-12-30
 - BR-plug-16 Only one plugin or MCP change runs at a time in the whole app. Starting a second one, from any screen, says that a change is still running and starts nothing. ASSUMED 2026-12-30
 - BR-plug-17 Closing a view, tab or window while its change is running asks first, and the question names the change. If the shell in that view ends by itself meanwhile, the view stays until the change is done and the user leaves the screen. ASSUMED 2026-12-30
 - BH-plug-18 The tabs are Installed, Discover, Marketplaces, in that order. The screen opens on Installed. (U-43)
-- BH-plug-19 Adding a plugin first shows the agents it can be added to. The user moves through them and ticks one or more; nothing is added until at least one is ticked and confirmed. (U-45)
+- BH-plug-19 Adding a plugin first shows the agents it can be added to. The user moves through them and ticks one or more; nothing is added until at least one is ticked and confirmed. Only agents that offer the same plugin from the same marketplace can be ticked together; the others are not offered. (U-45)
 - BR-plug-20 When a change covers several agents, each agent's own result is shown. One failing does not stop or hide the others. ASSUMED 2026-12-30
