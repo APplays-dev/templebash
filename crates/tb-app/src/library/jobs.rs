@@ -11,10 +11,12 @@ use std::time::{Duration, Instant};
 
 use tb_plugins::{
     Cancel, McpAction, McpAdapter, NewMcpServer, PluginAdapter, PluginError, Tool, agent,
+    skills::{self, SkillPlace, skill_places},
 };
 
 use super::state::scope_in;
 use super::{Change, Job, Update};
+use crate::platform;
 
 /// The longest that closing waits for a stopped job to end.
 pub const STOP_WAIT: Duration = Duration::from_secs(1);
@@ -65,6 +67,8 @@ pub struct Tools {
     pub mcp: Arc<dyn Fn(Option<PathBuf>) -> Mcp + Send + Sync>,
     /// The agents installed here, in the table's order (BR-agent-02).
     pub agents: Arc<dyn Fn() -> Vec<Tool> + Send + Sync>,
+    /// The folders skills are kept in.
+    pub skills: Arc<dyn Fn() -> Vec<SkillPlace> + Send + Sync>,
 }
 
 impl Default for Tools {
@@ -73,6 +77,10 @@ impl Default for Tools {
             plugins: Arc::new(tb_plugins::installed),
             mcp: Arc::new(tb_plugins::installed_mcp),
             agents: Arc::new(|| tb_plugins::installed_agents(&tb_plugins::search_dirs())),
+            skills: Arc::new(|| {
+                let agents = tb_plugins::installed_agents(&tb_plugins::search_dirs());
+                platform::home().map_or_else(Vec::new, |home| skill_places(&home, &agents))
+            }),
         }
     }
 }
@@ -333,6 +341,12 @@ fn carry_out(
                 results,
             }
         }
+        Job::ListSkills => {
+            let places = (tools.skills)();
+            let skills = skills::list(&places);
+            Update::Skills(places, skills)
+        }
+        Job::Skill(change) => Update::SkillDone(change.make()),
         Job::Open(_) | Job::SignIn | Job::McpSignIn(..) | Job::Cancel => return None,
     })
 }

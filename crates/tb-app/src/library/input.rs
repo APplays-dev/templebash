@@ -326,6 +326,7 @@ impl Library {
             }
             RowId::Source(tool, name) => self.push(Screen::Source(tool, name)),
             RowId::Server(tool, name, scope) => self.push(Screen::Server(tool, name, scope)),
+            RowId::Skill(place, name) => self.push(Screen::Skill(place, name)),
             RowId::AddSource(tool) => self.push(Screen::AddSource(tool, Input::default())),
             RowId::ClaudeAccount => self.push(Screen::SignIn),
             RowId::AddServer => self.switch_tab(Tab::Add),
@@ -459,6 +460,12 @@ impl Library {
                 self.pop();
                 if act == Act::Yes {
                     self.start_check();
+                }
+            }
+            Screen::Skill(place, name) => {
+                let (place, name) = (place.clone(), name.clone());
+                if act == Act::Remove {
+                    self.ask_remove_skill(&place, name);
                 }
             }
             Screen::AddSource(..)

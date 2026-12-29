@@ -124,6 +124,8 @@ impl Library {
             (Page::Plugins, None) => " Plugins ".into(),
             (Page::Mcp, Some(tool)) => format!(" {tool} MCP "),
             (Page::Mcp, None) => " MCP ".into(),
+            (Page::Skills, Some(tool)) => format!(" {tool} skills "),
+            (Page::Skills, None) => " Skills ".into(),
         };
         let tabs = self.tab_list();
         let wanted: u16 = tabs.iter().map(|t| text_width(t.name()) + 3).sum();

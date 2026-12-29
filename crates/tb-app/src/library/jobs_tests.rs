@@ -38,6 +38,7 @@ fn runner(dir: &Path, script: &str) -> Runner {
         }),
         mcp: Arc::new(|_| Vec::new()),
         agents: Arc::new(Vec::new),
+        skills: Arc::new(Vec::new),
     };
     Runner::new(tools, None, || {}).unwrap()
 }

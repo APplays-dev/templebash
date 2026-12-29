@@ -20,6 +20,7 @@ const MASK: &str = "••••••••";
 
 const PLUGIN_TABS: [Tab; 3] = [Tab::Installed, Tab::Discover, Tab::Marketplaces];
 const MCP_TABS: [Tab; 2] = [Tab::Servers, Tab::Add];
+const SKILL_TABS: [Tab; 1] = [Tab::Installed];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tone {
@@ -86,7 +87,7 @@ impl Content {
         }
     }
 
-    fn act(&mut self, act: Act, label: &str) {
+    pub fn act(&mut self, act: Act, label: &str) {
         self.row(RowId::Do(act), label);
     }
 
@@ -164,6 +165,7 @@ impl Library {
         match self.page {
             Page::Plugins => &PLUGIN_TABS,
             Page::Mcp => &MCP_TABS,
+            Page::Skills => &SKILL_TABS,
         }
     }
 
@@ -180,6 +182,7 @@ impl Library {
         }
         match self.stack.last() {
             Some((screen, _)) => self.screen(screen, &mut page),
+            None if self.page == Page::Skills => self.skill_page(&mut page),
             None => match self.tab {
                 Tab::Agents => self.agent_list(&mut page),
                 Tab::Installed => self.installed_list(&mut page),
@@ -392,6 +395,7 @@ impl Library {
                 page.act(Act::No, answers[0]);
                 page.act(Act::Yes, answers[1]);
             }
+            Screen::Skill(place, name) => self.skill_details(page, place, name),
             Screen::SignIn => {
                 page.text(Tone::Plain, SIGN_IN_NOTICE);
                 page.act(Act::No, "Not now");

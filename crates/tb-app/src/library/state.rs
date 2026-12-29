@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::ops::Range;
+use std::path::PathBuf;
 
 use tb_core::input::{Key, Modifiers};
 use tb_plugins::{
@@ -161,6 +162,8 @@ pub(super) enum RowId {
     Agent(Tool),
     /// An agent of the pick list.
     Target(Tool),
+    /// A skill in this folder of skills.
+    Skill(PathBuf, String),
     Check,
     Find,
     /// A choice of the form.
@@ -200,7 +203,7 @@ pub(super) enum Screen {
     Server(Tool, String, McpScope),
     /// Which agents the plugin with this id is added to.
     Targets(String, Targets),
-    /// A change waiting for a yes (BR-plug-08, BH-mcp-07).
+    /// A change waiting for a yes (BR-plug-08, BH-mcp-07, BR-skill-07).
     Confirm {
         question: String,
         job: Job,
@@ -216,9 +219,10 @@ pub(super) enum Screen {
     /// How a change over several agents went for each (BR-plug-20).
     Results {
         what: String,
-        /// By the name of what it was made for.
+        /// By agent, or by folder for a skill.
         results: Vec<(String, Result<(), String>)>,
     },
+    Skill(PathBuf, String),
 }
 
 /// The answers to a question before a removal.
@@ -251,6 +255,16 @@ pub(super) struct Busy {
 }
 
 impl Busy {
+    /// Something that changes nothing, and so needs no permit.
+    pub fn looking(label: &str, done: &str) -> Self {
+        Self {
+            label: label.into(),
+            done: done.into(),
+            change: None,
+            permit: None,
+        }
+    }
+
     pub fn is_change(&self) -> bool {
         self.change.is_some()
     }
@@ -571,13 +585,13 @@ fn split_command(line: &str) -> Vec<String> {
 
 /// A change in words.
 #[derive(Debug, Default)]
-struct Words {
+pub(super) struct Words {
     /// While it runs.
-    label: String,
+    pub label: String,
     /// Once it went well.
-    done: String,
+    pub done: String,
     /// For a question about it, with the tool that makes it.
-    change: String,
+    pub change: String,
 }
 
 /// To do, doing and done.
@@ -591,8 +605,10 @@ const UPDATE: Verb = ["update", "Updating", "Updated"];
 
 /// `None` for a job that changes nothing. `named` says what a plugin is called.
 fn words<'a>(job: &'a Job, named: impl Fn(Tool, &'a str) -> &'a str) -> Option<Words> {
-    let Job::Change { change, tools } = job else {
-        return None;
+    let (change, tools) = match job {
+        Job::Change { change, tools } => (change, tools),
+        Job::Skill(change) => return Some(change.words()),
+        _ => return None,
     };
     let first = *tools.first()?;
     // The kind stands before the name: in the question, and on the screen where it says more.
@@ -736,12 +752,7 @@ impl Library {
         };
         side.checks = Some(Load::Waiting);
         self.jobs.push(Job::Check(side.tool));
-        self.busy = Some(Busy {
-            label: "Checking the servers…".into(),
-            done: "Checked.".into(),
-            change: None,
-            permit: None,
-        });
+        self.busy = Some(Busy::looking("Checking the servers…", "Checked."));
     }
 
     pub(super) fn installed(&mut self, tool: Tool, result: Result<Listing, PluginError>) {
@@ -872,6 +883,9 @@ impl Library {
             Screen::Server(tool, name, scope) => self
                 .side(*tool)
                 .is_some_and(|side| gone(&side.servers, |s| s.name == *name && s.scope == *scope)),
+            Screen::Skill(place, name) => gone(&self.skills.list, |s| {
+                s.name == *name && s.place.path == *place
+            }),
             _ => false,
         });
         if let Some(stale) = stale {

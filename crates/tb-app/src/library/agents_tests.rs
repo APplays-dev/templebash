@@ -129,6 +129,7 @@ fn cancel_leaves_the_agents_after_the_running_one_alone() {
         }),
         mcp: Arc::new(|_| Vec::new()),
         agents: Arc::new(Vec::new),
+        skills: Arc::new(Vec::new),
     };
     let mut runner = Runner::new(tools, None, || {}).unwrap();
     runner.push(Job::Change {
