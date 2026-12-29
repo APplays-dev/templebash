@@ -3,12 +3,13 @@
 # processors and joined into one universal folder. Runs on an Apple silicon Mac with Rosetta.
 #   build-macos.sh <work-dir> <bundle-dir>
 # <bundle-dir> must not exist; templebash looks for it as Contents/Resources/sh in the app.
-# <work-dir> must have no space in its path (configure). A finished package is not built again.
+# <work-dir>: no spaces. A finished package in it is not built again.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 [[ $# == 2 ]] || { echo 'usage: build-macos.sh <work-dir> <bundle-dir>' >&2; exit 2; }
 mkdir -p "$1"
 work=$(cd "$1" && pwd) out=$2
+[[ $work != *[[:space:]]* ]] || { echo "configure cannot build in a path with a space: $work" >&2; exit 2; }
 [[ ! -e $out ]] || { echo "$out is there already" >&2; exit 1; }
 
 # name  tarball  configure arguments
@@ -44,7 +45,8 @@ for arch in arm64 x86_64; do
     run=()
     [[ $arch == "$(uname -m)" ]] || run=(arch "-$arch")
     for package in "${packages[@]}"; do
-        read -r name tarball args <<<"$package"
+        read -ra fields <<<"$package"
+        name=${fields[0]} tarball=${fields[1]} args=("${fields[@]:2}")
         [[ ! -e $prefix/.built/$name ]] || { echo "== $arch $name: built before"; continue; }
         echo "== $arch $name"
         src=$work/$arch/src build=$work/$arch/build log=$work/$arch/$name
@@ -53,8 +55,8 @@ for arch in arm64 x86_64; do
         (
             cd "$build"
             export CC="clang -arch $arch"
-            # shellcheck disable=SC2086 # the arguments are a list
-            ${run[@]+"${run[@]}"} "$src/configure" --prefix="$prefix" $args >"$log.configure.log" 2>&1 ||
+            # The system's bash is 3.2, where an empty array is an unset one.
+            ${run[@]+"${run[@]}"} "$src/configure" --prefix="$prefix" ${args[@]+"${args[@]}"} >"$log.configure.log" 2>&1 ||
                 { tail -n 40 "$log.configure.log"; exit 1; }
             ${run[@]+"${run[@]}"} make -j"$jobs" >"$log.make.log" 2>&1 || { tail -n 40 "$log.make.log"; exit 1; }
             ${run[@]+"${run[@]}"} make install >"$log.install.log" 2>&1 || { tail -n 40 "$log.install.log"; exit 1; }

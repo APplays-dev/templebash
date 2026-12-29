@@ -79,7 +79,8 @@ trim=(
 )
 shopt -s nullglob
 for item in "${trim[@]}"; do
-    # Unquoted so that the patterns match; none has a space.
+    [[ -n $item && $item != *[[:space:]]* ]] || { echo "bad trim item: '$item'" >&2; exit 1; }
+    # Unquoted so that the patterns match.
     for match in "$out"/$item; do rm -rf -- "$match"; done
 done
 shopt -u nullglob
