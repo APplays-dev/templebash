@@ -346,6 +346,17 @@ impl View {
         (block_text(grid, rows) == opening.drawn).then_some(rows)
     }
 
+    /// Takes the first `rows` rows of the scrollback and screen away and moves the rest up: what
+    /// [`Self::lay_again`] does for a view without a block.
+    pub(crate) fn remove_top(&mut self, rows: usize) -> bool {
+        if cfg!(windows) || self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return false;
+        }
+        self.replace_top(rows, Vec::new(), false);
+        self.term.selection = None;
+        true
+    }
+
     /// Composes the block afresh and puts it in place of the first `over` rows of the scrollback
     /// and screen, to stand above a prompt of `prompt` rows. False when nothing changed: on
     /// Windows, without a block, or, with `must_fit`, when the view is too low for both.

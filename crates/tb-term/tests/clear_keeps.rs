@@ -318,8 +318,9 @@ fn takeovers(shell: &Shell) -> Vec<Option<String>> {
     programs.collect()
 }
 
-// Bugs: another program's start screen stays; a short error is taken off; the setting and a view
-// without a start screen are not left alone; the shell's own look at the terminal is reported.
+// Bugs: another program's start screen stays, also in a view without ours, such as a new tab; a
+// short error is taken off; the setting is ignored; the shell's own look at the terminal is
+// reported.
 #[test]
 fn a_banner_of_the_shells_files_is_taken_off_at_the_first_prompt() {
     for (name, program) in shells() {
@@ -339,8 +340,15 @@ fn a_banner_of_the_shells_files_is_taken_off_at_the_first_prompt() {
         off.view.set_hide_startup_output(false);
         off.shows(&format!("{TOP}banner1\nbanner2\nbanner3\nbanner4\n$"));
 
-        let mut bare = Shell::start(name, &program, &banner(4), false);
-        bare.shows("banner1\nbanner2\nbanner3\nbanner4\n$");
+        for rows in [4, 30] {
+            let mut bare = Shell::start(name, &program, &banner(rows), false);
+            bare.shows("$");
+            assert_eq!(hidden(&bare), [usize::from(rows)], "{name}");
+            bare.run("echo ran");
+            bare.shows("$ echo ran\nran\n$");
+        }
+        let mut bare = Shell::start(name, &program, &banner(3), false);
+        bare.shows("banner1\nbanner2\nbanner3\n$");
     }
 }
 

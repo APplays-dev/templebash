@@ -108,7 +108,7 @@ impl View {
     }
 
     /// Whether what the shell's files print before the first prompt is taken off the screen
-    /// (BH-shell-16). On at first. Only under a block, and never on Windows.
+    /// (BH-shell-16). On at first. Never on Windows.
     pub fn set_hide_startup_output(&mut self, hide: bool) {
         self.keep.hide_banner = hide;
     }
@@ -165,29 +165,37 @@ impl View {
     /// `top` is the first row of the first prompt; `cleared`, that the shell's files cleared the
     /// screen, which takes the block away.
     fn take_banner_off(&mut self, cleared: bool, top: usize, prompt: usize) {
-        if !self.keep.hide_banner || !self.opens_with_block() {
+        if !self.keep.hide_banner {
             return;
         }
+        let block = self.opens_with_block();
         let history = self.term.grid().history_size();
         let from = if cleared {
             history
-        } else {
+        } else if block {
             let Some(rows) = self.standing_block() else {
                 return;
             };
             rows
+        } else {
+            0
         };
         let grid = self.term.grid();
         let printed = (from..top)
             .filter(|&row| !grid[Line(row as i32 - history as i32)].is_clear())
             .count();
         let banner = printed >= BANNER;
-        let over = match (banner, cleared) {
-            (true, _) => top,
-            (false, true) => history,
-            (false, false) => return,
+        let done = if block {
+            let over = match (banner, cleared) {
+                (true, _) => top,
+                (false, true) => history,
+                (false, false) => return,
+            };
+            self.lay_again(over, prompt, false)
+        } else {
+            banner && self.remove_top(top)
         };
-        if self.lay_again(over, prompt, false) && banner {
+        if done && banner {
             let hidden = ViewEvent::StartupOutputHidden { rows: printed };
             self.keep.events.push(hidden);
         }
