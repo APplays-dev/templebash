@@ -110,4 +110,8 @@ Change settings in the Settings window. They are saved to `settings.json`.
 
 **Settings**, **Window** picks the default shell: the system's, one found on this computer (on Windows that includes WSL distributions), or a program by its path. New tabs, splits and windows use it. Views already open keep theirs.
 
+**Settings**, **Suggestions** has a switch, **Show the rest of the command in gray**, and for wide, medium and small views a choice of how the list of what comes next shows: **Popover**, a box at the cursor; **Strip below the line**, a table over the full width; or **Off**. Unchanged, the switch is on, wide and medium views use a popover and small views a strip.
+
+In **Settings**, **Layout**, the **Start screen** box has **Keep the start screen when the screen is cleared** and **Hide what shell files print at the start**. Both are on unless you turn them off.
+
 The keys are in [Keyboard shortcuts](shortcuts.md), and what does not work yet in [Known limits](known-limits.md).

@@ -328,6 +328,28 @@ impl SizeClass {
     }
 }
 
+/// One value for each [`SizeClass`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    default,
+    bound(deserialize = "T: Deserialize<'de>, PerSize<T>: Default")
+)]
+pub struct PerSize<T> {
+    pub wide: T,
+    pub medium: T,
+    pub small: T,
+}
+
+impl<T> PerSize<T> {
+    pub fn get(&self, size: SizeClass) -> &T {
+        match size {
+            SizeClass::Wide => &self.wide,
+            SizeClass::Medium => &self.medium,
+            SizeClass::Small => &self.small,
+        }
+    }
+}
+
 /// A medium or small size with its own layout and pieces.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Arrangement {

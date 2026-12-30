@@ -9,6 +9,7 @@ mod layout_canvas;
 mod layout_screen;
 mod setup;
 mod shortcuts;
+mod suggestions;
 mod templates;
 mod text_art;
 mod themes;
@@ -42,19 +43,21 @@ pub enum Section {
     Themes,
     Cursor,
     Window,
+    Suggestions,
     Shortcuts,
 }
 
 type Show = fn(&mut Ui, &mut SettingsUi, &Settings, &mut Vec<Request>);
 
 /// The sections there are, in the order of the list. A new one is a line here.
-const SECTIONS: [(Section, &str, Show); 7] = [
+const SECTIONS: [(Section, &str, Show); 8] = [
     (Section::Layout, "Layout", layout::show),
     (Section::Templates, "Templates", templates::show),
     (Section::TextArt, "Text art", text_art::show),
     (Section::Themes, "Themes", themes::show),
     (Section::Cursor, "Cursor", cursor::show),
     (Section::Window, "Window", window::show),
+    (Section::Suggestions, "Suggestions", suggestions::show),
     (Section::Shortcuts, "Shortcuts", shortcuts::show),
 ];
 
