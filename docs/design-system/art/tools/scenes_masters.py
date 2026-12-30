@@ -657,3 +657,52 @@ def cabin_master(W, H):
         pine(L, x, b - 1, h, "g", fill=":;", trunk=2)
     L.sprite(141, 30, ["{o,o}", "/)_)", " \" \""], "a")
     return L
+
+
+# ---------- misty ridges ----------
+@master("forest-misty-ridge")
+def ridge_master(W, H):
+    rng = rngs(156)
+    L = Layer(W, H)
+    VH = 2 * H
+    stars(L, rng, 60, 0, 14, roles="dd", chars="...'`")
+    L.over(sun_disc(W, H, 112, 26, 11, "y", ramp=" .:-=+*#"))
+    rays(L, 112, 26, 13, 20, 22, "f", 0, 2 * math.pi)
+    for x, y, a in [(16, 5, CLOUD_L), (64, 9, CLOUD_M), (124, 6, CLOUD_M), (96, 15, CLOUD_S)]:
+        L.sprite(x, y, a, "f")
+    F = Field(W, H)
+    specs = [(.34, 9.0, .033, 1.0, "f", .16, 1.0), (.44, 8.0, .045, 2.4, "f", .22, 1.3), (.53, 8.5, .05, 4.1, "d", .28, 1.7),
+             (.62, 9.0, .042, 5.5, "d", .34, 2.2), (.72, 10.0, .05, 7.7, "g", .42, 2.9), (.83, 10.0, .04, 9.1, "g", .5, 3.8),
+             (.94, 8.0, .05, 3.3, "t", .55, 4.8)]
+    for base, amp, fr, ph, role, k, tree in specs:
+        def fn(u, base=base, amp=amp, fr=fr, ph=ph):
+            return VH * base - amp * (np.sin(u * fr + ph) * .55 + np.sin(u * fr * 2.7 + ph * 1.7) * .3 + np.abs(np.sin(u * .9 + ph)) * .2)
+        yy = fn(F.U)
+        mist = np.clip((F.V - yy) / (9 + 5 * k), 0, 1)
+        F.paint(F.V >= yy, ink=np.clip(k * (.12 + .88 * (1 - mist) ** 2.2), 0, 1), role=role)
+        us = np.linspace(0, W, W * 3)
+        F.paint(F.stroke(list(zip(us, fn(us))), .6), 1.0, role)
+        x = 1.5
+        while x < W - 1:
+            y = float(fn(np.array([x]))[0])
+            h = rng.uniform(.6, 1.3) * tree
+            F.paint(F.poly([(x - .7 - tree * .12, y + .4), (x, y - h * 1.7), (x + .7 + tree * .12, y + .4)]), 1.0, role)
+            x += rng.uniform(1.6, 3.4) + tree * .25
+    # a river winding through the nearer valleys
+    ts = np.linspace(0, 1, 60)
+    river = [(46 + 26 * math.sin(t * 6.4) * (.3 + t) + 10 * t, VH * (.6 + .42 * t)) for t in ts]
+    for i in range(len(river) - 1):
+        w = .8 + 3.6 * i / len(river)
+        F.erase(F.stroke(river[i:i + 2], w + 1.2))
+        F.paint(F.stroke(river[i:i + 2], w) & (((F.U + F.V * 2) % 3) < 1.6), .75, "c")
+    L.over(F.braille(dither=True))
+    # a watchtower on the middle ridge, and mist lying in the valleys
+    L.sprite(30, 17, ["    /\\", "  _/__\\_", "  |[][]|", "  '-||-'", "    ||", "   /||\\"], "t")
+    for y, x0, n in [(24, 62, 26), (25, 70, 30), (30, 8, 24), (31, 16, 30), (36, 112, 34), (37, 104, 28), (18, 130, 22)]:
+        for x in range(x0, min(W, x0 + n)):
+            L.put(x, y, "~" if x % 8 < 2 else "-", "f")
+    for x, y, i in [(52, 7, 0), (58, 9, 1), (47, 11, 0), (33, 10, 3), (140, 13, 1), (146, 11, 0), (84, 4, 1)]:
+        L.text(x, y, GULL[i], "t")
+    for x, b, h in [(3, 45, 20), (10, 46, 13), (152, 45, 21), (144, 46, 12), (157, 46, 15)]:
+        pine(L, x, b - 1, h, "t", fill=":;", trunk=1)
+    return L
