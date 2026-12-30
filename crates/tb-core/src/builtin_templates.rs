@@ -1,4 +1,4 @@
-//! The eighteen built-in templates, each placed by hand for the wide, medium and small sizes.
+//! The nineteen built-in templates, each placed by hand for the wide, medium and small sizes.
 //! `x` and `width` count in the columns of their size: 112, 76 and 44. All of them start at the left
 //! edge of the window and stay there, however wide it is.
 
@@ -33,6 +33,7 @@ pub(super) fn build() -> Vec<Template> {
         panorama(),
         control_room(),
         magazine(),
+        gallery(),
     ]
 }
 
@@ -690,6 +691,55 @@ fn magazine() -> Template {
                 ("keys", "Keys", keys()),
             ],
         ),
+    )
+}
+
+/// Three framed pictures hung together, with their plaques.
+fn gallery() -> Template {
+    let plaque = |id: &str, title: &str, at, width, height, lines| Piece {
+        height,
+        ..text_at(id, at, width, card(title, LineStyle::Double, lines))
+    };
+    let system = || vec![line("", Field::Os), line("", Field::Shell)];
+    let room = || vec![line("Memory", Field::Memory), line("Disk", Field::Disk)];
+    let visit = || vec![line("Uptime", Field::Uptime), line("", Field::ColorDots)];
+    let date = || vec![line("", Field::Date)];
+    // Narrow enough to hang beside the small ones in any wide window.
+    let sides = Crop {
+        left: 4,
+        right: 2,
+        ..Crop::default()
+    };
+    let shore = Crop {
+        bottom: 2,
+        ..Crop::default()
+    };
+    sized(
+        "gallery",
+        "Gallery",
+        vec![
+            picture("art", "windmill-small", (0, 0), ART),
+            trimmed(picture("art-2", "lighthouse", (38, 0), (66, 22)), sides),
+            picture("art-3", "aquarium-small", (0, 13), ART),
+            plaque("today", "Today", (38, 22), 66, 3, date()),
+            plaque("system", "System", (0, 26), 34, 4, system()),
+            plaque("load", "Load", (38, 26), 31, 4, room()),
+            plaque("colours", "Visit", (73, 26), 31, 4, visit()),
+        ],
+        placed(vec![
+            trimmed(picture("art", "lighthouse", (0, 0), (72, 20)), shore),
+            plaque("today", "Today", (0, 20), 72, 3, date()),
+            plaque("system", "System", (0, 24), 35, 4, system()),
+            plaque("load", "Load", (37, 24), 35, 4, room()),
+            plaque("colours", "Visit", (0, 29), 72, 4, visit()),
+        ]),
+        placed(vec![
+            picture("art", "lighthouse-small", (0, 0), ART),
+            plaque("today", "Today", (0, 13), 44, 3, date()),
+            plaque("system", "System", (0, 16), 44, 4, system()),
+            plaque("load", "Load", (0, 20), 44, 4, room()),
+            plaque("colours", "Visit", (0, 24), 44, 4, visit()),
+        ]),
     )
 }
 
