@@ -1,9 +1,10 @@
 mod common;
 
 use std::fs;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use common::Session;
-use tb_suggest::{HistoryKind, Sources};
+use tb_suggest::{HistoryKind, ItemKind, Sources};
 
 /// A session whose history file holds `content`.
 fn with(kind: HistoryKind, content: &[u8]) -> (tempfile::TempDir, Session) {
@@ -131,4 +132,33 @@ fn a_line_that_starts_with_a_space_is_not_remembered_and_nothing_is_written() {
     assert_eq!(s.ask("export T", None).ghost, None);
     let history = fs::read_to_string(folder.path().join("history")).unwrap();
     assert_eq!(history, "ls\n");
+}
+
+#[test]
+fn whole_lines_holding_the_typed_words_are_listed_with_their_use() {
+    let two_days_ago = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        - 2 * 86_400
+        - 60;
+    let content = format!(
+        "#{two_days_ago}\nsudo git push\n#{two_days_ago}\nGit push --tags\n\
+         #{two_days_ago}\nsudo git push\n#{two_days_ago}\ngit pull\n"
+    );
+    let (_folder, s) = with(HistoryKind::Bash, content.as_bytes());
+    let items = s.ask("git pu", None).items;
+    let lines: Vec<_> = items
+        .iter()
+        .filter(|item| item.kind == ItemKind::History)
+        .map(|item| (item.insert.as_str(), item.replace, item.detail.as_str()))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            ("git pull", 6, "used once, 2 days ago"),
+            ("Git push --tags", 6, "used once, 2 days ago"),
+            ("sudo git push", 6, "used 2 times, 2 days ago"),
+        ]
+    );
 }

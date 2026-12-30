@@ -2,6 +2,7 @@
 
 mod parse;
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -15,13 +16,14 @@ const READ_LIMIT: u64 = 8 * 1024 * 1024;
 const LINE_LIMIT: usize = 4096;
 const RECHECK: Duration = Duration::from_secs(3);
 
-struct Line {
-    text: String,
+pub(crate) struct Line {
+    pub text: String,
+    lower: String,
     in_file: u32,
     here: Option<Here>,
     /// Its place among all runs; higher is newer.
     used: u64,
-    time: Option<u64>,
+    pub time: Option<u64>,
 }
 
 /// The runs of one line in this session. Nothing of it is written anywhere.
@@ -38,7 +40,7 @@ type Rank = (Option<u64>, u64);
 
 impl Line {
     /// The shell may already have written the session's runs to the file.
-    fn count(&self) -> u32 {
+    pub(crate) fn count(&self) -> u32 {
         let here = self.here.as_ref().map_or(0, |here| here.count);
         self.in_file.max(here)
     }
@@ -167,6 +169,7 @@ impl History {
                 self.index.insert(text.to_owned(), self.lines.len());
                 self.lines.push(Line {
                     text: text.to_owned(),
+                    lower: text.to_lowercase(),
                     in_file: 0,
                     here: None,
                     used: 0,
@@ -209,6 +212,30 @@ impl History {
         }
         let here = here.clone();
         self.apply(text, here);
+    }
+
+    /// The best lines that hold every typed word, those that start like
+    /// `typed` first. Case does not count.
+    pub(crate) fn matching(&self, typed: &str, cwd: Option<&Path>, limit: usize) -> Vec<&Line> {
+        let typed_lower = typed.to_lowercase();
+        let words: Vec<&str> = typed_lower.split_whitespace().collect();
+        let mut found: Vec<(bool, Reverse<Rank>, usize)> = self
+            .lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.text != typed)
+            .filter(|(_, line)| words.iter().all(|word| line.lower.contains(word)))
+            .map(|(at, line)| {
+                let inside = !line.lower.starts_with(&typed_lower);
+                (inside, Reverse(line.rank(cwd)), at)
+            })
+            .collect();
+        if found.len() > limit {
+            found.select_nth_unstable(limit);
+            found.truncate(limit);
+        }
+        found.sort_unstable();
+        found.iter().map(|&(_, _, at)| &self.lines[at]).collect()
     }
 
     /// The rest of the best line that starts with `typed`.
