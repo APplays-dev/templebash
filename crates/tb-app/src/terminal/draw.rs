@@ -217,7 +217,10 @@ impl Terminal {
             None => format!("The shell ended at once with exit code {code}. Press Enter to close."),
         });
         let notice = ended.as_deref().or(self.notice.as_deref());
-        let status = chrome::status_bar(self.size.cols, &folder, notice);
+        let mut status = chrome::status_bar(self.size.cols, &folder, notice);
+        if ended.is_none() {
+            self.gray_if_quiet(&mut status);
+        }
         let last = self.size.rows.saturating_sub(1);
         panes.push(Pane::chrome(CellPos::new(0, last), status));
         if let Some((origin, grid)) = self.command_menu() {

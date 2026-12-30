@@ -6,6 +6,7 @@ mod draw;
 mod menu;
 mod rename;
 mod screens;
+mod shell_files;
 mod slash;
 mod splits;
 mod start;
@@ -185,6 +186,7 @@ pub struct Terminal {
     /// The screen asked for meanwhile: its view, page and agent.
     screen_waits: Option<(ViewId, Page, Option<Tool>)>,
     notice: Option<String>,
+    shell_files: shell_files::ShellFiles,
     hover: Hover,
     /// This view holds the mouse until the button is released.
     grab: Option<ViewId>,
@@ -238,6 +240,7 @@ impl Terminal {
             looking: false,
             screen_waits: None,
             notice: None,
+            shell_files: shell_files::ShellFiles::default(),
             hover: Hover::Away,
             grab: None,
             drag: None,
@@ -587,9 +590,9 @@ impl Terminal {
             match event {
                 ViewEvent::OutputReady => self.dirty |= shown,
                 ViewEvent::Title(_) | ViewEvent::Cwd(_) => self.dirty = true,
-                ViewEvent::Bell
-                | ViewEvent::StartupOutputHidden { .. }
-                | ViewEvent::StartupTakenOver { .. } => {}
+                ViewEvent::Bell => {}
+                ViewEvent::StartupOutputHidden { rows } => self.banner_hidden(rows),
+                ViewEvent::StartupTakenOver { program } => self.taken_over(program),
                 ViewEvent::CopyToClipboard(text) => effects.push(Effect::Copy(text)),
                 ViewEvent::Exit(status) => {
                     if let Some(session) = self.tabs.sessions.get_mut(&id) {

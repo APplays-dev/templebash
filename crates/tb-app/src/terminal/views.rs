@@ -101,7 +101,10 @@ impl Terminal {
             size: GridSize::new(size.cols.max(2), size.rows.max(1)),
             scrollback_lines: SCROLLBACK,
         };
-        let shell = View::spawn(id, options, Arc::new(move || wake(id)));
+        let mut shell = View::spawn(id, options, Arc::new(move || wake(id)));
+        if let Ok(view) = &mut shell {
+            self.shell_files.apply(view);
+        }
         let session = Session {
             id,
             shell: shell.map_err(|error| error.to_string()),
