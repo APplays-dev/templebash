@@ -27,7 +27,7 @@ pub fn default_template() -> &'static Template {
     found.expect("the default template is built in")
 }
 
-/// Daylight, Midnight, Organic, Mars, Forest.
+/// Daylight, Midnight, Organic, Mars, Forest, Ocean.
 pub fn themes() -> &'static [Theme] {
     static THEMES: LazyLock<Vec<Theme>> = LazyLock::new(build_themes);
     &THEMES
@@ -258,6 +258,50 @@ fn build_themes() -> Vec<Theme> {
             art: ArtId::new("forest-pine"),
             cursor: CursorStyle {
                 shape: CursorShape::Slanted,
+                blink: true,
+                glide: true,
+                trail: true,
+            },
+        },
+        Theme {
+            id: ThemeId::new("ocean"),
+            name: "Ocean".into(),
+            description: "deep blue-teal, foam, aqua".into(),
+            colors: ThemeColors {
+                background: Rgb::hex(0x06212d),
+                surface: Rgb::hex(0x0b2d3b),
+                surface_high: Rgb::hex(0x123b4b),
+                text: Rgb::hex(0xd8f0f0),
+                dim: Rgb::hex(0x8db7c2),
+                faint: Rgb::hex(0x2a5968),
+                accent: Rgb::hex(0x3ee6d2),
+                accent_text: Rgb::hex(0x06212d),
+                cursor: Rgb::hex(0x3ee6d2),
+                selection: Rgb::hex(0x13525c),
+                settings_accent: Rgb::hex(0x3ee6d2),
+                ansi: [
+                    Rgb::hex(0x123b4b),
+                    Rgb::hex(0xff8f8a),
+                    Rgb::hex(0x8fdc9a),
+                    Rgb::hex(0xf0d67c),
+                    Rgb::hex(0x80b4f6),
+                    Rgb::hex(0xd0a8ea),
+                    Rgb::hex(0x5cd3e6),
+                    Rgb::hex(0xd8f0f0),
+                    Rgb::hex(0x8db7c2),
+                    Rgb::hex(0xffaca8),
+                    Rgb::hex(0xade6b5),
+                    Rgb::hex(0xf5e29f),
+                    Rgb::hex(0xa3c9f9),
+                    Rgb::hex(0xdebff0),
+                    Rgb::hex(0x8fe1ee),
+                    Rgb::hex(0xffffff),
+                ],
+            },
+            template: TemplateId::new("columns"),
+            art: ArtId::new("minimal-boat"),
+            cursor: CursorStyle {
+                shape: CursorShape::Underline,
                 blink: true,
                 glide: true,
                 trail: true,
