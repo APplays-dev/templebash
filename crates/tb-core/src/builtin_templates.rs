@@ -1,4 +1,4 @@
-//! The sixteen built-in templates, each placed by hand for the wide, medium and small sizes.
+//! The seventeen built-in templates, each placed by hand for the wide, medium and small sizes.
 //! `x` and `width` count in the columns of their size: 112, 76 and 44. All of them start at the left
 //! edge of the window and stay there, however wide it is.
 
@@ -31,6 +31,7 @@ pub(super) fn build() -> Vec<Template> {
         moon_valley(),
         big_wordmark(),
         panorama(),
+        control_room(),
     ]
 }
 
@@ -558,6 +559,67 @@ fn panorama() -> Template {
     )
 }
 
+/// Two columns: the base over three boxes, and a column of readings at its side.
+fn control_room() -> Template {
+    let machine = || {
+        vec![
+            line("OS", Field::Os),
+            line("Kernel", Field::Kernel),
+            line("Shell", Field::Shell),
+            line("Window", Field::TerminalSize),
+            line("Host", Field::Host),
+        ]
+    };
+    let gauges = || {
+        let mut lines = load_lines();
+        lines.insert(3, line("Processes", Field::Processes));
+        lines
+    };
+    let chips = || vec![line("", Field::Cpu), line("", Field::Gpu)];
+    let session = || {
+        let mut lines = vec![line("User", Field::User)];
+        lines.extend(colour_lines());
+        lines
+    };
+    // Narrow enough for the readings to stay beside it in any wide window.
+    let sides = Crop {
+        left: 2,
+        right: 2,
+        ..Crop::default()
+    };
+    sized(
+        "control-room",
+        "Control room",
+        vec![
+            trimmed(picture("art", "mars-base", (0, 0), (68, 22)), sides),
+            tile("system", "System", (70, 0), 42, 7, machine()),
+            tile("load", "Load", (70, 8), 42, 7, gauges()),
+            tile("chips", "Chips", (70, 16), 42, 6, chips()),
+            tile("commands", "Commands", (0, 23), 26, 5, commands(3)),
+            tile("today", "Today", (28, 23), 40, 5, today_lines()),
+            tile("session", "Session", (70, 23), 42, 5, session()),
+        ],
+        placed(vec![
+            picture("art", "mars-planet", (0, 0), ART),
+            tile("system", "System", (36, 0), 40, 7, machine()),
+            tile("load", "Load", (36, 7), 40, 7, gauges()),
+            tile("chips", "Chips", (0, 15), 76, 4, chips()),
+            tile("today", "Today", (0, 20), 53, 5, today_lines()),
+            tile("session", "Session", (55, 20), 21, 5, session()),
+            tile("commands", "Commands", (0, 26), 76, 6, commands(4)),
+        ]),
+        under_small(
+            "mars-planet",
+            [
+                ("system", "System", machine()),
+                ("load", "Load", gauges()),
+                ("chips", "Chips", chips()),
+                ("session", "Session", session()),
+            ],
+        ),
+    )
+}
+
 /// One of the library's pictures at its own place. Every picture of a template needs its own id.
 fn picture(piece: &str, id: &str, at: (u16, u16), size: (u16, u16)) -> Piece {
     Piece {
@@ -622,6 +684,12 @@ fn load_lines() -> Vec<BoxLine> {
 
 fn day_lines() -> Vec<BoxLine> {
     vec![line("", Field::Greeting), line("", Field::Date)]
+}
+
+fn today_lines() -> Vec<BoxLine> {
+    let mut lines = day_lines();
+    lines.push(line("", Field::Tip));
+    lines
 }
 
 fn colour_lines() -> Vec<BoxLine> {
