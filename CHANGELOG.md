@@ -2,6 +2,26 @@
 
 0.4.0 is the first version you can download. Versions 0.1.0 to 0.3.0 are steps on the way to it and were not released.
 
+## 1.0.0-beta.2 (beta)
+
+### Added
+
+- Suggestions while you type, in bash, zsh, fish, PowerShell and Command Prompt. The rest of a command from your history shows in gray after the cursor, with a list of what can come next. Settings, Suggestions sets the list as a popover, a strip below the line or off, for wide, medium and small views.
+- Cursor effects: Sweep, Fire, Ice and Forest. They are off when your system asks for reduced motion.
+- Four filled start screen templates: Panorama, Control room, Magazine and Gallery. There are nineteen templates now.
+
+### Changed
+
+- The cursor uses the Sweep effect by default. An effect takes the place of glide and trail, so if you had either on, you get Sweep until you set Effect to None in Settings.
+
+### Fixed
+
+- `clear` and Ctrl+L keep the start screen (#157). You can turn this off in Settings, Layout. On Windows, and in a shell that sends no prompt marks, they still leave a blank screen.
+- Ctrl+Backspace deletes the previous word in bash, zsh and fish (#158).
+- Four or more lines that your shell files print at the start are hidden, and a gray notice says so. You can turn this off in Settings, Layout. On Windows they are not hidden.
+- A warning tells you when a program started by your shell files has taken over a view. It names the program on Linux.
+- Variables that other terminals leave behind no longer reach your shell.
+
 ## 1.0.0-beta.1 (beta)
 
 ### Added
