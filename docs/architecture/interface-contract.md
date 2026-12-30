@@ -625,6 +625,8 @@ them the new defaults of the five themes. Each has a medium and a small size mad
 new one of Midnight. A template the user has selected stays selected.
 0.7.0 has 15: `big-temple`, `moon-valley` and `big-wordmark` are new, every one is anchored at the left,
 and Forest starts with `side-left` (BR-start-19).
+1.0 adds the themes Ocean, Dusk and Blossom after Forest (BH-start-11). They start with `columns` and `minimal-boat`,
+`twin-cards` and `minimal-peaks`, and `card` and `minimal-cup`: neutral pieces, so the art theme filter has no entry for them.
 
 The preview names drawn shapes as theme art; the app uses the small library piece of each:
 `daylight-sun`, `midnight-moon`, `organic-leaf`, `mars-planet`, `forest-pine`, and `temple-small`
