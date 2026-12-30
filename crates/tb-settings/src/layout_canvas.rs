@@ -2,35 +2,127 @@
 //! pick, drag and resize, by mouse and keyboard.
 
 use egui::{
-    CursorIcon, Id, Key, Modifiers, Pos2, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui,
-    Vec2, WidgetInfo, pos2, style::ScrollAnimation, vec2,
+    Color32, CursorIcon, Id, Key, Modifiers, Painter, Pos2, Rect, Response, Role, Sense, Stroke,
+    StrokeKind, Ui, Vec2, WidgetInfo, pos2, style::ScrollAnimation, vec2,
 };
 use tb_core::change::SizeEdit;
 use tb_core::geom::{CellRect, GridSize};
-use tb_core::id::PieceId;
+use tb_core::id::{PieceId, TemplateId};
 use tb_core::settings::Settings;
 use tb_core::template::{
-    ArtSource, Crop, MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_Y, Piece, PieceKind, SizeClass,
-    Template,
+    Anchor, ArtSize, ArtSource, Crop, Layout, MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_Y,
+    Piece, PieceKind, SizeClass, Template,
 };
 
 use crate::kit::{self, color};
-use crate::{layout_art, layout_screen as screen, themes};
+use crate::{SettingsUi, layout_screen as screen, themes};
+
+impl SettingsUi {
+    /// The picture and size that a drag on the canvas shows and has not saved yet.
+    pub fn dragged_art(&self) -> Option<(&ArtSource, ArtSize)> {
+        match &self.layout.drag.as_ref()?.now.kind {
+            PieceKind::Art { source, size, .. } => Some((source, (*size)?)),
+            PieceKind::Text(_) => None,
+        }
+    }
+}
 
 /// The part of a piece that is dragged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Handle {
     Body,
-    Right,
-    Bottom,
-    Corner,
-    /// The edges of the part of a picture that shows.
-    CropLeft,
-    CropRight,
-    CropTop,
-    CropBottom,
+    /// An edge or corner that changes the size: -1 the left or top side, 1 the right or bottom
+    /// one, 0 neither.
+    Size(i8, i8),
+    /// An edge or corner of the part of a picture that shows.
+    Crop(i8, i8),
     /// The picture under that part.
     Pan,
+}
+
+const BOX_GRIPS: [(i8, i8); 3] = [(1, 0), (0, 1), (1, 1)];
+/// The edges first, so that a corner wins where they meet.
+const PICTURE_GRIPS: [(i8, i8); 8] = [
+    (-1, 0),
+    (1, 0),
+    (0, -1),
+    (0, 1),
+    (-1, -1),
+    (1, -1),
+    (-1, 1),
+    (1, 1),
+];
+
+/// The cells of the picture that `source` names, as drawn and as `size` asks.
+pub(crate) fn cells(
+    settings: &Settings,
+    source: &ArtSource,
+    size: Option<ArtSize>,
+) -> Option<(GridSize, GridSize)> {
+    let own = screen::art_of(settings, source)?.cells();
+    let at = size.map_or(own, |s| ArtSize::new(s.columns, s.rows).cells());
+    Some((own, at))
+}
+
+/// Gives the picture of `kind` the size at which the part that its crop leaves, now `shown`, is
+/// `wanted`.
+pub(crate) fn resize(settings: &Settings, kind: &mut PieceKind, shown: GridSize, wanted: GridSize) {
+    let PieceKind::Art {
+        source, crop, size, ..
+    } = kind
+    else {
+        return;
+    };
+    let Some((own, at)) = cells(settings, source, *size) else {
+        return;
+    };
+    let by = |whole: u16, wanted: u16, shown: u16| {
+        let v =
+            (u32::from(whole) * u32::from(wanted) + u32::from(shown) / 2) / u32::from(shown.max(1));
+        u16::try_from(v).unwrap_or(u16::MAX)
+    };
+    let next = ArtSize::new(
+        by(at.cols, wanted.cols, shown.cols),
+        by(at.rows, wanted.rows, shown.rows),
+    );
+    *crop = crop.scaled(at, next.cells());
+    *size = (next.cells() != own).then_some(next);
+}
+
+/// The part wanted of a picture of `at` cells that shows `shown`, after dragging the grip
+/// (`gx`, `gy`) by `dcol` and `drow`. With `keep`, a corner keeps the proportions.
+fn dragged_to(
+    at: GridSize,
+    shown: GridSize,
+    (gx, gy): (i8, i8),
+    (dcol, drow): (i32, i32),
+    keep: bool,
+    widest: u16,
+) -> GridSize {
+    let to = |v: u16, by: i32, most: u16| (i32::from(v) + by).clamp(1, i32::from(most)) as u16;
+    let mut wanted = GridSize::new(
+        to(shown.cols, i32::from(gx) * dcol, widest),
+        to(shown.rows, i32::from(gy) * drow, MAX_PIECE_HEIGHT),
+    );
+    if keep && gx != 0 && gy != 0 {
+        let part = |now: u16, was: u16| f32::from(now) / f32::from(was.max(1));
+        let (across, down) = (part(wanted.cols, shown.cols), part(wanted.rows, shown.rows));
+        // The side that was dragged further leads.
+        let factor = if (across - 1.0).abs() >= (down - 1.0).abs() {
+            across
+        } else {
+            down
+        };
+        // Both sides stop together at a limit.
+        let least = part(ArtSize::MIN_COLUMNS, at.cols).max(part(ArtSize::MIN_ROWS, at.rows));
+        let most = part(MAX_PIECE_WIDTH, at.cols)
+            .min(part(MAX_PIECE_HEIGHT, at.rows))
+            .min(part(widest, shown.cols));
+        let factor = factor.max(least).min(most.max(least));
+        let times = |v: u16| (f32::from(v) * factor).round().max(1.0) as u16;
+        wanted = GridSize::new(times(shown.cols), times(shown.rows));
+    }
+    wanted
 }
 
 /// A drag that has not ended: nothing is saved until it does, so that it is one step to undo.
@@ -46,7 +138,8 @@ pub struct Drag {
     around: Option<Rect>,
 }
 
-/// The piece after `dcol` and `drow` cells of dragging `handle`, from where it was drawn.
+/// The piece after `dcol` and `drow` cells of dragging `handle`, from where it was drawn. With
+/// `keep`, the corner of a picture keeps its proportions.
 #[allow(clippy::too_many_arguments)]
 fn changed(
     template: &Template,
@@ -57,6 +150,7 @@ fn changed(
     handle: Handle,
     dcol: i32,
     drow: i32,
+    keep: bool,
 ) -> Piece {
     if (dcol, drow) == (0, 0) {
         return piece.clone();
@@ -66,66 +160,65 @@ fn changed(
         (i32::from(base) + by).clamp(i32::from(low), i32::from(high)) as u16
     };
     let (mut col, mut row) = (from.origin.col, from.origin.row);
+    // What stays of the picture keeps its place when a left or top edge moves.
+    let moved = |now: u16, was: u16| i32::from(now) - i32::from(was);
+    let last = area.left + area.width.saturating_sub(1);
     let mut next = piece.clone();
-    if let PieceKind::Art { source, crop, .. } = &mut next.kind
-        && let Some(art) = screen::art_of(settings, source)
-        && let Some(cut) = cropped(crop.within(art.cells()), art.cells(), handle, dcol, drow)
+    if let PieceKind::Art {
+        source, crop, size, ..
+    } = &mut next.kind
+        && let Some((_, at)) = cells(settings, source, *size)
     {
-        // What stays of the picture keeps its place when a left or top edge moves.
-        let moved = |now: u16, was: u16| i32::from(now) - i32::from(was);
-        if handle != Handle::Pan {
-            let last = area.left + area.width.saturating_sub(1);
-            col = plus(col, moved(cut.left, crop.left), area.left, last);
-            row = plus(row, moved(cut.top, crop.top), 0, MAX_PIECE_Y);
+        if let Some(cut) = cropped(crop.within(at), at, handle, dcol, drow) {
+            if handle != Handle::Pan {
+                col = plus(col, moved(cut.left, crop.left), area.left, last);
+                row = plus(row, moved(cut.top, crop.top), 0, MAX_PIECE_Y);
+            }
+            *crop = cut;
+            let part = cut.of(at);
+            (next.width, next.height) = (part.cols, part.rows);
+            return screen::settle(template, settings, columns, &next, col, row);
         }
-        *crop = cut;
-        let part = cut.of(art.cells());
-        (next.width, next.height) = (part.cols, part.rows);
-        return screen::settle(template, settings, columns, &next, col, row);
+        if let Handle::Size(gx, gy) = handle {
+            let wanted = dragged_to(at, from.size, (gx, gy), (dcol, drow), keep, columns);
+            resize(settings, &mut next.kind, from.size, wanted);
+            let PieceKind::Art {
+                source, crop, size, ..
+            } = &next.kind
+            else {
+                return next;
+            };
+            let Some((_, at)) = cells(settings, source, *size) else {
+                return next;
+            };
+            let part = crop.of(at);
+            if gx < 0 {
+                col = plus(col, moved(from.size.cols, part.cols), area.left, last);
+            }
+            if gy < 0 {
+                row = plus(row, moved(from.size.rows, part.rows), 0, MAX_PIECE_Y);
+            }
+            (next.width, next.height) = (part.cols, part.rows);
+            return screen::settle(template, settings, columns, &next, col, row);
+        }
     }
-    let wide = matches!(handle, Handle::Right | Handle::Corner) && dcol != 0;
-    let tall = matches!(handle, Handle::Bottom | Handle::Corner) && drow != 0;
-    match &mut next.kind {
-        _ if handle == Handle::Body => {
-            let last = area.left + area.width.saturating_sub(1);
+    match (&next.kind, handle) {
+        (_, Handle::Body) => {
             col = plus(col, dcol, area.left, last);
             row = plus(row, drow, 0, MAX_PIECE_Y);
         }
-        PieceKind::Text(_) => {
-            if wide {
+        (PieceKind::Text(_), Handle::Size(gx, gy)) => {
+            if gx > 0 && dcol != 0 {
                 let cols = plus(from.size.cols, dcol, 1, u16::MAX);
                 let of = SizeClass::of(columns).design_columns();
                 let design = f32::from(cols) * f32::from(of) / f32::from(area.width);
                 next.width = (design.round() as u16).clamp(10, MAX_PIECE_WIDTH);
             }
-            if tall {
+            if gy > 0 && drow != 0 {
                 next.height = plus(from.size.rows, drow, 0, MAX_PIECE_HEIGHT);
             }
         }
-        // Art has the sizes it was drawn in: the largest that fits what was dragged to.
-        PieceKind::Art { source, crop, .. } => {
-            let by_width = handle != Handle::Bottom;
-            let limit = if by_width {
-                plus(from.size.cols, dcol, 0, u16::MAX)
-            } else {
-                plus(from.size.rows, drow, 0, u16::MAX)
-            };
-            if let Some(now) = screen::art_of(settings, source) {
-                let sizes = layout_art::sizes(settings, now);
-                let fits = sizes.iter().rev().find(|a| {
-                    let part = now.crop_in(*crop, a).of(a.cells());
-                    (if by_width { part.cols } else { part.rows }) <= limit
-                });
-                if let Some(art) = fits.or(sizes.first())
-                    && art.id != now.id
-                {
-                    *crop = now.crop_in(*crop, art);
-                    *source = ArtSource::Piece(art.id.clone());
-                    let part = crop.of(art.cells());
-                    (next.width, next.height) = (part.cols, part.rows);
-                }
-            }
-        }
+        _ => {}
     }
     screen::settle(template, settings, columns, &next, col, row)
 }
@@ -139,10 +232,18 @@ fn cropped(crop: Crop, size: GridSize, handle: Handle, dcol: i32, drow: i32) -> 
     let down = size.rows.saturating_sub(1);
     let mut next = crop;
     match handle {
-        Handle::CropLeft => next.left = to(crop.left, dcol, across - crop.right),
-        Handle::CropRight => next.right = to(crop.right, -dcol, across - crop.left),
-        Handle::CropTop => next.top = to(crop.top, drow, down - crop.bottom),
-        Handle::CropBottom => next.bottom = to(crop.bottom, -drow, down - crop.top),
+        Handle::Crop(gx, gy) => {
+            if gx < 0 {
+                next.left = to(crop.left, dcol, across - crop.right);
+            } else if gx > 0 {
+                next.right = to(crop.right, -dcol, across - crop.left);
+            }
+            if gy < 0 {
+                next.top = to(crop.top, drow, down - crop.bottom);
+            } else if gy > 0 {
+                next.bottom = to(crop.bottom, -drow, down - crop.top);
+            }
+        }
         Handle::Pan => {
             let (cols, rows) = (crop.left + crop.right, crop.top + crop.bottom);
             next.left = to(crop.left, -dcol, cols);
@@ -150,7 +251,7 @@ fn cropped(crop: Crop, size: GridSize, handle: Handle, dcol: i32, drow: i32) -> 
             next.top = to(crop.top, -drow, rows);
             next.bottom = rows - next.top;
         }
-        Handle::Body | Handle::Right | Handle::Bottom | Handle::Corner => return None,
+        Handle::Body | Handle::Size(..) => return None,
     }
     Some(next)
 }
@@ -265,6 +366,13 @@ pub fn show(
                 ),
             )
         };
+        if cropping
+            && let Some(each) = placed.iter().find(|p| Some(&p.piece) == selected.as_ref())
+            && let Some(piece) = shown.pieces.iter().find(|p| p.id == each.piece)
+        {
+            let kept = on_screen(each.rect).min;
+            whole_picture(ui, &painter, settings, piece, kept, cell, ink);
+        }
         let mut handles = Vec::new();
         for each in &placed {
             let Some(piece) = shown.pieces.iter().find(|p| p.id == each.piece) else {
@@ -272,9 +380,8 @@ pub fn show(
             };
             let rect = on_screen(each.rect);
             let id = Id::unique(("layout piece", &piece.id));
-            let crops = cropping
-                && matches!(piece.kind, PieceKind::Art { .. })
-                && selected.as_ref() == Some(&piece.id);
+            let art = matches!(piece.kind, PieceKind::Art { .. });
+            let crops = cropping && art && selected.as_ref() == Some(&piece.id);
             let sense = if stacked && !crops {
                 Sense::click()
             } else {
@@ -299,18 +406,19 @@ pub fn show(
             painter.rect_stroke(rect, 0.0, edge, StrokeKind::Inside);
             kit::ring_in(ui, &response, ink);
             if !stacked || crops {
-                let response = response.on_hover_cursor(CursorIcon::Grab);
+                let response = response.clone().on_hover_cursor(CursorIcon::Grab);
                 let body = if crops { Handle::Pan } else { Handle::Body };
                 follow(ui, &response, body, area, cell, drag, piece, each.rect);
-                if picked {
-                    handles.push((piece, each.rect));
-                    if response.has_focus() {
-                        let pressed = keys(
-                            ui, &response, &shown, settings, columns, piece, each.rect, crops,
-                        );
-                        if pressed.is_some() {
-                            edit = pressed;
-                        }
+            }
+            // In one column a piece has no place of its own, but a picture still has its size.
+            if picked && (!stacked || art) {
+                handles.push((piece, each.rect));
+                if response.has_focus() {
+                    let pressed = keys(
+                        ui, &response, &shown, settings, columns, piece, each.rect, crops,
+                    );
+                    if pressed.is_some() {
+                        edit = pressed;
                     }
                 }
             }
@@ -318,53 +426,40 @@ pub fn show(
         // After every piece, so that a handle wins over the piece beside it.
         for (piece, from) in handles {
             let rect = on_screen(from);
-            let art = match &piece.kind {
-                PieceKind::Art { source, .. } => screen::art_of(settings, source),
-                PieceKind::Text(_) => None,
-            };
-            let crops = cropping && art.is_some();
-            // Art drawn in one size has nothing to resize to.
-            if !crops && art.is_some_and(|a| layout_art::sizes(settings, a).len() < 2) {
-                continue;
-            }
-            let resize = [
-                (
-                    Handle::Right,
-                    rect.right_center(),
-                    CursorIcon::ResizeHorizontal,
-                ),
-                (
-                    Handle::Bottom,
-                    rect.center_bottom(),
-                    CursorIcon::ResizeVertical,
-                ),
-                (Handle::Corner, rect.right_bottom(), CursorIcon::ResizeNwSe),
-            ];
-            let (across, down) = (CursorIcon::ResizeHorizontal, CursorIcon::ResizeVertical);
-            let crop = [
-                (Handle::CropLeft, rect.left_center(), across),
-                (Handle::CropRight, rect.right_center(), across),
-                (Handle::CropTop, rect.center_top(), down),
-                (Handle::CropBottom, rect.center_bottom(), down),
-            ];
-            let handles = if crops { &crop[..] } else { &resize[..] };
-            for &(handle, at, icon) in handles {
-                let size = match handle {
-                    Handle::Right | Handle::CropLeft | Handle::CropRight => {
-                        vec2(7.0, (rect.height() / 2.0).clamp(10.0, 32.0))
-                    }
-                    Handle::Bottom | Handle::CropTop | Handle::CropBottom => {
-                        vec2((rect.width() / 3.0).clamp(16.0, 48.0), 7.0)
-                    }
-                    _ => Vec2::splat(10.0),
+            let art = matches!(piece.kind, PieceKind::Art { .. });
+            let crops = cropping && art;
+            let grips: &[(i8, i8)] = if art { &PICTURE_GRIPS } else { &BOX_GRIPS };
+            for &(gx, gy) in grips {
+                let handle = if crops {
+                    Handle::Crop(gx, gy)
+                } else {
+                    Handle::Size(gx, gy)
+                };
+                let at = rect.center()
+                    + vec2(
+                        f32::from(gx) * rect.width() / 2.0,
+                        f32::from(gy) * rect.height() / 2.0,
+                    );
+                let (size, icon) = match (gx, gy) {
+                    (_, 0) => (
+                        vec2(7.0, (rect.height() / 2.0).clamp(10.0, 32.0)),
+                        CursorIcon::ResizeHorizontal,
+                    ),
+                    (0, _) => (
+                        vec2((rect.width() / 3.0).clamp(16.0, 48.0), 7.0),
+                        CursorIcon::ResizeVertical,
+                    ),
+                    _ if gx == gy => (Vec2::splat(10.0), CursorIcon::ResizeNwSe),
+                    _ => (Vec2::splat(10.0), CursorIcon::ResizeNeSw),
                 };
                 let grip = Rect::from_center_size(at, size);
                 let id = Id::unique(("layout handle", &piece.id, handle));
-                // For the pointer only: Shift and arrows on the piece resize it.
+                // For the pointer only: Shift and arrows on the piece do the same.
                 let response = ui.interact(grip, id, Sense::DRAG).on_hover_cursor(icon);
                 response.widget_info(|| {
                     let what = if crops { "Crop" } else { "Resize" };
-                    let label = format!("{what} {} ({handle:?})", name(&shown, piece));
+                    let side = side(gx, gy);
+                    let label = format!("{what} {} ({side})", name(&shown, piece));
                     WidgetInfo::labeled(Role::Button, true, label)
                 });
                 let edge = Stroke::new(1.0, behind);
@@ -396,9 +491,10 @@ pub fn show(
                 {
                     from.origin = here.rect.origin;
                 }
+                let keep = !ui.input(|i| i.modifiers.shift);
                 // From the piece as it is now: it may have changed during the drag.
                 d.now = changed(
-                    template, settings, columns, piece, from, d.handle, dcol, drow,
+                    template, settings, columns, piece, from, d.handle, dcol, drow, keep,
                 );
                 let followed = Rect::from_center_size(at, vec2(1.0, 2.0 * cell.y));
                 ui.scroll_to_rect(followed, None);
@@ -414,6 +510,67 @@ pub fn show(
         }
     });
     edit
+}
+
+fn side(gx: i8, gy: i8) -> &'static str {
+    match (gx, gy) {
+        (-1, 0) => "left",
+        (1, 0) => "right",
+        (0, -1) => "top",
+        (0, 1) => "bottom",
+        (-1, -1) => "top left",
+        (1, -1) => "top right",
+        (-1, 1) => "bottom left",
+        _ => "bottom right",
+    }
+}
+
+/// The whole picture of `piece` faintly round the part that shows, which starts at `kept`.
+fn whole_picture(
+    ui: &Ui,
+    painter: &Painter,
+    settings: &Settings,
+    piece: &Piece,
+    kept: Pos2,
+    cell: Vec2,
+    ink: Color32,
+) {
+    let mut alone = piece.clone();
+    let PieceKind::Art {
+        source, crop, size, ..
+    } = &mut alone.kind
+    else {
+        return;
+    };
+    let Some((_, at)) = cells(settings, source, *size) else {
+        return;
+    };
+    let cut = std::mem::take(crop).within(at);
+    (alone.x, alone.y, alone.visible) = (0, 0, true);
+    (alone.width, alone.height) = (at.cols, at.rows);
+    let alone = Template::new(
+        TemplateId::new("whole"),
+        String::new(),
+        Layout {
+            stack_when_small: false,
+            anchor: Anchor::Spread,
+            ..Layout::default()
+        },
+        vec![alone],
+    );
+    let canvas = screen::compose_now(ui, &alone, settings, at.cols);
+    let from = kept - vec2(f32::from(cut.left) * cell.x, f32::from(cut.top) * cell.y);
+    let mut faint = painter.clone();
+    faint.multiply_opacity(0.35);
+    screen::paint(&faint, from, &canvas, cell, themes::current(settings));
+    let all = vec2(f32::from(at.cols) * cell.x, f32::from(at.rows) * cell.y);
+    let edge = Stroke::new(1.0, ink.gamma_multiply(0.3));
+    painter.rect_stroke(
+        Rect::from_min_size(from, all),
+        0.0,
+        edge,
+        StrokeKind::Inside,
+    );
 }
 
 /// Scrolls the page up or down while the pointer of a drag is out of the view: faster the further
@@ -494,18 +651,15 @@ fn keys(
         }
         let handle = match (shift, dcol != 0) {
             (false, _) if crops => Handle::Pan,
-            (true, true) if crops => Handle::CropRight,
-            (true, false) if crops => Handle::CropBottom,
+            (true, true) if crops => Handle::Crop(1, 0),
+            (true, false) if crops => Handle::Crop(0, 1),
             (false, _) => Handle::Body,
-            (true, true) => Handle::Right,
-            (true, false) => Handle::Bottom,
+            (true, true) => Handle::Size(1, 0),
+            (true, false) => Handle::Size(0, 1),
         };
-        // One cell does not reach the next size of art, so a key asks for the next one over.
-        let (dcol, drow) = match (&piece.kind, shift) {
-            (PieceKind::Art { .. }, true) if !crops => (dcol.signum() * 40, drow.signum() * 12),
-            _ => (dcol, drow),
-        };
-        let next = changed(template, settings, columns, piece, from, handle, dcol, drow);
+        let next = changed(
+            template, settings, columns, piece, from, handle, dcol, drow, false,
+        );
         if &next != piece {
             return Some(SizeEdit::UpdatePiece(next));
         }

@@ -1,12 +1,16 @@
 //! Text art: the format of `docs/design-system/art`.
 
-use std::sync::LazyLock;
+mod resize;
+
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
 use crate::geom::GridSize;
 use crate::id::ArtId;
-use crate::template::Crop;
+use crate::template::{ArtSize as Cells, Crop};
+
+pub use resize::resized;
 
 /// The narrowest and the widest picture that is made from an image, in cells. The widest is that of
 /// the library's full pieces.
@@ -111,27 +115,157 @@ impl TextArt {
         self.frame_ms > 0 && !self.frames.is_empty()
     }
 
-    /// The lines and roles that show `ms` milliseconds after the start.
-    pub fn at(&self, ms: u64) -> (&[String], &[String]) {
+    /// Which frame shows `ms` milliseconds after the start, 0 for the first.
+    fn frame_index(&self, ms: u64) -> usize {
         let count = self.frames.len() as u64 + 1;
-        let index = if self.moves() {
-            ms / u64::from(self.frame_ms) % count
+        if self.moves() {
+            (ms / u64::from(self.frame_ms) % count) as usize
         } else {
             0
-        };
-        match (index as usize).checked_sub(1).map(|i| &self.frames[i]) {
+        }
+    }
+
+    /// The lines and roles that show `ms` milliseconds after the start.
+    pub fn at(&self, ms: u64) -> (&[String], &[String]) {
+        match self.frame_index(ms).checked_sub(1).map(|i| &self.frames[i]) {
             Some(frame) => (&frame.lines, &frame.roles),
             None => (&self.lines, &self.roles),
         }
     }
 }
 
-/// The pieces built into the program.
-pub fn library() -> &'static [TextArt] {
+/// The id suffix of a master: the large drawing that other sizes of a picture are made from.
+const MASTER: &str = "-master";
+
+/// The pieces built into the program, and apart from them their masters.
+fn built_in() -> &'static (Vec<TextArt>, Vec<TextArt>) {
     static FILES: &[&str] = include!(concat!(env!("OUT_DIR"), "/art.rs"));
-    static LIBRARY: LazyLock<Vec<TextArt>> = LazyLock::new(|| {
+    static LIBRARY: LazyLock<(Vec<TextArt>, Vec<TextArt>)> = LazyLock::new(|| {
         let parse = |file: &&str| serde_json::from_str(file).expect("art that the tests load");
-        FILES.iter().map(parse).collect()
+        let all = FILES.iter().map(parse);
+        all.partition(|a: &TextArt| !a.id.as_str().ends_with(MASTER))
     });
     &LIBRARY
+}
+
+/// The pieces built into the program that can be picked.
+pub fn library() -> &'static [TextArt] {
+    &built_in().0
+}
+
+/// The master drawing of the picture that the piece `id` is a size of.
+pub fn master_of(id: &ArtId) -> Option<&'static TextArt> {
+    let id = id.as_str();
+    let subject = ["-small", "-large", "-full"]
+        .iter()
+        .find_map(|end| id.strip_suffix(end));
+    let masters = &built_in().1;
+    [Some(id), subject].into_iter().flatten().find_map(|name| {
+        let master = format!("{name}{MASTER}");
+        masters.iter().find(|a| a.id.as_str() == master)
+    })
+}
+
+/// The drawing that other sizes of `art` are made from: its master, or the widest piece of the
+/// same name that falls back to it, through `own` art and the library.
+pub fn largest<'a>(art: &'a TextArt, own: &'a [TextArt]) -> &'a TextArt {
+    if let Some(master) = master_of(&art.id) {
+        return master;
+    }
+    let mut widest = art;
+    // The count is for a settings file edited into a circle.
+    for _ in 0..8 {
+        let wider = own.iter().chain(library()).find(|a| {
+            a.fallback.as_ref() == Some(&widest.id)
+                && a.name == widest.name
+                && a.columns > widest.columns
+        });
+        let Some(wider) = wider else {
+            break;
+        };
+        widest = wider;
+    }
+    widest
+}
+
+/// The frames made so far of one drawing at one size.
+struct Made {
+    of: TextArt,
+    size: Cells,
+    frames: Vec<Option<Arc<TextArt>>>,
+}
+
+/// Sizes kept, the newest last: enough for the pictures of a template and the sizes a drag has just
+/// passed.
+const KEPT: usize = 24;
+
+static MADE: Mutex<Vec<Made>> = Mutex::new(Vec::new());
+/// Drawings made from a picture's source, which are sharper than [`resized`] can make them.
+static SHARP: Mutex<Vec<(TextArt, Arc<TextArt>)>> = Mutex::new(Vec::new());
+
+fn held<T>(lock: &'static Mutex<T>) -> std::sync::MutexGuard<'static, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Shows `sharp` wherever `of` is wanted at the size of `sharp`, from now on.
+pub fn offer(of: &TextArt, sharp: TextArt) {
+    let mut all = held(&SHARP);
+    all.retain(|(o, s)| o != of || s.cells() != sharp.cells());
+    if all.len() >= KEPT {
+        all.remove(0);
+    }
+    all.push((of.clone(), Arc::new(sharp)));
+}
+
+/// Whether [`offer`] was given a drawing of `of` at `size`.
+pub fn offered(of: &TextArt, size: Cells) -> bool {
+    held(&SHARP)
+        .iter()
+        .any(|(o, s)| o == of && s.cells() == size.cells())
+}
+
+/// The frame of `of` at `size` that shows `ms` milliseconds after the start, as a drawing of one
+/// frame. Each is made once, so that playing moving art costs nothing after its first round.
+pub fn drawn(of: &TextArt, size: Cells, ms: u64) -> Arc<TextArt> {
+    let sharp = held(&SHARP)
+        .iter()
+        .find(|(o, s)| o == of && s.cells() == size.cells())
+        .map(|(_, s)| Arc::clone(s));
+    if let Some(sharp) = sharp {
+        return sharp;
+    }
+    let index = of.frame_index(ms);
+    let mut all = held(&MADE);
+    let at = match all.iter().position(|m| m.size == size && &m.of == of) {
+        Some(at) => at,
+        None => {
+            if all.len() >= KEPT {
+                all.remove(0);
+            }
+            all.push(Made {
+                of: of.clone(),
+                size,
+                frames: vec![None; of.frames.len() + 1],
+            });
+            all.len() - 1
+        }
+    };
+    let frame = all[at].frames[index].get_or_insert_with(|| {
+        let (lines, roles) = resize::resized_frame(of, size, index);
+        Arc::new(TextArt {
+            columns: size.columns,
+            rows: size.rows,
+            lines,
+            roles,
+            frame_ms: 0,
+            frames: Vec::new(),
+            id: of.id.clone(),
+            name: of.name.clone(),
+            fallback: None,
+            note: String::new(),
+            techniques: of.techniques.clone(),
+            ..*of
+        })
+    });
+    Arc::clone(frame)
 }

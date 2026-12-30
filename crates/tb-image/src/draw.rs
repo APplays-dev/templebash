@@ -216,6 +216,15 @@ fn code(rgb: [f32; 3], ink: f32, paint: Paint) -> char {
     }
 }
 
+/// The picture without its background and empty margins. `None` when nothing is left.
+pub(crate) fn prepare(mut picture: RgbaImage) -> Option<RgbaImage> {
+    if picture.width() == 0 || picture.height() == 0 {
+        return None;
+    }
+    clear_backdrop(&mut picture);
+    crop(&picture)
+}
+
 /// The picture `width` cells across, or narrower where it would be too tall.
 fn piece(picture: &RgbaImage, tones: &Tones, options: &Options, width: u16) -> TextArt {
     let ratio = picture.height() as f32 / picture.width() as f32 / 2.0;
@@ -225,7 +234,11 @@ fn piece(picture: &RgbaImage, tones: &Tones, options: &Options, width: u16) -> T
         rows = f32::from(MAX_ROWS);
         columns = (rows / ratio).round().clamp(1.0, f32::from(width)) as u16;
     }
-    let rows = rows as u16;
+    grid(picture, tones, options, columns, rows as u16)
+}
+
+/// The picture stretched over `columns` by `rows` cells.
+fn grid(picture: &RgbaImage, tones: &Tones, options: &Options, columns: u16, rows: u16) -> TextArt {
     let threshold = (f32::from(options.threshold.min(95)) / 100.0).max(0.05);
     let grid = (u32::from(columns) * 2, u32::from(rows) * 4);
 
@@ -311,17 +324,19 @@ fn blank(art: &TextArt) -> bool {
     art.lines.iter().all(|l| l.trim().is_empty())
 }
 
+/// A prepared picture at exactly `columns` by `rows` cells.
+pub(crate) fn sized(picture: &RgbaImage, options: &Options, columns: u16, rows: u16) -> TextArt {
+    let tones = Tones::of(picture, options);
+    grid(picture, &tones, options, columns.max(1), rows.max(1))
+}
+
 pub(crate) fn pieces(
-    mut picture: RgbaImage,
+    picture: RgbaImage,
     id: &str,
     name: &str,
     options: &Options,
 ) -> Result<Vec<TextArt>, ImageError> {
-    if picture.width() == 0 || picture.height() == 0 {
-        return Err(ImageError::Blank);
-    }
-    clear_backdrop(&mut picture);
-    let picture = crop(&picture).ok_or(ImageError::Blank)?;
+    let picture = prepare(picture).ok_or(ImageError::Blank)?;
     let tones = Tones::of(&picture, options);
     let width = options.width.clamp(MIN_WIDTH, MAX_WIDTH);
 

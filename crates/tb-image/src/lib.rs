@@ -3,9 +3,12 @@
 
 mod draw;
 mod raster;
+mod source;
 mod svg;
 
 use std::panic;
+
+pub use source::{Source, keep};
 
 use image::RgbaImage;
 use tb_core::art::{MAX_PICTURE_WIDTH, MIN_PICTURE_WIDTH, TextArt};
@@ -113,7 +116,11 @@ pub fn convert(
     name: &str,
     options: &Options,
 ) -> Result<Vec<TextArt>, ImageError> {
-    // A decoder that panics on a crafted file must not take the program with it.
-    panic::catch_unwind(|| draw::pieces(load(bytes)?, id, name, options))
+    guarded(|| draw::pieces(load(bytes)?, id, name, options))
+}
+
+/// A decoder that panics on a crafted file must not take the program with it.
+fn guarded<T>(work: impl FnOnce() -> Result<T, ImageError>) -> Result<T, ImageError> {
+    panic::catch_unwind(panic::AssertUnwindSafe(work))
         .unwrap_or_else(|_| Err(ImageError::Damaged("it cannot be decoded".into())))
 }

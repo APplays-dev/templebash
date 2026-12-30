@@ -6,7 +6,7 @@ use tb_core::geom::GridSize;
 use tb_core::id::PieceId;
 use tb_core::settings::Settings;
 use tb_core::template::{
-    Anchor, ArtColor, ArtSource, BoxLine, Charset, Crop, LayoutMode, LineStyle, LineValue,
+    Anchor, ArtColor, ArtSize, ArtSource, BoxLine, Charset, Crop, LayoutMode, LineStyle, LineValue,
     MAX_LAYOUT_WIDTH_PX, MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_X, MAX_PIECE_Y, MAX_PIECES,
     MIN_LAYOUT_WIDTH_PX, Piece, PieceKind, STACK_COLUMNS, SizeClass, StackAlign, Template, TextBox,
 };
@@ -28,7 +28,7 @@ pub struct State {
     selected: Option<PieceId>,
     /// Which of [`SIZES`].
     size: usize,
-    drag: Option<layout_canvas::Drag>,
+    pub(crate) drag: Option<layout_canvas::Drag>,
     /// The canvas crops the picked picture.
     cropping: bool,
     /// What the list of art is narrowed to.
@@ -101,15 +101,17 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
         kit::hint(
             ui,
             if crops {
-                "Cropping: drag an edge of the picture to cut it, drag the picture to choose the \
-                 part that shows. With the keyboard: arrows move the picture, Shift and arrows its \
-                 right and bottom edge."
+                "Cropping: drag an edge or corner of the picture to cut it, drag the picture to \
+                 choose the part that shows. With the keyboard: arrows move the picture, Shift and \
+                 arrows its right and bottom edge."
             } else if stacked {
-                "The pieces are in one column, in the order of the list below, so dragging is off."
+                "The pieces are in one column, in the order of the list below, so moving is off. \
+                 A picture can still be resized and cropped."
             } else {
-                "Drag a piece to move it, drag its right or bottom edge to resize it. With the \
-                 keyboard: Tab to a piece, arrows move it, Shift and arrows resize it, Delete \
-                 removes it. The number fields below do the same."
+                "Drag a piece to move it, drag an edge or corner to resize it; a picture keeps its \
+                 proportions at a corner unless Shift is held. With the keyboard: Tab to a piece, \
+                 arrows move it, Shift and arrows resize it, Delete removes it. The number fields \
+                 below do the same."
             },
         );
     });
@@ -321,6 +323,7 @@ fn pieces(
             charset: Charset::Ascii,
             color: ArtColor::Theme,
             crop: Crop::default(),
+            size: None,
         };
         for (label, kind, width) in [("Add a text box", new_box(), 46), ("Add art", art, 36)] {
             if kit::button_if(ui, room, label).clicked() {
@@ -370,6 +373,13 @@ fn selected_piece(
     out: &mut Vec<Request>,
 ) {
     let mut next = piece.clone();
+    // The part of the picture that shows, at the size it is drawn at.
+    let part = |kind: &PieceKind| match kind {
+        PieceKind::Art {
+            source, crop, size, ..
+        } => layout_canvas::cells(settings, source, *size).map(|(_, at)| crop.of(at)),
+        PieceKind::Text(_) => None,
+    };
     kit::group(ui, &format!("\"{}\"", name(template, piece)), |ui| {
         kit::switch(ui, &mut next.visible, "Show");
         let art = matches!(piece.kind, PieceKind::Art { .. });
@@ -378,23 +388,42 @@ fn selected_piece(
             number(ui, "Row", &mut next.y, 0..=MAX_PIECE_Y, true);
         });
         ui.horizontal_wrapped(|ui| {
-            number(
-                ui,
-                "Width",
-                &mut next.width,
-                if art { 1 } else { 10 }..=MAX_PIECE_WIDTH,
-                !art,
-            );
-            let height = if art { "Height" } else { "Min height" };
-            number(ui, height, &mut next.height, 0..=MAX_PIECE_HEIGHT, !art);
+            let Some(shown) = part(&next.kind) else {
+                let width = &mut next.width;
+                number(ui, "Width", width, 10..=MAX_PIECE_WIDTH, !art);
+                number(
+                    ui,
+                    "Min height",
+                    &mut next.height,
+                    0..=MAX_PIECE_HEIGHT,
+                    !art,
+                );
+                return;
+            };
+            let mut wanted = shown;
+            let columns = ArtSize::MIN_COLUMNS..=MAX_PIECE_WIDTH;
+            number(ui, "Width", &mut wanted.cols, columns, true);
+            let rows = ArtSize::MIN_ROWS..=MAX_PIECE_HEIGHT;
+            number(ui, "Height", &mut wanted.rows, rows, true);
+            if wanted != shown {
+                layout_canvas::resize(settings, &mut next.kind, shown, wanted);
+            }
         });
         match &mut next.kind {
             PieceKind::Art {
                 source,
                 color,
                 crop,
+                size,
                 ..
             } => {
+                if let Some((own, at)) = layout_canvas::cells(settings, source, *size) {
+                    let resized = size.is_some();
+                    if kit::button_if(ui, resized, "Original size").clicked() {
+                        *crop = crop.scaled(at, own);
+                        *size = None;
+                    }
+                }
                 if let Some(art) = screen::art_of(settings, source) {
                     let sizes = layout_art::sizes(settings, art);
                     if sizes.len() > 1 {
@@ -405,6 +434,10 @@ fn selected_piece(
                                 if kit::choice(ui, each.id == art.id, &label).clicked()
                                     && each.id != art.id
                                 {
+                                    // From the cells of the size that was chosen.
+                                    let at = size.map_or(art.cells(), ArtSize::cells);
+                                    *crop = crop.scaled(at, art.cells());
+                                    *size = None;
                                     *crop = art.crop_in(*crop, each);
                                     *source = ArtSource::Piece(each.id.clone());
                                 }
@@ -414,11 +447,11 @@ fn selected_piece(
                 }
                 kit::hint(
                     ui,
-                    "Art is shown at the size it was drawn in, or a smaller one where the window \
-                     is too narrow. Pick another piece or size to resize it.",
+                    "A picture of your own size shrinks in proportion where the window is too \
+                     small. Art you have not resized gives way to a smaller drawing.",
                 );
-                if let Some(art) = screen::art_of(settings, source) {
-                    crop_fields(ui, crop, art.cells());
+                if let Some((_, at)) = layout_canvas::cells(settings, source, *size) {
+                    crop_fields(ui, crop, at);
                 }
                 kit::row(ui, "Colour", |ui| art_color(ui, color));
                 let filter = &mut page.layout.filter;
@@ -426,6 +459,7 @@ fn selected_piece(
                 if let Some(picked) = layout_art::art_picker(ui, settings, source, filter, typing) {
                     *source = picked;
                     *crop = Crop::default();
+                    *size = None;
                 }
             }
             PieceKind::Text(_) => kit::hint(
@@ -436,11 +470,9 @@ fn selected_piece(
         }
     });
     // A piece of another size says so, for the boxes that touch it.
-    if let PieceKind::Art { source, crop, .. } = &next.kind
-        && next.kind != piece.kind
-        && let Some(art) = screen::art_of(settings, source)
+    if next.kind != piece.kind
+        && let Some(part) = part(&next.kind)
     {
-        let part = crop.of(art.cells());
         (next.width, next.height) = (part.cols, part.rows);
     }
     if &next != piece {

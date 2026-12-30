@@ -9,6 +9,7 @@ mod edit;
 mod file;
 mod lock;
 mod newer;
+mod pictures;
 mod theme_file;
 
 use std::collections::VecDeque;
@@ -25,6 +26,7 @@ use tb_core::settings::Settings;
 use crate::edit::State;
 use crate::newer::Kept;
 
+pub use crate::pictures::{keep_picture, kept_picture, picture_key};
 pub use crate::theme_file::{export_theme, import_theme};
 
 /// The most changes that can be undone.
@@ -88,6 +90,8 @@ pub struct Store {
     /// The key and time of the newest undo step, while more may join it.
     last: Option<(String, Duration)>,
     keep_off: Option<&'static str>,
+    /// Kept pictures that were deleted.
+    shelf: pictures::Shelf,
 }
 
 /// An undo step: the settings before and after what this store did.
@@ -119,6 +123,7 @@ impl Store {
             redo: Vec::new(),
             last: None,
             keep_off: loaded.keep_off,
+            shelf: pictures::Shelf::default(),
         };
         (store, loaded.problem)
     }
@@ -137,6 +142,7 @@ impl Store {
             redo: Vec::new(),
             last: None,
             keep_off: None,
+            shelf: pictures::Shelf::default(),
         }
     }
 
@@ -169,6 +175,10 @@ impl Store {
             self.save(&next)?;
         }
         let before = std::mem::replace(&mut self.state, next);
+        // While the file must not be written it still names the pictures.
+        if closed.is_none() {
+            self.follow(&before);
+        }
         let done = closed.map_or(Ok(applied.clone()), |why| Err(refused(why)));
         // Having been set up is not something to undo.
         if matches!(change, Change::SetSetupDone(_)) {
@@ -211,7 +221,10 @@ impl Store {
         if closed.is_none() {
             self.save(&next)?;
         }
-        self.state = next;
+        let before = std::mem::replace(&mut self.state, next);
+        if closed.is_none() {
+            self.follow(&before);
+        }
         self.last = None;
         self.redo.extend(self.undo.pop_back());
         closed.map_or(Ok(true), |why| Err(refused(why)))
@@ -231,7 +244,10 @@ impl Store {
         if closed.is_none() {
             self.save(&next)?;
         }
-        self.state = next;
+        let before = std::mem::replace(&mut self.state, next);
+        if closed.is_none() {
+            self.follow(&before);
+        }
         self.last = None;
         self.undo.extend(self.redo.pop());
         closed.map_or(Ok(true), |why| Err(refused(why)))
@@ -253,6 +269,14 @@ impl Store {
             Arc::make_mut(&mut next.settings).setup_done = setup_done;
         }
         next
+    }
+
+    /// Deletes or brings back kept pictures after the settings changed from `before`.
+    fn follow(&mut self, before: &State) {
+        if let Some(path) = &self.path {
+            self.shelf
+                .follow(path, &before.settings, &self.state.settings);
+        }
     }
 
     fn lock(&self) -> Option<lock::Lock> {

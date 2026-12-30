@@ -39,7 +39,9 @@ A start screen has a wide, a medium and a small size, for windows and splits of 
 
 The built-in templates stand at the left edge of the window. In **Layout**, **In a wide window** puts a start screen at the left, in the middle, or spreads it out.
 
-To crop a picture, select it in **Layout** and turn on **Crop the picture**. Drag an edge to cut it, or drag the picture to choose the part that shows. **Show the whole picture** brings it all back.
+To crop a picture, select it in **Layout** and turn on **Crop the picture**. Drag an edge or corner to cut it, or drag the picture to choose the part that shows. **Show the whole picture** brings it all back.
+
+To resize a picture, select it and drag an edge or corner; a corner keeps the proportions unless Shift is held. **Width** and **Height** do the same, and **Original size** goes back.
 
 <p align="center">
   <img src="images/layout-editor.png" width="800" alt="The Layout page of Settings with the start screen as pieces you can drag, the temple art selected">

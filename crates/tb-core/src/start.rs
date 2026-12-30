@@ -2,15 +2,16 @@
 //! template, drawn where [`crate::layout`] puts them.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::art::{self, TextArt};
 use crate::color::ColorRole;
 use crate::geom::GridSize;
-use crate::id::ArtId;
+use crate::id::{ArtId, PieceId};
 use crate::layout::{self, Placed};
 use crate::template::{
-    ArtColor, ArtSource, Crop, Field, Fill, LineStyle, LineValue, Piece, PieceKind, SizeClass,
-    StackAlign, Template, TextAlign, TextBox,
+    ArtColor, ArtSize, ArtSource, Crop, Field, Fill, LineStyle, LineValue, Piece, PieceKind,
+    SizeClass, StackAlign, Template, TextAlign, TextBox,
 };
 
 /// The second cell of a wide character.
@@ -182,6 +183,52 @@ impl Screen<'_> {
     }
 }
 
+/// The size a picture of the user's chosen `size` is drawn at in `width` columns and `rows` rows,
+/// and its crop there: the same proportions, smaller where it does not fit. `None` where not even
+/// the smallest picture does.
+pub fn fit(size: ArtSize, crop: Crop, width: u16, rows: u16) -> Option<(ArtSize, Crop)> {
+    let size = ArtSize::new(size.columns, size.rows);
+    let part = crop.of(size.cells());
+    // The prompt and the line before it stay on the screen (BR-start-03).
+    let rows = rows.saturating_sub(2);
+    if part.cols <= width && part.rows <= rows {
+        return Some((size, crop.within(size.cells())));
+    }
+    let shrink = (f32::from(width) / f32::from(part.cols.max(1)))
+        .min(f32::from(rows) / f32::from(part.rows.max(1)));
+    let less = |v: u16| (f32::from(v) * shrink).floor() as u16;
+    let (mut columns, mut lines) = (less(size.columns), less(size.rows));
+    loop {
+        if columns < ArtSize::MIN_COLUMNS || lines < ArtSize::MIN_ROWS {
+            return None;
+        }
+        let next = ArtSize::new(columns, lines);
+        let cut = crop.scaled(size.cells(), next.cells());
+        let part = cut.of(next.cells());
+        if part.cols <= width && part.rows <= rows {
+            return Some((next, cut));
+        }
+        // Rounding the crop can leave one column or row too many.
+        columns -= u16::from(part.cols > width);
+        lines -= u16::from(part.rows > rows);
+    }
+}
+
+/// `whole` at `size`, as the frame that shows at `ms` milliseconds: `whole` itself at its own size,
+/// else drawn from the largest drawing of the same picture.
+fn at_size<'a>(screen: &Screen<'a>, whole: &'a TextArt, size: ArtSize, ms: u64) -> Arc<TextArt> {
+    if size.cells() == whole.cells() {
+        let (lines, roles) = whole.at(ms);
+        return Arc::new(TextArt {
+            lines: lines.to_vec(),
+            roles: roles.to_vec(),
+            frames: Vec::new(),
+            ..whole.clone()
+        });
+    }
+    art::drawn(art::largest(whole, screen.own_art), size, ms)
+}
+
 /// How long the quickest moving art of `template` shows a frame, in milliseconds, its smaller
 /// versions and every size of the template counted. `None` when nothing in it moves.
 pub fn pace(template: &Template, theme_art: &ArtId, own_art: &[TextArt]) -> Option<u16> {
@@ -191,10 +238,14 @@ pub fn pace(template: &Template, theme_art: &ArtId, own_art: &[TextArt]) -> Opti
     let shown = pieces
         .chain(&template.pieces)
         .filter_map(|piece| match &piece.kind {
-            PieceKind::Art { source, .. } if piece.visible => find(match source {
-                ArtSource::Theme => theme_art,
-                ArtSource::Piece(id) => id,
-            }),
+            PieceKind::Art { source, size, .. } if piece.visible => {
+                let art = find(match source {
+                    ArtSource::Theme => theme_art,
+                    ArtSource::Piece(id) => id,
+                })?;
+                // A picture of another size is drawn from its largest drawing.
+                Some(size.map_or(art, |_| art::largest(art, own_art)))
+            }
             _ => None,
         });
     shown
@@ -212,25 +263,49 @@ pub fn pace(template: &Template, theme_art: &ArtId, own_art: &[TextArt]) -> Opti
 /// cropped it: art that is wider or taller than the view is replaced by its smaller version, or left
 /// out.
 pub fn compose(screen: &Screen<'_>) -> Canvas {
-    let mut smaller = HashMap::new();
+    let mut less = Less::default();
     loop {
-        let (canvas, used) = draw(screen, &smaller);
-        if canvas.rows.len() + 2 <= usize::from(screen.rows) || smaller.len() > 8 {
+        let (canvas, used) = draw(screen, &less);
+        let over = (canvas.rows.len() + 2).saturating_sub(usize::from(screen.rows));
+        if over == 0 || less.smaller.len() + less.rows.len() > 8 {
             return canvas;
         }
-        let next = used.iter().find_map(|id| {
-            let fallback = screen.art(id)?.fallback.clone()?;
-            (!smaller.contains_key(id)).then(|| (id.clone(), fallback))
+        let next = used.iter().any(|used| match used {
+            Drawn::Version(id) => screen
+                .art(id)
+                .and_then(|art| art.fallback.clone())
+                .filter(|_| !less.smaller.contains_key(id))
+                .is_some_and(|fallback| less.smaller.insert(id.clone(), fallback).is_none()),
+            Drawn::Sized(piece, rows) => {
+                let over = u16::try_from(over).unwrap_or(u16::MAX);
+                let fewer = rows.saturating_sub(over).max(ArtSize::MIN_ROWS);
+                fewer < *rows
+                    && !less.rows.contains_key(piece)
+                    && less.rows.insert(piece.clone(), fewer).is_none()
+            }
         });
-        let Some((id, fallback)) = next else {
+        if !next {
             return canvas;
-        };
-        smaller.insert(id, fallback);
+        }
     }
 }
 
-/// One pass, with some pieces of art replaced. Also returns the art it drew.
-fn draw(screen: &Screen<'_>, smaller: &HashMap<ArtId, ArtId>) -> (Canvas, Vec<ArtId>) {
+/// What gives way so that the screen fits: pieces of art shown in their smaller version, and
+/// pictures with a size of their own held to fewer rows.
+#[derive(Default)]
+struct Less {
+    smaller: HashMap<ArtId, ArtId>,
+    rows: HashMap<PieceId, u16>,
+}
+
+/// A piece of art as a pass drew it.
+enum Drawn {
+    Version(ArtId),
+    Sized(PieceId, u16),
+}
+
+/// One pass. Also returns the art it drew.
+fn draw(screen: &Screen<'_>, less: &Less) -> (Canvas, Vec<Drawn>) {
     let template = screen.template;
     let arranged = template.at(SizeClass::of(screen.columns));
     let area = layout::area(arranged.layout, screen.columns, screen.cell_width);
@@ -246,19 +321,29 @@ fn draw(screen: &Screen<'_>, smaller: &HashMap<ArtId, ArtId>) -> (Canvas, Vec<Ar
                     source,
                     color,
                     crop,
+                    size,
                     ..
                 } => {
                     let whole = match source {
                         ArtSource::Theme => screen.theme_art,
                         ArtSource::Piece(id) => id,
                     };
-                    let mut id = whole;
-                    for _ in 0..8 {
-                        id = smaller.get(id).unwrap_or(id);
+                    if let Some(size) = *size {
+                        let whole = screen.art(whole)?;
+                        let rows = less.rows.get(&piece.id).map_or(screen.rows, |r| r + 2);
+                        let (size, crop) = fit(size, *crop, width, rows)?;
+                        used.push(Drawn::Sized(piece.id.clone(), crop.of(size.cells()).rows));
+                        let art = at_size(screen, whole, size, screen.time_ms);
+                        picture(&art, *color, crop, 0)
+                    } else {
+                        let mut id = whole;
+                        for _ in 0..8 {
+                            id = less.smaller.get(id).unwrap_or(id);
+                        }
+                        let (art, crop) = screen.fitting(id, whole, *crop, width)?;
+                        used.push(Drawn::Version(art.id.clone()));
+                        picture(art, *color, crop, screen.time_ms)
                     }
-                    let (art, crop) = screen.fitting(id, whole, *crop, width)?;
-                    used.push(art.id.clone());
-                    picture(art, *color, crop, screen.time_ms)
                 }
                 PieceKind::Text(text) => {
                     let centred = area.stacked

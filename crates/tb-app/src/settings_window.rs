@@ -23,6 +23,7 @@ use crate::keys;
 use crate::setup;
 
 mod art_import;
+mod art_source;
 mod system;
 
 /// The largest theme file that is read; the store refuses anything over 64 KiB.
@@ -62,6 +63,8 @@ pub struct SettingsWindow {
     environment: Environment,
     /// A look at the system that has not answered yet.
     looking: Option<system::Look>,
+    /// Whether settings have been taken on since the window was made.
+    shown: bool,
 }
 
 impl SettingsWindow {
@@ -85,11 +88,17 @@ impl SettingsWindow {
             art: art_import::Importer::default(),
             environment,
             looking: None,
+            shown: false,
         }
     }
 
     /// Takes on settings that changed here, in another window or by zooming.
     pub fn sync(&mut self, settings: Arc<Settings>, history: History) {
+        // The app calls this before the first start screen of a window.
+        if let Err(message) = self.art.follow(&settings, !self.shown) {
+            self.ui.say(message, true);
+        }
+        self.shown = true;
         self.settings = settings;
         self.history = history;
     }
@@ -290,7 +299,7 @@ impl SettingsWindow {
             let at = Instant::now() + Duration::from_millis(200);
             *again = Some(again.map_or(at, |a| a.min(at)));
         }
-        self.art.poll(&mut self.ui, again);
+        self.art.poll(&mut self.ui, &self.settings, again);
         true
     }
 

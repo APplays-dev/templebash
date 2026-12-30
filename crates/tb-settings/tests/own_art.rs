@@ -43,6 +43,7 @@ fn layout_of(own_art: Vec<art::TextArt>, shown: &str) -> Vec<String> {
             charset: Charset::Ascii,
             color: ArtColor::Theme,
             crop: Crop::default(),
+            size: None,
         },
     };
     let template = Template {

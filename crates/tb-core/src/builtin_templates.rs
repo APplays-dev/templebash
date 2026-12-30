@@ -897,6 +897,7 @@ fn art_piece(source: ArtSource, color: ArtColor, at: (u16, u16), size: (u16, u16
             charset: Charset::Ascii,
             color,
             crop: Crop::default(),
+            size: None,
         },
     }
 }

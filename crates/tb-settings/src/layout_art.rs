@@ -89,6 +89,7 @@ pub fn drawing(ui: &mut Ui, settings: &Settings, art: &TextArt) {
                 charset: Charset::Ascii,
                 color: ArtColor::Theme,
                 crop: Crop::default(),
+                size: None,
             },
         }],
     );
