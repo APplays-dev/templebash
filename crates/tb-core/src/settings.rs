@@ -9,7 +9,7 @@ use crate::art::TextArt;
 use crate::builtin;
 use crate::color::ColorRole;
 use crate::id::{TemplateId, ThemeId};
-use crate::template::{LineStyle, Template};
+use crate::template::{LineStyle, PerSize, Template};
 use crate::theme::{CursorStyle, Theme};
 
 /// Goes up when something in the file changes its meaning or shape, or gains a field that older
@@ -31,6 +31,7 @@ pub struct CursorSettings {
     pub speed: f32,
     /// No animation when the system asks for reduced motion.
     pub respect_reduced_motion: bool,
+    pub effect: CursorEffect,
 }
 
 impl Default for CursorSettings {
@@ -39,8 +40,21 @@ impl Default for CursorSettings {
             style: CursorStyle::default(),
             speed: 1.0,
             respect_reduced_motion: true,
+            effect: CursorEffect::default(),
         }
     }
+}
+
+/// What the cursor leaves behind when it moves. Any but `None` replaces glide and trail (BH-term-18).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CursorEffect {
+    None,
+    #[default]
+    Sweep,
+    Fire,
+    Ice,
+    Forest,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,6 +95,45 @@ impl Default for PaneStyle {
     }
 }
 
+/// How the list of what can come next is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ListStyle {
+    /// A box at the cursor.
+    Popover,
+    /// A table over the full width, directly below the line.
+    Strip,
+    Off,
+}
+
+impl Default for PerSize<ListStyle> {
+    fn default() -> Self {
+        Self {
+            wide: ListStyle::Popover,
+            medium: ListStyle::Popover,
+            small: ListStyle::Strip,
+        }
+    }
+}
+
+/// What is offered while a command is typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Suggestions {
+    /// The rest of the command, in gray after the cursor.
+    pub ghost: bool,
+    pub list: PerSize<ListStyle>,
+}
+
+impl Default for Suggestions {
+    fn default() -> Self {
+        Self {
+            ghost: true,
+            list: PerSize::default(),
+        }
+    }
+}
+
 /// The shell a new view runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -107,6 +160,11 @@ pub struct Settings {
     pub window: WindowSettings,
     pub panes: PaneStyle,
     pub shell: ShellChoice,
+    pub suggestions: Suggestions,
+    /// Clearing the screen leaves the start screen and clears what is below it.
+    pub clear_keeps_start_screen: bool,
+    /// A banner that the shell's own files print before the first prompt is taken off the screen.
+    pub hide_startup_output: bool,
     pub shortcuts: Vec<Shortcut>,
     pub setup_done: bool,
     /// The user's own themes. Built-ins are never stored.
@@ -129,6 +187,9 @@ impl Default for Settings {
             window: WindowSettings::default(),
             panes: PaneStyle::default(),
             shell: ShellChoice::Default,
+            suggestions: Suggestions::default(),
+            clear_keeps_start_screen: true,
+            hide_startup_output: true,
             shortcuts: default_shortcuts(),
             setup_done: false,
             own_themes: Vec::new(),

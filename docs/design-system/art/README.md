@@ -36,7 +36,7 @@ art/
 |---|---|
 | `id` | unique, same as the file name, lower case with dashes |
 | `theme` | `daylight`, `midnight`, `organic`, `mars`, `forest`, or `neutral` (works in any theme) |
-| `size` | `small` (up to 36 x 12), `large` (about 60-80 x 18-24), `full` (about 100-110 x 26-32, fills the first view above the prompt) |
+| `size` | `small` (up to 36 x 12), `large` (about 60-80 x 18-24), `full` (about 100-110 x 26-32, fills the first view above the prompt). Masters are larger, see below |
 | `technique` | main method: `ascii-shading`, `braille`, `block-shading` or `line-drawing`. `techniques` lists every method used, the main one first |
 | `bg` | the background the piece was tuned for: `dark`, `light` or `any`. Tone-shaded pieces read inverted on the wrong one, so the app offers a piece first in its own theme |
 | `columns`, `rows` | the grid. Every entry of `lines` has exactly `columns` cells, and there are exactly `rows` of them |
@@ -79,6 +79,15 @@ the ten. Pieces for the Midnight theme avoid `b` and `c` (Midnight is neutral bl
 When the pane is narrower than `columns`, load `fallback` instead, and repeat while it is still too wide.
 A full piece falls back to a large or small piece of the same subject where one exists. There is no
 scaling: a piece is always shown at its own size, left aligned or centred as the start-screen layout says.
+
+## Masters
+
+A master is a large drawing of a picture, 150 to 170 columns by 40 to 48 rows, from which the app makes
+other sizes and crops. Its id is the picture's name without `-small`, `-large` or `-full`, then `-master`
+(`temple-master`, `ocean-wave-master`). It has the same `name` as the picture, its `fallback` is the widest
+smaller drawing of it, its `size` is `full` and it does not move. The library list and its search leave masters
+out. A master has more detail than the smaller drawings; it is not one of them blown up. They are in
+`tools/scenes_masters.py`.
 
 ## Adding a piece
 

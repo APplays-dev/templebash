@@ -275,6 +275,30 @@ impl Crop {
     }
 }
 
+/// The size a picture is drawn at, in cells, before it is cropped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ArtSize {
+    pub columns: u16,
+    pub rows: u16,
+}
+
+impl ArtSize {
+    pub const MIN_COLUMNS: u16 = 8;
+    pub const MIN_ROWS: u16 = 3;
+
+    /// Within the smallest picture and the largest piece.
+    pub fn new(columns: u16, rows: u16) -> Self {
+        Self {
+            columns: columns.clamp(Self::MIN_COLUMNS, MAX_PIECE_WIDTH),
+            rows: rows.clamp(Self::MIN_ROWS, MAX_PIECE_HEIGHT),
+        }
+    }
+
+    pub fn cells(self) -> GridSize {
+        GridSize::new(self.columns, self.rows)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PieceKind {
@@ -282,9 +306,13 @@ pub enum PieceKind {
         source: ArtSource,
         charset: Charset,
         color: ArtColor,
-        /// In cells of the piece that `source` names; a smaller version shows the same part.
+        /// In cells of the piece that `source` names, or of `size`; a smaller version shows the
+        /// same part.
         #[serde(default, skip_serializing_if = "Crop::is_none")]
         crop: Crop,
+        /// `None`: the size it was drawn in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<ArtSize>,
     },
     Text(TextBox),
 }
@@ -324,6 +352,28 @@ impl SizeClass {
             Self::Wide => DESIGN_COLUMNS,
             Self::Medium => 76,
             Self::Small => 44,
+        }
+    }
+}
+
+/// One value for each [`SizeClass`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    default,
+    bound(deserialize = "T: Deserialize<'de>, PerSize<T>: Default")
+)]
+pub struct PerSize<T> {
+    pub wide: T,
+    pub medium: T,
+    pub small: T,
+}
+
+impl<T> PerSize<T> {
+    pub fn get(&self, size: SizeClass) -> &T {
+        match size {
+            SizeClass::Wide => &self.wide,
+            SizeClass::Medium => &self.medium,
+            SizeClass::Small => &self.small,
         }
     }
 }
@@ -403,7 +453,8 @@ impl Template {
 
 /// A template as the settings file holds it. With every size automatic this is the 0.5.0 form. With
 /// an own size the mode is one that 0.4.0 to 0.5.0 do not know, so that they leave the whole
-/// template alone and write it back as it was. An anchor or a crop does the same for 0.6.0.
+/// template alone and write it back as it was. An anchor or a crop does the same for 0.6.0, and a
+/// picture size for 1.0.0-beta.1.
 #[derive(Serialize, Deserialize)]
 struct TemplateFile {
     id: TemplateId,
@@ -441,6 +492,8 @@ enum FileMode {
     BySize,
     /// Some size has an [`Anchor`] or a [`Crop`].
     Anchored,
+    /// Some picture has an [`ArtSize`].
+    Sized,
 }
 
 impl From<TemplateFile> for Template {
@@ -449,7 +502,9 @@ impl From<TemplateFile> for Template {
             FileMode::Responsive => LayoutMode::Responsive,
             FileMode::MaxWidth => LayoutMode::MaxWidth,
             FileMode::Stacked => LayoutMode::Stacked,
-            FileMode::BySize | FileMode::Anchored => file.layout.wide_mode.unwrap_or_default(),
+            FileMode::BySize | FileMode::Anchored | FileMode::Sized => {
+                file.layout.wide_mode.unwrap_or_default()
+            }
         };
         Self {
             id: file.id,
@@ -472,14 +527,18 @@ impl From<Template> for TemplateFile {
     fn from(template: Template) -> Self {
         let real = template.layout.mode;
         let cropped = |p: &Piece| matches!(&p.kind, PieceKind::Art { crop, .. } if !crop.is_none());
+        let sized = |p: &Piece| matches!(p.kind, PieceKind::Art { size: Some(_), .. });
         let own = [&template.medium, &template.small];
-        let anchored = own
-            .into_iter()
-            .flatten()
-            .map(|own| (&own.layout, &own.pieces))
-            .chain([(&template.layout, &template.pieces)])
+        let arranged = || {
+            let own = own.into_iter().flatten();
+            own.map(|own| (&own.layout, &own.pieces))
+                .chain([(&template.layout, &template.pieces)])
+        };
+        let anchored = arranged()
             .any(|(layout, pieces)| !layout.anchor.is_spread() || pieces.iter().any(cropped));
-        let (mode, wide_mode) = if anchored {
+        let (mode, wide_mode) = if arranged().any(|(_, pieces)| pieces.iter().any(sized)) {
+            (FileMode::Sized, Some(real))
+        } else if anchored {
             (FileMode::Anchored, Some(real))
         } else if template.medium.is_some() || template.small.is_some() {
             (FileMode::BySize, Some(real))

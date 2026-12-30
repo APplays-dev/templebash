@@ -33,6 +33,7 @@ impl Terminal {
             }
         }
         let _ = panes.select_tab(front);
+        self.refresh_all_suggestions();
         self.dirty = true;
     }
 
@@ -101,7 +102,10 @@ impl Terminal {
             size: GridSize::new(size.cols.max(2), size.rows.max(1)),
             scrollback_lines: SCROLLBACK,
         };
-        let shell = View::spawn(id, options, Arc::new(move || wake(id)));
+        let mut shell = View::spawn(id, options, Arc::new(move || wake(id)));
+        if let Ok(view) = &mut shell {
+            self.shell_files.apply(view);
+        }
         let session = Session {
             id,
             shell: shell.map_err(|error| error.to_string()),
@@ -111,6 +115,7 @@ impl Terminal {
             ended: None,
             report: None,
             running: None,
+            suggest: Default::default(),
         };
         self.tabs.sessions.insert(id, session);
         self.switched();

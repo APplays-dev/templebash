@@ -12,7 +12,7 @@
 
 templebash runs the shell that is already on your computer. Around it you get a start screen made of text art, a `/` command menu, and a Settings window for the parts you would otherwise edit by hand.
 
-**1.0.0-beta.1 is a beta.** The files are not signed. Automatic tests run on Linux, Windows and macOS, but Windows and macOS have not been tried by hand. Read the [known limits](docs/known-limits.md) before you rely on it.
+**1.0.0-beta.2 is a beta.** The files are not signed. Automatic tests run on Linux, Windows and macOS, but Windows and macOS have not been tried by hand. Read the [known limits](docs/known-limits.md) before you rely on it.
 
 ## Install
 
@@ -20,17 +20,19 @@ Download a file from the [releases page](https://github.com/imhasnainizhar/templ
 
 | System | File | To install |
 |---|---|---|
-| Debian and Ubuntu | `templebash_1.0.0-beta.1_amd64.deb` | `sudo apt install ./templebash_1.0.0-beta.1_amd64.deb` |
-| Other Linux, x86_64 | `templebash-1.0.0-beta.1-linux-x86_64.tar.gz` | Extract it and run `./install.sh`. |
-| Windows 10 22H2 or later | `templebash-1.0.0-beta.1-windows-x86_64-setup.exe` | Run it. For Linux commands, install [Git for Windows](https://git-scm.com/download/win) first. |
-| macOS 13 or later | `templebash-1.0.0-beta.1-macos-universal.dmg` | Open it and drag templebash onto **Applications**. |
+| Debian and Ubuntu | `templebash_1.0.0-beta.2_amd64.deb` | `sudo apt install ./templebash_1.0.0-beta.2_amd64.deb` |
+| Other Linux, x86_64 | `templebash-1.0.0-beta.2-linux-x86_64.tar.gz` | Extract it and run `./install.sh`. |
+| Windows 10 22H2 or later | `templebash-1.0.0-beta.2-windows-x86_64-setup.exe` | Run it. For Linux commands, install [Git for Windows](https://git-scm.com/download/win) first. |
+| macOS 13 or later | `templebash-1.0.0-beta.2-macos-universal.dmg` | Open it and drag templebash onto **Applications**. |
 
 Windows and macOS warn you the first time, because the files are not signed. [Install, check and remove](docs/install.md) shows how to check your download, open it anyway, run it without installing, and build it from source.
 
 ## What you can do
 
-- **Design the start screen.** Fifteen templates, each with a wide, a medium and a small size, a drag-and-drop editor, text art that moves, and your own images turned into characters.
+- **Design the start screen.** Nineteen templates, each with a wide, a medium and a small size, a drag-and-drop editor, text art that moves, and your own images turned into characters. Resize and crop any picture by dragging its edges and corners.
 - **Pick a theme.** Midnight, Daylight, Organic, Mars, Forest, Ocean, Dusk and Blossom, or a copy with your own colors.
+- **See suggestions while you type.** The rest of a command from your history in gray, and a list of what can come next.
+- **Choose a cursor effect.** Sweep, Fire, Ice or Forest.
 - **Split a tab** into views, each with its own shell.
 - **Type `/` on an empty prompt** for the command menu, or right-click.
 - **Manage your coding agents.** `/plugins`, `/mcp` and `/skills` open screens for Claude Code, Codex, Gemini CLI, Antigravity, Copilot CLI, Grok, Devin and Cursor. [Not every agent has all three](docs/guide.md#plugins-mcp-servers-and-skills-of-your-agents).

@@ -69,6 +69,8 @@ pub(crate) struct Opening {
     owed: bool,
     /// When to compose it once more.
     due: Option<Instant>,
+    /// Something has written into the block or cut it: it is left as it is, until a clear.
+    lost: bool,
 }
 
 impl Opening {
@@ -105,28 +107,15 @@ impl View {
             marks_commands: false,
             owed: false,
             due: None,
+            lost: false,
         });
     }
 
-    /// Gives the fixed colours of the opening block others, where it stands: each `(from, to)`.
-    /// Does nothing once a command has run.
+    /// Gives the fixed colours of the opening block others: each `(from, to)`. Where it stands,
+    /// until a command has run; a block composed again, such as after a clear, has them too.
     pub fn recolor_opening(&mut self, colors: &[(Rgb, Rgb)]) {
-        if !self.has_opening() {
-            return;
-        }
-        let grid = self.term.grid_mut();
-        let mut inside = false;
-        let mut wrapped = false;
-        for line in -(grid.history_size() as i32)..grid.screen_lines() as i32 {
-            let row = &mut grid[Line(line)];
-            inside = tagged(row) || (inside && wrapped);
-            wrapped = wraps(row);
-            if !inside {
-                continue;
-            }
-            for col in 0..grid.columns() {
-                recolor(&mut grid[Line(line)][Column(col)], colors);
-            }
+        if self.has_opening() {
+            self.paint_opening(colors);
         }
         if let Some(opening) = &mut self.opening {
             // The block's own colours stay the ones it is composed in.
@@ -143,13 +132,30 @@ impl View {
         }
     }
 
+    fn paint_opening(&mut self, colors: &[(Rgb, Rgb)]) {
+        let grid = self.term.grid_mut();
+        let mut inside = false;
+        let mut wrapped = false;
+        for line in -(grid.history_size() as i32)..grid.screen_lines() as i32 {
+            let row = &mut grid[Line(line)];
+            inside = tagged(row) || (inside && wrapped);
+            wrapped = wraps(row);
+            if !inside {
+                continue;
+            }
+            for col in 0..grid.columns() {
+                recolor(&mut grid[Line(line)][Column(col)], colors);
+            }
+        }
+    }
+
     /// Composes the block again for the space it has and puts what changed where it stands: the
     /// next frame of moving art. No row moves and the cursor stays, so a running program, ConPTY and
     /// the line being typed are not touched; a selection stays too.
     ///
     /// `None` when there is no whole block in sight to play. Else whether anything changed.
     pub fn play_opening(&mut self) -> Option<bool> {
-        let opening = self.opening.as_mut()?;
+        let opening = self.opening.as_mut().filter(|o| !o.lost)?;
         if self.term.mode().contains(TermMode::ALT_SCREEN) {
             return None;
         }
@@ -193,9 +199,10 @@ impl View {
         Some(changed)
     }
 
-    /// True while no command has run since the view opened with its block, and the block is whole.
+    /// True while no command has run since the view opened with its block or put it back after a
+    /// clear, and the block is whole.
     pub fn has_opening(&self) -> bool {
-        self.opening.as_ref().is_some_and(|o| !o.ran)
+        self.opening.as_ref().is_some_and(|o| !o.ran && !o.lost)
     }
 
     /// Draws another block in place of the one the view opened with, at once. Does nothing once a
@@ -229,7 +236,7 @@ impl View {
         }
         let history = self.term.grid().history_size();
         self.term.resize(size);
-        if cfg!(windows) || self.opening.is_none() {
+        if cfg!(windows) || self.opening.as_ref().is_none_or(|o| o.lost) {
             return;
         }
         self.undo_scroll(history);
@@ -316,17 +323,76 @@ impl View {
         if cfg!(windows) || self.term.mode().contains(TermMode::ALT_SCREEN) {
             return None;
         }
-        let opening = self.opening.as_ref()?;
+        let opening = self.opening.as_mut().filter(|o| !o.lost)?;
         let grid = self.term.grid();
         let rows = block_rows(grid);
         // With no rows there is no telling whether a command has cleared the screen since.
         if block_text(grid, rows) != opening.drawn || (opening.ran && rows == 0) {
-            self.opening = None;
+            opening.lost = true;
             return None;
         }
         let history = grid.history_size();
         let on_screen = rows > history || (rows == 0 && history == 0);
         (on_screen && self.cursor_in_history().0 >= rows).then_some(rows)
+    }
+
+    /// True when the view opened with a block that shows something.
+    pub(crate) fn opens_with_block(&self) -> bool {
+        self.opening.as_ref().is_some_and(|o| !o.drawn.is_empty())
+    }
+
+    /// How many rows the block takes, when it stands whole at the top of the scrollback.
+    pub(crate) fn standing_block(&self) -> Option<usize> {
+        let opening = self.opening.as_ref().filter(|o| !o.lost)?;
+        let grid = self.term.grid();
+        let rows = block_rows(grid);
+        (block_text(grid, rows) == opening.drawn).then_some(rows)
+    }
+
+    /// Takes the first `rows` rows of the scrollback and screen away and moves the rest up: what
+    /// [`Self::lay_again`] does for a view without a block.
+    pub(crate) fn remove_top(&mut self, rows: usize) -> bool {
+        if cfg!(windows) || self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return false;
+        }
+        self.replace_top(rows, Vec::new(), false);
+        self.term.selection = None;
+        true
+    }
+
+    /// Composes the block afresh and puts it in place of the first `over` rows of the scrollback
+    /// and screen, to stand above a prompt of `prompt` rows. False when nothing changed: on
+    /// Windows, without a block, or, with `must_fit`, when the view is too low for both.
+    pub(crate) fn lay_again(&mut self, over: usize, prompt: usize, must_fit: bool) -> bool {
+        if cfg!(windows) || self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return false;
+        }
+        let size = self.size();
+        let Some(opening) = &mut self.opening else {
+            return false;
+        };
+        let mut space = Space::from(size);
+        let below = u16::try_from(prompt).unwrap_or(u16::MAX);
+        space.rows = space.rows.min(size.rows.saturating_sub(below));
+        let mut block = render(&(opening.compose)(space), size);
+        if block.is_empty() || (must_fit && block.len() + prompt > usize::from(size.rows)) {
+            return false;
+        }
+        recolor_rows(&mut block, &opening.recolored);
+        block.iter_mut().for_each(tag);
+        self.replace_top(over, block, false);
+        let grid = self.term.grid();
+        let drawn = block_text(grid, block_rows(grid));
+        if let Some(opening) = &mut self.opening {
+            opening.drawn = drawn;
+            opening.space = space;
+            opening.ran = false;
+            opening.lost = false;
+            opening.owed = false;
+            opening.due = None;
+        }
+        self.term.selection = None;
+        true
     }
 
     /// Composes the block again in place of its `rows` rows. True when that changed the screen.
@@ -350,6 +416,7 @@ impl View {
         if !free {
             block.resize_with(rows, || Row::new(usize::from(size.cols)));
         }
+        recolor_rows(&mut block, &opening.recolored);
         block.iter_mut().for_each(tag);
         let text: Vec<String> = block.iter().map(row_text).collect();
         if free && opening.ran {
@@ -454,11 +521,17 @@ fn render(bytes: &[u8], size: GridSize) -> Vec<Row<Cell>> {
         ..Config::default()
     };
     let mut term = Term::new(config, &Size::new(size), VoidListener);
-    Processor::<vte::ansi::StdSyncHandler>::new().advance(&mut Limited(&mut term), bytes);
+    Processor::<vte::ansi::StdSyncHandler>::new().advance(&mut Limited::new(&mut term), bytes);
     let grid = term.grid();
     (-(grid.history_size() as i32)..grid.cursor.point.line.0)
         .map(|line| grid[Line(line)].clone())
         .collect()
+}
+
+fn recolor_rows(rows: &mut [Row<Cell>], colors: &[(Rgb, Rgb)]) {
+    for cell in rows.iter_mut().flat_map(|row| row.into_iter()) {
+        recolor(cell, colors);
+    }
 }
 
 /// Gives a cell in a fixed colour another one: each `(from, to)`.

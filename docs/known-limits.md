@@ -1,4 +1,4 @@
-# Known limits of 1.0.0-beta.1
+# Known limits of 1.0.0-beta.2
 
 - The files are unsigned, so Windows and macOS warn you.
 - Windows and macOS have not been tried by hand. Only the automatic tests run there.
@@ -8,6 +8,11 @@
 - For Grok and Cursor, only listing, adding and removing MCP servers was tried with the real programs. Gemini CLI, Antigravity, Copilot CLI and Devin follow their documents and were never tried.
 - Servers with headers can be added to Claude Code, Codex and Grok only.
 - A skill cannot come from a private `https` git address. An `ssh` address works. A source with one broken skill is refused whole.
+- In newer versions of fish (not in 4.2), a `read` in `config.fish` marks a prompt of its own, so four or more lines printed before it are hidden as soon as it asks, also a question printed there with `echo`. The question of `read` itself, such as the one of `read -P`, stays.
+- On Windows `clear` and Ctrl+L leave a blank screen, and what shell files print at the start is not hidden.
+- With a shell that sends no prompt marks, `clear` and Ctrl+L leave a blank screen, and what its files print stays.
+- On Linux, `clear -x`, or a `clear` that keeps the scrollback, does not bring the start screen back when a copy of it is in the scrollback.
+- On a Mac, what another program wipes with `H J` or `H 2J` and leaves blank is taken for `clear`. The program's name in the warning about shell files is known on Linux only.
 - On Windows the start screen does not rearrange after a resize. In a shell that does not mark its commands (sh, bash before 4.4 such as the one of macOS, fish before 4), it cannot grow back after a command has run.
 - The released files do not include a built-in Bash or GNU tools yet: their licence check is not done.
 - The installs that the setup starts have been tested only with stand-in programs, not with the real installers.
@@ -17,4 +22,8 @@
 - On Windows, with a shell that sends no prompt marks, the paste question can stay off after a program ends without switching bracketed paste off.
 - With WSL, templebash always asks before it closes a view, and the `/` menu needs a distribution whose shell sends prompt marks.
 - Plugin changes can fail when npm's global folder is on a Windows network share.
+- Lettering, box and block wordmarks, curves drawn in braille and very small drawings look poor when resized.
 - Some SVG images are refused: those with filter effects, patterns, markers or text references, clip paths or masks inside each other, two elements with the same ID, a path with more than 50,000 segments, or very many elements.
+- Suggestions need a shell that marks its prompt, so `sh`, `dash` and other shells have none.
+- With a prompt exactly as wide as the view that does not end in a blank, bash asks for suggestions with the prompt's last character in front, and finds none. fish has none after such a prompt.
+- What zsh or PowerShell suggests in gray stands in for templebash's gray text; the list still shows.

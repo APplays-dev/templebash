@@ -14,6 +14,7 @@ tb-term.workspace = true
 tb-panes.workspace = true
 tb-render.workspace = true
 tb-settings.workspace = true
+tb-suggest.workspace = true
 tb-plugins.workspace = true
 egui.workspace = true
 egui-wgpu.workspace = true

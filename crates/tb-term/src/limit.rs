@@ -3,8 +3,8 @@
 
 use alacritty_terminal::event::EventListener;
 use alacritty_terminal::index::Column;
-use alacritty_terminal::term::Term;
 use alacritty_terminal::term::cell::{Cell, Flags};
+use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{
     self, Attr, CharsetIndex, CursorShape, CursorStyle, Handler, Hyperlink, KeyboardModes,
     KeyboardModesApplyBehavior, PrivateMode, Rgb, StandardCharset,
@@ -13,20 +13,43 @@ use alacritty_terminal::vte::ansi::{
 /// The most combining marks that one cell keeps.
 const MARKS_MAX: usize = 16;
 
+/// What of the primary screen has been cleared.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct Cleared {
+    pub(crate) screen: bool,
+    pub(crate) history: bool,
+}
+
 /// What the parsers draw through: the grid, with that limit.
-pub(crate) struct Limited<'a, T>(pub(crate) &'a mut Term<T>);
+pub(crate) struct Limited<'a, T> {
+    term: &'a mut Term<T>,
+    /// Through this.
+    pub(crate) cleared: Cleared,
+    /// The cursor was last sent to the top left corner by its address, as `clear` does.
+    homed: bool,
+}
+
+impl<'a, T> Limited<'a, T> {
+    pub(crate) fn new(term: &'a mut Term<T>) -> Self {
+        Self {
+            term,
+            cleared: Cleared::default(),
+            homed: false,
+        }
+    }
+}
 
 impl<T: EventListener> Limited<'_, T> {
     /// Cuts down the cell that a combining mark has just gone to.
     // Kept out of `input`, which plain output goes through.
     #[inline(never)]
     fn trim(&mut self) {
-        let cursor = &self.0.grid().cursor;
+        let cursor = &self.term.grid().cursor;
         let (line, mut column) = (cursor.point.line, cursor.point.column);
         if !cursor.input_needs_wrap {
             column = Column(column.0.saturating_sub(1));
         }
-        let grid = self.0.grid_mut();
+        let grid = self.term.grid_mut();
         if grid[line][column].flags.contains(Flags::WIDE_CHAR_SPACER) {
             column = Column(column.0.saturating_sub(1));
         }
@@ -53,7 +76,7 @@ macro_rules! forward {
     ($($name:ident($($arg:ident: $type:ty),*);)*) => {$(
         #[inline]
         fn $name(&mut self, $($arg: $type),*) {
-            self.0.$name($($arg),*);
+            self.term.$name($($arg),*);
         }
     )*};
 }
@@ -61,10 +84,35 @@ macro_rules! forward {
 impl<T: EventListener> Handler for Limited<'_, T> {
     #[inline(always)]
     fn input(&mut self, c: char) {
-        self.0.input(c);
+        self.term.input(c);
         // Combining marks are never ASCII.
         if !c.is_ascii() {
             self.trim();
+        }
+    }
+
+    fn goto(&mut self, line: i32, col: usize) {
+        self.term.goto(line, col);
+        self.homed = line == 0 && col == 0;
+    }
+
+    fn clear_screen(&mut self, mode: ansi::ClearMode) {
+        let primary = !self.term.mode().contains(TermMode::ALT_SCREEN);
+        // Erasing from there to the end clears all of it, as some `clear`s do. A line editor
+        // erases from where it is, without an address first.
+        let cursor = self.term.grid().cursor.point;
+        let from_home = matches!(mode, ansi::ClearMode::Below)
+            && self.homed
+            && cursor.line.0 == 0
+            && cursor.column.0 == 0;
+        let screen = primary && (matches!(mode, ansi::ClearMode::All) || from_home);
+        let history = primary && matches!(mode, ansi::ClearMode::Saved);
+        self.term.clear_screen(mode);
+        self.cleared.screen |= screen;
+        self.cleared.history |= history;
+        // Some `clear`s erase the scrollback first, and the screen then goes into it.
+        if screen && self.cleared.history {
+            self.term.clear_screen(ansi::ClearMode::Saved);
         }
     }
 
@@ -72,7 +120,6 @@ impl<T: EventListener> Handler for Limited<'_, T> {
     // nothing here until they are listed.
     forward! {
         decaln();
-        goto(line: i32, col: usize);
         goto_line(line: i32);
         goto_col(col: usize);
         insert_blank(count: usize);
@@ -112,7 +159,6 @@ impl<T: EventListener> Handler for Limited<'_, T> {
         reset_color(index: usize);
         clipboard_store(clipboard: u8, base64: &[u8]);
         clipboard_load(clipboard: u8, terminator: &str);
-        clear_screen(mode: ansi::ClearMode);
         clear_tabs(mode: ansi::TabulationClearMode);
         reset_state();
         reverse_index();

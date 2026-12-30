@@ -24,13 +24,24 @@ On Windows with WSL, you can run a WSL distribution instead. Pick it in [**Setti
 
 ## Start screen and text art
 
-The start screen shows in the first view of a new window. Fifteen templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
+The start screen shows in the first view of a new window. Nineteen templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
+
+Four of them fill a wide window with large pictures and boxes about your computer:
+
+| Template | How it is laid out |
+|---|---|
+| Panorama | A picture across the window, over a row of boxes. |
+| Control room | A picture over three boxes, and a column of readings beside them. |
+| Magazine | Pictures and boxes that change sides half way down. |
+| Gallery | Three pictures hung together, with their plaques. |
 
 A start screen has a wide, a medium and a small size, for windows and splits of different widths. Pick the size in **Layout** and edit it by itself. A size you have not edited follows the wide one. On Linux and macOS the start screen rearranges while you resize.
 
 The built-in templates stand at the left edge of the window. In **Layout**, **In a wide window** puts a start screen at the left, in the middle, or spreads it out.
 
-To crop a picture, select it in **Layout** and turn on **Crop the picture**. Drag an edge to cut it, or drag the picture to choose the part that shows. **Show the whole picture** brings it all back.
+To crop a picture, select it in **Layout** and turn on **Crop the picture**. Drag an edge or corner to cut it, or drag the picture to choose the part that shows. **Show the whole picture** brings it all back.
+
+To resize a picture, select it and drag an edge or corner; a corner keeps the proportions unless Shift is held. **Width** and **Height** do the same, and **Original size** goes back.
 
 <p align="center">
   <img src="images/layout-editor.png" width="800" alt="The Layout page of Settings with the start screen as pieces you can drag, the temple art selected">
@@ -38,7 +49,7 @@ To crop a picture, select it in **Layout** and turn on **Crop the picture**. Dra
 
 The **Text art** page has a library of pieces, and turns your own SVG, PNG, JPEG, WebP, GIF or BMP images into characters. Search it by name, or filter it by kind, size and theme.
 
-Aquarium, Rainy city, Lighthouse, Campfire, Night train, Windmill and Orbiting planets move. They stand still when your system asks for less motion, and **Let moving text art move** in **Layout** turns the movement off.
+Aquarium, Rainy city, Lighthouse, Campfire, Night train, Windmill, Orbiting planets, Mars base and Ringed planet move. They stand still when your system asks for less motion, and **Let moving text art move** in **Layout** turns the movement off.
 
 ## Eight themes
 
@@ -65,6 +76,12 @@ To close a tab, click its close mark or middle-click it. To rename one, right-cl
 </p>
 
 The menu works in bash, zsh, Command Prompt and PowerShell. It never opens while a program such as `vim` runs, and a path such as `/usr/bin/ls` goes to your shell unchanged.
+
+## Suggestions while you type
+
+At a prompt, templebash shows the rest of a command from your history in gray after the cursor, and lists what can come next: commands, subcommands, options, files and folders, and earlier lines. Right takes the gray text. Down enters the list, where Enter or Tab puts a line on the command line. Nothing is run until you press Enter again.
+
+The list is a box at the cursor or a table below the line, and you can turn each off in **Settings**, **Suggestions**. It takes a shell that marks its prompt: bash, zsh, fish, PowerShell or Command Prompt. templebash only reads your history file. It writes no history and sends none anywhere.
 
 ## Plugins, MCP servers and skills of your agents
 
@@ -94,7 +111,7 @@ templebash drives the agents on your computer. The setup can install Claude Code
 - **Full-screen programs** such as `vim`, with colors and mouse input.
 - **Selection and scrollback.** Drag to select, double-click a word, triple-click a line, and scroll back through 10,000 lines.
 - **Safe paste and close.** templebash asks before it pastes several lines into a program that would run them one by one, and before it closes a view that is running a program.
-- **Cursor and window.** Choose the cursor's shape, blink, glide and trail. Set text size and, where your system supports it, transparency and blur.
+- **Cursor and window.** Choose the cursor's shape, blink, glide and trail, or an effect that takes the place of glide and trail: Sweep (the default), Fire, Ice or Forest. Effects follow the speed setting and are off when your system asks for reduced motion. Set text size and, where your system supports it, transparency and blur.
 
 ## Settings and log
 
@@ -109,5 +126,9 @@ Change settings in the Settings window. They are saved to `settings.json`.
 `templebash.log` holds the reason for the last failed start.
 
 **Settings**, **Window** picks the default shell: the system's, one found on this computer (on Windows that includes WSL distributions), or a program by its path. New tabs, splits and windows use it. Views already open keep theirs.
+
+**Settings**, **Suggestions** has a switch, **Show the rest of the command in gray**, and for wide, medium and small views a choice of how the list of what comes next shows: **Popover**, a box at the cursor; **Strip below the line**, a table over the full width; or **Off**. Unchanged, the switch is on, wide and medium views use a popover and small views a strip.
+
+In **Settings**, **Layout**, the **Start screen** box has **Keep the start screen when the screen is cleared** and **Hide what shell files print at the start**. Both are on unless you turn them off.
 
 The keys are in [Keyboard shortcuts](shortcuts.md), and what does not work yet in [Known limits](known-limits.md).

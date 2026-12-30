@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tb_core::geom::GridSize;
 
-use crate::{ExitStatus, ShellCommand, TermError, Waker};
+use crate::{ExitStatus, ShellCommand, TermError, Waker, foreign};
 
 /// Output waiting to be drawn is at most this many reads of `READ_SIZE` bytes. A full queue stops
 /// the reader, and with it the program (NF-scope-05).
@@ -94,6 +94,7 @@ impl Pty {
     ) -> Result<Self, TermError> {
         let mut builder = CommandBuilder::new(&command.program);
         builder.args(&command.args);
+        foreign::scrub(&mut builder);
         builder.env("TERM", "xterm-256color");
         builder.env("COLORTERM", "truecolor");
         builder.env("TERM_PROGRAM", "templebash");

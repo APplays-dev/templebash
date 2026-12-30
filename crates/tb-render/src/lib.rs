@@ -2,6 +2,7 @@
 
 mod atlas;
 mod cursor;
+mod effects;
 mod fonts;
 mod gpu;
 mod paint;

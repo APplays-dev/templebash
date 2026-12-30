@@ -2,8 +2,9 @@
 //!
 //! # Prompt marks
 //!
-//! Bash and zsh started with no arguments but `-i`, `-l` or `--login` print OSC 133 and OSC 7 marks:
-//! a temporary startup file runs the user's own files and then adds them. Command Prompt started
+//! Bash, zsh and fish started with no arguments but `-i`, `-l` or `--login` print OSC 133 and OSC 7 marks:
+//! a temporary startup file runs the user's own files and then adds them; fish gets them after its own
+//! files. Command Prompt started
 //! with no arguments, and PowerShell with none but `-NoLogo` or `-NoProfile`, mark their prompt only:
 //! Enter at a prompt then stands for the start of a command, until the next prompt. Other shells, and
 //! shells that run a script, give no marks unless the user set them up. Without marks
@@ -18,14 +19,21 @@
 mod bundle;
 #[cfg(any(windows, test))]
 mod children;
+mod facts;
+mod fish;
+mod foreign;
 mod input;
 mod integration;
+mod keep;
 mod limit;
 mod marks;
 mod opening;
 mod pty;
+mod shell;
 mod snapshot;
+mod typed;
 
+use std::cell::OnceCell;
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -44,11 +52,15 @@ use tb_core::grid::GridSnapshot;
 use tb_core::id::ViewId;
 use tb_core::input::{CellSide, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseKind};
 
-use crate::limit::Limited;
+pub use crate::facts::ShellFacts;
+use crate::keep::Keep;
+use crate::limit::{Cleared, Limited};
 use crate::marks::{Mark, OscLimit, Phase, Prompt, Scanner};
 use crate::opening::Opening;
 pub use crate::opening::Space;
 use crate::pty::Pty;
+pub use crate::shell::ShellKind;
+pub use crate::typed::TypedLine;
 
 /// The longest one `poll_events` draws output, so that input stays quick in a flood (NF-scope-05).
 const POLL_BUDGET: Duration = Duration::from_millis(8);
@@ -111,6 +123,16 @@ pub enum ViewEvent {
     CopyToClipboard(String),
     /// Sent once. The view takes no more input.
     Exit(ExitStatus),
+    /// What the shell's own files printed before the first prompt has been taken off the screen:
+    /// this many rows that are not blank (BH-shell-16). Sent at most once.
+    StartupOutputHidden {
+        rows: usize,
+    },
+    /// A full-screen program took the view before the first prompt, named where the system says
+    /// (BR-shell-17). Sent at most once.
+    StartupTakenOver {
+        program: Option<String>,
+    },
 }
 
 /// Where a mouse event went.
@@ -206,6 +228,8 @@ pub struct View {
     prompt: Prompt,
     /// The shell does not mark the start of a command, so Enter at a prompt stands for it.
     enter_runs: bool,
+    shell: ShellKind,
+    facts: OnceCell<ShellFacts>,
     pending: Pending,
     title: Option<String>,
     cwd: Option<PathBuf>,
@@ -214,13 +238,16 @@ pub struct View {
     exit_sent: bool,
     /// Set until something other than templebash changes it.
     opening: Option<Opening>,
+    keep: Keep,
     _integration: Option<tempfile::TempDir>,
 }
 
 impl View {
     pub fn spawn(id: ViewId, options: ViewOptions, waker: Waker) -> Result<Self, TermError> {
         let size = Size::new(options.size);
+        let shell = ShellKind::of(&options.command);
         let mut enter_runs = false;
+        let typed_into = keep::interactive_shell(&options.command);
         let (command, integration) = match integration::inject(&options.command) {
             Some((command, dir)) => (command, Some(dir)),
             None => match integration::inject_prompt(&options.command) {
@@ -231,6 +258,7 @@ impl View {
                 None => (options.command, None),
             },
         };
+        let marked = enter_runs || integration.is_some();
         let pty = Pty::spawn(&command, size.0, waker)?;
         let (sender, events) = mpsc::channel();
         let config = Config {
@@ -256,6 +284,8 @@ impl View {
             paste_owner: None,
             prompt: Prompt::default(),
             enter_runs,
+            shell,
+            facts: OnceCell::new(),
             pending: Pending::default(),
             title: None,
             cwd: None,
@@ -263,6 +293,7 @@ impl View {
             last_motion: None,
             exit_sent: false,
             opening: None,
+            keep: Keep::new(typed_into, marked),
             _integration: integration,
         })
     }
@@ -291,7 +322,10 @@ impl View {
         }
         let timeout = self.parser.sync_timeout().sync_timeout();
         if timeout.is_some_and(|at| at <= Instant::now()) {
-            self.parser.stop_sync(&mut Limited(&mut self.term));
+            let parser = &mut self.parser;
+            self.prompt.follow(&mut self.term, |term| {
+                parser.stop_sync(&mut Limited::new(term))
+            });
             self.handle_events();
             drew = true;
         }
@@ -305,6 +339,9 @@ impl View {
         if !drained {
             self.pty.shared.wake();
         }
+        if drew {
+            self.watch_takeover();
+        }
         drew |= self.settle_opening(drew || !drained);
 
         let mut events = Vec::new();
@@ -316,6 +353,7 @@ impl View {
         events.extend(pending.bell.then_some(ViewEvent::Bell));
         events.extend(self.cwd.clone().filter(|_| pending.cwd).map(ViewEvent::Cwd));
         events.extend(pending.clipboard.map(ViewEvent::CopyToClipboard));
+        events.append(&mut self.keep.events);
         if let Some(&(status, at)) = self.pty.shared.exit.get()
             && !self.exit_sent
             && (drained || at.elapsed() > EXIT_PATIENCE)
@@ -349,7 +387,14 @@ impl View {
             let (read, mark) = self.scanner.next(bytes);
             let read = if read == 0 { bytes.len() } else { read };
             let (now, rest) = bytes.split_at(read);
-            self.parser.advance(&mut Limited(&mut self.term), now);
+            let parser = &mut self.parser;
+            let mut cleared = Cleared::default();
+            self.prompt.follow(&mut self.term, |term| {
+                let mut grid = Limited::new(term);
+                parser.advance(&mut grid, now);
+                cleared = grid.cleared;
+            });
+            self.screen_cleared(cleared);
             bytes = rest;
             match mark {
                 Some(Mark::Cwd(dir)) if self.cwd.as_ref() != Some(&dir) => {
@@ -362,7 +407,7 @@ impl View {
                     let owner_unknowable = cfg!(windows) || self.enter_runs;
                     if matches!(mark, Mark::Prompt) && owner_unknowable {
                         self.local_parser
-                            .advance(&mut Limited(&mut self.term), b"\x1b[?2004l");
+                            .advance(&mut Limited::new(&mut self.term), b"\x1b[?2004l");
                     }
                     if matches!(mark, Mark::Running)
                         && let Some(opening) = &mut self.opening
@@ -371,6 +416,7 @@ impl View {
                     }
                     let cursor = self.cursor_in_history();
                     self.prompt.mark(&mark, cursor);
+                    self.keep_marked(&mark);
                     if matches!(mark, Mark::Input) {
                         self.prompt_marked();
                     }
@@ -441,6 +487,9 @@ impl View {
         }
         self.pty.write(bytes)?;
         self.prompt.sent();
+        if enter {
+            self.keep.entered(self.prompt.phase == Phase::Input);
+        }
         if enter && self.enter_runs {
             self.prompt.entered();
         }
@@ -451,7 +500,7 @@ impl View {
 
     /// Encodes the key for the program, as its terminal modes require.
     pub fn send_key(&mut self, event: &KeyEvent) -> Result<(), TermError> {
-        match input::key(*self.term.mode(), event) {
+        match shell::key(self.shell, *self.term.mode(), event) {
             Some(bytes) => self.type_in(bytes),
             None => Ok(()),
         }
@@ -636,7 +685,7 @@ impl View {
     /// Draws `bytes` on the screen as if the program had written them. The shell does not see them.
     pub fn feed_output(&mut self, bytes: &[u8]) {
         self.local_parser
-            .advance(&mut Limited(&mut self.term), bytes);
+            .advance(&mut Limited::new(&mut self.term), bytes);
         // Questions in `bytes` get no answer: it would reach the shell as typed input.
         while self.events.try_recv().is_ok() {}
     }

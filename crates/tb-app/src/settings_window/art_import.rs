@@ -10,9 +10,13 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use tb_core::settings::Settings;
 use tb_image::{Options, Paint, Style};
 use tb_settings::{ArtJob, ArtOptions, ArtPaint, ArtStyle, PREVIEW_ID, SettingsUi};
 use winit::window::Window;
+
+use super::art_source::Pictures;
+use crate::platform;
 
 /// Image files taken from one folder.
 const FROM_A_FOLDER: usize = 32;
@@ -21,17 +25,40 @@ const KINDS: [&str; 7] = ["svg", "png", "jpg", "jpeg", "webp", "gif", "bmp"];
 const LOOK: Duration = Duration::from_millis(30);
 
 type Results = Vec<(PathBuf, Result<Vec<tb_core::art::TextArt>, String>)>;
+/// The kept form of each picture that converted: its main piece, the PNG and the note.
+type Kept = Vec<(tb_core::art::TextArt, Vec<u8>, String)>;
 
-#[derive(Default)]
 pub struct Importer {
-    running: Option<Receiver<Results>>,
+    running: Option<Receiver<(Results, Kept)>>,
     /// The revision of the last job that was started.
     started: u64,
     /// The file dialog that is open.
     choosing: Option<Receiver<Vec<PathBuf>>>,
+    pictures: Pictures,
+}
+
+impl Default for Importer {
+    fn default() -> Self {
+        Self {
+            running: None,
+            started: 0,
+            choosing: None,
+            pictures: Pictures::new(platform::settings_path()),
+        }
+    }
 }
 
 impl Importer {
+    /// Keeps the pictures of pieces that were added, and on the first look draws the sized ones
+    /// before the start screen is shown.
+    pub fn follow(&mut self, settings: &Settings, first: bool) -> Result<(), String> {
+        self.pictures.keep(settings)?;
+        if first {
+            self.pictures.draw_now(settings);
+        }
+        Ok(())
+    }
+
     /// Opens the system's file dialog over `window`, unless it is open already.
     pub fn choose(&mut self, window: &Window) {
         if self.choosing.is_some() {
@@ -55,11 +82,16 @@ impl Importer {
     }
 
     /// Hands finished pictures to Settings and starts the next job. `again` is when to look again.
-    pub fn poll(&mut self, ui: &mut SettingsUi, again: &mut Option<Instant>) {
+    pub fn poll(&mut self, ui: &mut SettingsUi, settings: &Settings, again: &mut Option<Instant>) {
         let mut wake = |after: Duration| {
             let at = Instant::now() + after;
             *again = Some(again.map_or(at, |a| a.min(at)));
         };
+        match self.pictures.poll(settings, ui.dragged_art()) {
+            Ok(true) => wake(LOOK),
+            Ok(false) => {}
+            Err(message) => ui.say(message, true),
+        }
         if let Some(choosing) = &self.choosing {
             match choosing.try_recv() {
                 Ok(files) => {
@@ -75,7 +107,10 @@ impl Importer {
         }
         if let Some(running) = &self.running {
             match running.try_recv() {
-                Ok(results) => {
+                Ok((results, kept)) => {
+                    for (main, png, note) in kept {
+                        self.pictures.converted(&main, png, note);
+                    }
                     ui.images_converted(self.started, results);
                     self.running = None;
                     wake(Duration::ZERO);
@@ -161,18 +196,26 @@ fn options(wanted: ArtOptions) -> Options {
     }
 }
 
-fn convert(job: ArtJob) -> Results {
+fn convert(job: ArtJob) -> (Results, Kept) {
     let options = options(job.options);
-    let one = |path: &PathBuf| {
+    let mut kept = Kept::new();
+    let mut one = |path: &PathBuf| {
         let file = path.file_name().unwrap_or_default().to_string_lossy();
         let bytes = read(path).map_err(|e| format!("Cannot read {file}: {e}."))?;
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
-        tb_image::convert(&bytes, PREVIEW_ID, &name, &options).map_err(|e| format!("{file}: {e}."))
+        let pieces = tb_image::convert(&bytes, PREVIEW_ID, &name, &options)
+            .map_err(|e| format!("{file}: {e}."))?;
+        if let (Some(main), Ok(png)) = (pieces.first(), tb_image::keep(&bytes)) {
+            kept.push((main.clone(), png, options.note()));
+        }
+        Ok(pieces)
     };
-    job.files
+    let results = job
+        .files
         .iter()
         .map(|path| (path.clone(), one(path)))
-        .collect()
+        .collect();
+    (results, kept)
 }
 
 /// The image file at `path`, or the image files of that folder, by name.

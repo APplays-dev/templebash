@@ -1,4 +1,4 @@
-//! The fifteen built-in templates, each placed by hand for the wide, medium and small sizes.
+//! The nineteen built-in templates, each placed by hand for the wide, medium and small sizes.
 //! `x` and `width` count in the columns of their size: 112, 76 and 44. All of them start at the left
 //! edge of the window and stay there, however wide it is.
 
@@ -12,7 +12,7 @@ use crate::template::{
 /// The size of the small library pieces that the themes use.
 const ART: (u16, u16) = (34, 12);
 
-/// The order is the order in Settings. The six of 0.5.0 come first, then the six of 0.6.0.
+/// The order is the order in Settings, oldest first.
 pub(super) fn build() -> Vec<Template> {
     vec![
         art_left(),
@@ -30,6 +30,10 @@ pub(super) fn build() -> Vec<Template> {
         big_temple(),
         moon_valley(),
         big_wordmark(),
+        panorama(),
+        control_room(),
+        magazine(),
+        gallery(),
     ]
 }
 
@@ -510,6 +514,331 @@ fn big_wordmark() -> Template {
     )
 }
 
+/// A picture across the window over a row of boxes and a strip with the day.
+fn panorama() -> Template {
+    // The cabin and its trees, without the sky above them.
+    let sky = Crop {
+        left: 2,
+        top: 12,
+        right: 2,
+        bottom: 0,
+    };
+    let roofs = Crop {
+        top: 7,
+        ..Crop::default()
+    };
+    sized(
+        "panorama",
+        "Panorama",
+        vec![
+            trimmed(picture("art", "forest-pines-cabin", (0, 0), (100, 18)), sky),
+            tile("system", "System", (0, 19), 36, 6, system_lines()),
+            tile("load", "Load", (38, 19), 31, 6, load_lines()),
+            tile("commands", "Commands", (71, 19), 29, 6, commands(4)),
+            tile("today", "Today", (0, 26), 74, 4, day_lines()),
+            tile("colours", "Colours", (76, 26), 24, 4, colour_lines()),
+        ],
+        placed(vec![
+            trimmed(
+                picture("art", "forest-pines-cabin-large", (0, 0), (72, 15)),
+                roofs,
+            ),
+            tile("system", "System", (0, 16), 37, 6, system_lines()),
+            tile("load", "Load", (39, 16), 33, 6, load_lines()),
+            tile("today", "Today", (0, 23), 49, 4, day_lines()),
+            tile("colours", "Colours", (51, 23), 21, 4, colour_lines()),
+            tile("commands", "Commands", (0, 28), 72, 4, commands(2)),
+        ]),
+        under_small(
+            "forest-pine",
+            [
+                ("system", "System", system_lines()),
+                ("load", "Load", load_lines()),
+                ("today", "Today", day_lines()),
+                ("colours", "Colours", colour_lines()),
+            ],
+        ),
+    )
+}
+
+/// Two columns: the base over three boxes, and a column of readings at its side.
+fn control_room() -> Template {
+    let machine = || {
+        vec![
+            line("OS", Field::Os),
+            line("Kernel", Field::Kernel),
+            line("Shell", Field::Shell),
+            line("Window", Field::TerminalSize),
+            line("Host", Field::Host),
+        ]
+    };
+    let gauges = || {
+        let mut lines = load_lines();
+        lines.insert(3, line("Processes", Field::Processes));
+        lines
+    };
+    let chips = || vec![line("", Field::Cpu), line("", Field::Gpu)];
+    let session = || {
+        let mut lines = vec![line("User", Field::User)];
+        lines.extend(colour_lines());
+        lines
+    };
+    // Narrow enough for the readings to stay beside it in any wide window.
+    let sides = Crop {
+        left: 2,
+        right: 2,
+        ..Crop::default()
+    };
+    sized(
+        "control-room",
+        "Control room",
+        vec![
+            trimmed(picture("art", "mars-base", (0, 0), (68, 22)), sides),
+            tile("system", "System", (70, 0), 42, 7, machine()),
+            tile("load", "Load", (70, 8), 42, 7, gauges()),
+            tile("chips", "Chips", (70, 16), 42, 6, chips()),
+            tile("commands", "Commands", (0, 23), 26, 5, commands(3)),
+            tile("today", "Today", (28, 23), 40, 5, today_lines()),
+            tile("session", "Session", (70, 23), 42, 5, session()),
+        ],
+        placed(vec![
+            picture("art", "mars-planet", (0, 0), ART),
+            tile("system", "System", (36, 0), 40, 7, machine()),
+            tile("load", "Load", (36, 7), 40, 7, gauges()),
+            tile("chips", "Chips", (0, 15), 76, 4, chips()),
+            tile("today", "Today", (0, 20), 53, 5, today_lines()),
+            tile("session", "Session", (55, 20), 21, 5, session()),
+            tile("commands", "Commands", (0, 26), 76, 6, commands(4)),
+        ]),
+        under_small(
+            "mars-planet",
+            [
+                ("system", "System", machine()),
+                ("load", "Load", gauges()),
+                ("chips", "Chips", chips()),
+                ("session", "Session", session()),
+            ],
+        ),
+    )
+}
+
+/// Pictures and boxes change sides half way down.
+fn magazine() -> Template {
+    let about = || {
+        let mut lines = system_lines();
+        lines.extend([line("Theme", Field::ThemeName), line("", Field::ColorDots)]);
+        lines
+    };
+    let session = || {
+        let mut lines = load_lines();
+        lines.extend([
+            line("Processes", Field::Processes),
+            line("Host", Field::Host),
+        ]);
+        lines
+    };
+    // The train and the moon with little of the ground, narrow enough to stand beside the boxes in
+    // any wide window.
+    let train = |sides, bottom| Crop {
+        left: sides,
+        right: sides,
+        top: 1,
+        bottom,
+    };
+    let keys = || {
+        text_lines(&[
+            ("Tab", "finish a name"),
+            ("Ctrl+R", "find in history"),
+            ("Ctrl+A", "start of line"),
+            ("Ctrl+C", "stop a program"),
+        ])
+    };
+    sized(
+        "magazine",
+        "Magazine",
+        vec![
+            picture("art", "ringed-planet-small", (0, 0), ART),
+            tile("today", "Today", (38, 0), 68, 5, today_lines()),
+            tile("commands", "Commands", (38, 6), 33, 6, commands(4)),
+            tile("keys", "Keys", (73, 6), 33, 6, keys()),
+            tile("system", "System", (0, 13), 36, 8, about()),
+            tile("load", "Load", (0, 22), 36, 8, session()),
+            trimmed(
+                picture("art-2", "night-train", (38, 13), (68, 17)),
+                train(2, 4),
+            ),
+        ],
+        placed(vec![
+            trimmed(picture("art", "night-train", (0, 0), (72, 14)), train(0, 7)),
+            picture("art-2", "ringed-planet-small", (0, 15), ART),
+            tile("system", "System", (36, 15), 36, 6, system_lines()),
+            tile("load", "Load", (36, 21), 36, 7, {
+                let mut lines = load_lines();
+                lines.push(line("Processes", Field::Processes));
+                lines
+            }),
+            tile("today", "Today", (0, 29), 49, 4, {
+                vec![line("", Field::Date), line("Host", Field::Host)]
+            }),
+            tile("colours", "Colours", (51, 29), 21, 4, colour_lines()),
+        ]),
+        under_small(
+            "night-train-small",
+            [
+                ("system", "System", about()),
+                ("load", "Load", session()),
+                ("today", "Today", today_lines()),
+                ("keys", "Keys", keys()),
+            ],
+        ),
+    )
+}
+
+/// Three framed pictures hung together, with their plaques.
+fn gallery() -> Template {
+    let plaque = |id: &str, title: &str, at, width, height, lines| Piece {
+        height,
+        ..text_at(id, at, width, card(title, LineStyle::Double, lines))
+    };
+    let system = || vec![line("", Field::Os), line("", Field::Shell)];
+    let room = || vec![line("Memory", Field::Memory), line("Disk", Field::Disk)];
+    let visit = || vec![line("Uptime", Field::Uptime), line("", Field::ColorDots)];
+    let date = || vec![line("", Field::Date)];
+    // Narrow enough to hang beside the small ones in any wide window.
+    let sides = Crop {
+        left: 4,
+        right: 2,
+        ..Crop::default()
+    };
+    let shore = Crop {
+        bottom: 2,
+        ..Crop::default()
+    };
+    sized(
+        "gallery",
+        "Gallery",
+        vec![
+            picture("art", "windmill-small", (0, 0), ART),
+            trimmed(picture("art-2", "lighthouse", (38, 0), (66, 22)), sides),
+            picture("art-3", "aquarium-small", (0, 13), ART),
+            plaque("today", "Today", (38, 22), 66, 3, date()),
+            plaque("system", "System", (0, 26), 34, 4, system()),
+            plaque("load", "Load", (38, 26), 31, 4, room()),
+            plaque("colours", "Visit", (73, 26), 31, 4, visit()),
+        ],
+        placed(vec![
+            trimmed(picture("art", "lighthouse", (0, 0), (72, 20)), shore),
+            plaque("today", "Today", (0, 20), 72, 3, date()),
+            plaque("system", "System", (0, 24), 35, 4, system()),
+            plaque("load", "Load", (37, 24), 35, 4, room()),
+            plaque("colours", "Visit", (0, 29), 72, 4, visit()),
+        ]),
+        placed(vec![
+            picture("art", "lighthouse-small", (0, 0), ART),
+            plaque("today", "Today", (0, 13), 44, 3, date()),
+            plaque("system", "System", (0, 16), 44, 4, system()),
+            plaque("load", "Load", (0, 20), 44, 4, room()),
+            plaque("colours", "Visit", (0, 24), 44, 4, visit()),
+        ]),
+    )
+}
+
+/// One of the library's pictures at its own place. Every picture of a template needs its own id.
+fn picture(piece: &str, id: &str, at: (u16, u16), size: (u16, u16)) -> Piece {
+    Piece {
+        id: PieceId::new(piece),
+        x: at.0,
+        y: at.1,
+        ..library_art(id, size)
+    }
+}
+
+fn trimmed(mut piece: Piece, cut: Crop) -> Piece {
+    if let PieceKind::Art { crop, .. } = &mut piece.kind {
+        *crop = cut;
+    }
+    piece
+}
+
+/// A card of a set height, so that the boxes of a row stay level when a value is missing.
+fn tile(
+    id: &str,
+    title: &str,
+    at: (u16, u16),
+    width: u16,
+    height: u16,
+    lines: Vec<BoxLine>,
+) -> Piece {
+    Piece {
+        height,
+        ..text_at(id, at, width, card(title, LineStyle::Thin, lines))
+    }
+}
+
+/// The small size of a filled template: a small picture over its boxes, each on the next.
+fn under_small(art: &str, boxes: [(&str, &str, Vec<BoxLine>); 4]) -> Arrangement {
+    let mut pieces = vec![picture("art", art, (0, 0), ART)];
+    let mut row = ART.1 + 1;
+    for (id, title, lines) in boxes {
+        let height = lines.len() as u16 + 2;
+        pieces.push(tile(id, title, (0, row), 44, height, lines));
+        row += height;
+    }
+    placed(pieces)
+}
+
+fn system_lines() -> Vec<BoxLine> {
+    vec![
+        line("OS", Field::Os),
+        line("Kernel", Field::Kernel),
+        line("Shell", Field::Shell),
+        line("Window", Field::TerminalSize),
+    ]
+}
+
+fn load_lines() -> Vec<BoxLine> {
+    vec![
+        line("Memory", Field::Memory),
+        line("Disk", Field::Disk),
+        line("Load", Field::Load),
+        line("Uptime", Field::Uptime),
+    ]
+}
+
+fn day_lines() -> Vec<BoxLine> {
+    vec![line("", Field::Greeting), line("", Field::Date)]
+}
+
+fn today_lines() -> Vec<BoxLine> {
+    let mut lines = day_lines();
+    lines.push(line("", Field::Tip));
+    lines
+}
+
+fn colour_lines() -> Vec<BoxLine> {
+    vec![line("", Field::ThemeName), line("", Field::ColorDots)]
+}
+
+/// The first `count` of a few commands worth knowing.
+fn commands(count: usize) -> Vec<BoxLine> {
+    let mut lines = text_lines(&[
+        ("ls -la", "all files"),
+        ("cd -", "last folder"),
+        ("du -sh *", "folder sizes"),
+        ("grep -rn", "search in files"),
+    ]);
+    lines.truncate(count);
+    lines
+}
+
+fn text_lines(all: &[(&str, &str)]) -> Vec<BoxLine> {
+    let line = |&(label, text): &(&str, &str)| BoxLine {
+        label: label.into(),
+        value: LineValue::Text(text.into()),
+    };
+    all.iter().map(line).collect()
+}
+
 /// A template with its wide pieces and its own medium and small sizes.
 fn sized(
     id: &str,
@@ -568,6 +897,7 @@ fn art_piece(source: ArtSource, color: ArtColor, at: (u16, u16), size: (u16, u16
             charset: Charset::Ascii,
             color,
             crop: Crop::default(),
+            size: None,
         },
     }
 }

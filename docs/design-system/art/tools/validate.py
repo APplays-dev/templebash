@@ -7,6 +7,8 @@ ART = os.path.join(HERE, "..")
 ROLES = set("tdfargybmc")
 THEMES = {"daylight", "midnight", "organic", "mars", "forest", "neutral"}
 SIZES = {"small": (1, 38, 1, 13), "large": (56, 82, 16, 25), "full": (98, 112, 25, 33)}
+# a master is the large drawing that the app makes other sizes and crops from
+MASTER = (150, 170, 40, 48)
 TECHNIQUES = {"ascii-shading", "braille", "block-shading", "line-drawing"}
 BG = {"dark", "light", "any"}
 RANK = {"small": 0, "large": 1, "full": 2}
@@ -64,7 +66,8 @@ def main():
             errs.append(f"{pid}: bad bg")
         if p["technique"] not in TECHNIQUES or not set(p["techniques"]) <= TECHNIQUES or p["technique"] not in p["techniques"]:
             errs.append(f"{pid}: technique names {p['technique']} {p['techniques']}")
-        w0, w1, h0, h1 = SIZES.get(p["size"], (0, 0, 0, 0))
+        master = pid.endswith("-master")
+        w0, w1, h0, h1 = MASTER if master else SIZES.get(p["size"], (0, 0, 0, 0))
         if not (w0 <= p["columns"] <= w1 and h0 <= p["rows"] <= h1):
             errs.append(f"{pid}: {p['columns']}x{p['rows']} outside the {p['size']} range")
         later = p.get("frames", [])
@@ -96,7 +99,12 @@ def main():
         if dense > 0.06 * len(flat):
             errs.append(f"{pid}: {dense} solid block cells, too filled")
         fb = p["fallback"]
-        if p["size"] == "small":
+        if master:
+            if p.get("frames"):
+                errs.append(f"{pid}: a master does not move")
+            if fb not in ids or ids[fb]["name"] != p["name"] or ids[fb]["columns"] >= p["columns"]:
+                errs.append(f"{pid}: fallback {fb!r} is not a smaller drawing of the same name")
+        elif p["size"] == "small":
             if fb is not None:
                 errs.append(f"{pid}: a small piece has no smaller fallback, use null")
         else:

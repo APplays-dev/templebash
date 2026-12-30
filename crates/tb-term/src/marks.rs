@@ -3,6 +3,9 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::index::{Column, Line, Point};
+use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte;
 
 #[derive(Debug)]
@@ -299,6 +302,24 @@ impl Prompt {
             Mark::Done => Phase::Done,
             Mark::Cwd(_) | Mark::BracketedPaste => return,
         };
+    }
+
+    /// Runs `draw` and moves the start of the command line up with the rows that it scrolls. A
+    /// full scrollback keeps its length, so that the count from its top does not tell.
+    pub(crate) fn follow<T>(&mut self, term: &mut Term<T>, draw: impl FnOnce(&mut Term<T>)) {
+        let line = self.start.0 as i64 - term.grid().history_size() as i64;
+        let in_sight = line >= -(term.grid().display_offset() as i64);
+        if self.phase != Phase::Input || term.mode().contains(TermMode::ALT_SCREEN) || !in_sight {
+            return draw(term);
+        }
+        // Nothing else uses the vi mode cursor, and the grid moves it with the rows it scrolls.
+        term.vi_mode_cursor.point = Point::new(Line(line as i32), Column(self.start.1));
+        draw(term);
+        if !term.mode().contains(TermMode::ALT_SCREEN) {
+            let now =
+                term.grid().history_size() as i64 + i64::from(term.vi_mode_cursor.point.line.0);
+            self.start.0 = self.start.0.min(now.max(0) as usize);
+        }
     }
 
     /// Call after a batch of output. ConPTY can pass a mark on before the text that the shell wrote

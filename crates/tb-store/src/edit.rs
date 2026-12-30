@@ -74,6 +74,9 @@ impl State {
             window,
             panes,
             shell,
+            suggestions,
+            clear_keeps_start_screen,
+            hide_startup_output,
             shortcuts,
             setup_done,
             own_themes,
@@ -82,6 +85,7 @@ impl State {
         } = &*to.settings;
         values!(version, theme, template, font_size, cursor, start_screen);
         values!(start_motion, window, panes, shell, setup_done);
+        values!(suggestions, clear_keeps_start_screen, hide_startup_output);
         carry_list(&mut s.shortcuts, &was.shortcuts, shortcuts, |k| k.action);
         carry_list(&mut s.own_themes, &was.own_themes, own_themes, |t| {
             t.id.clone()
@@ -386,6 +390,9 @@ pub(crate) fn apply(state: &mut State, change: &Change) -> Result<Applied, Store
         Change::SetWindow(window) => s.window = *window,
         Change::SetPaneStyle(style) => s.panes = *style,
         Change::SetShell(shell) => s.shell = shell.clone(),
+        Change::SetSuggestions(suggestions) => s.suggestions = *suggestions,
+        Change::SetClearKeepsStartScreen(on) => s.clear_keeps_start_screen = *on,
+        Change::SetHideStartupOutput(on) => s.hide_startup_output = *on,
         Change::SetShortcut(action, chord) => {
             let at = s.shortcuts.iter().position(|k| k.action == *action);
             s.shortcuts.retain(|k| k.action != *action);
@@ -734,6 +741,9 @@ pub(crate) fn merge_key(change: &Change, applied: &Applied) -> Option<String> {
         Change::SetWindow(_) => "window".into(),
         Change::SetPaneStyle(_) => "panes".into(),
         Change::SetShell(_) => "shell".into(),
+        Change::SetSuggestions(_) => "suggestions".into(),
+        Change::SetClearKeepsStartScreen(_) => "clear keeps start screen".into(),
+        Change::SetHideStartupOutput(_) => "hide startup output".into(),
         Change::SetShortcut(action, _) => format!("shortcut {action:?}"),
         Change::AddTheme(_)
         | Change::ResetTheme(_)

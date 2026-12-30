@@ -1,4 +1,4 @@
-Rev: 1 | Updated: 2026-12-28
+Rev: 2 | Updated: 2026-12-31
 
 # Terminal window (U-02, U-16, U-17, U-23, U-25, U-27)
 
@@ -17,3 +17,7 @@ Rev: 1 | Updated: 2026-12-28
 - BR-term-13 If a running program uses the mouse, clicks go to the program; Shift+right-click opens the templebash menu. ASSUMED 2026-12-28
 - BR-term-14 Pasting several lines into a shell without paste protection asks first. ASSUMED 2026-12-28
 - BH-term-15 Window transparency and blur are options. "Keep text readable" is on by default and limits how see-through the window gets. Blur appears only where the system supports it.
+- BH-term-16 `clear` and Ctrl+L keep the start screen and clear what is below it, also what has scrolled away. A setting, on by default, chooses between this and a blank screen. A program that clears the screen for its own drawing is not touched. (U-61)
+- BH-term-17 Ctrl+Backspace deletes the previous word in bash, zsh and fish. (U-61)
+- BH-term-18 The cursor has one effect at a time: None, Sweep, Fire, Ice or Forest. Sweep stretches the cursor smoothly from its old place to the new one, also to another line. Fire leaves flames and embers, Ice leaves frost and falling crystals, Forest grows small leaves and vines that wither. Default: Sweep. (U-65) ASSUMED: the default
+- BR-term-19 An effect never hides text for longer than a moment: it is see-through over letters and gone within 1.5 seconds after the cursor stops. A cursor at rest draws no new frames for its effect. Effects follow the speed setting, and are off with reduced motion. (U-65)

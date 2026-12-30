@@ -1,4 +1,4 @@
-Rev: 3 | Updated: 2026-12-30
+Rev: 4 | Updated: 2026-12-31
 
 # templebash rules
 
@@ -16,6 +16,7 @@ The approved look is the preview, `docs/design-system/preview/index.html`.
 | plugins.md | plugins of the installed agents, Claude sign-in |
 | mcp.md | MCP servers of the installed agents |
 | skills.md | skills, for one agent or for all |
+| suggestions.md | the gray suggestion and the list while typing |
 | scope.md | in and out of version 1, quality bars |
 
 Words: **view** = one shell on screen. **Split** = two or more views in one tab. **Piece** = one thing on the start screen (art or text box).

@@ -4,7 +4,7 @@ members = ["crates/*"]
 exclude = ["spikes"]
 
 [workspace.package]
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 edition = "2024"
 rust-version = "1.95"
 license-file = "LICENSE"
@@ -20,6 +20,7 @@ tb-term = { path = "crates/tb-term" }
 tb-panes = { path = "crates/tb-panes" }
 tb-render = { path = "crates/tb-render" }
 tb-settings = { path = "crates/tb-settings" }
+tb-suggest = { path = "crates/tb-suggest" }
 tb-plugins = { path = "crates/tb-plugins" }
 tb-image = { path = "crates/tb-image" }
 

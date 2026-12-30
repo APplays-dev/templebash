@@ -13,6 +13,7 @@ mod platform;
 mod report;
 mod settings_window;
 mod setup;
+mod suggest_list;
 mod terminal;
 mod window;
 
