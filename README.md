@@ -29,7 +29,7 @@ Windows and macOS warn you the first time, because the files are not signed. [In
 
 ## What you can do
 
-- **Design the start screen.** Nineteen templates, each with a wide, a medium and a small size, a drag-and-drop editor, text art that moves, and your own images turned into characters.
+- **Design the start screen.** Nineteen templates, each with a wide, a medium and a small size, a drag-and-drop editor, text art that moves, and your own images turned into characters. Resize and crop any picture by dragging its edges and corners.
 - **Pick a theme.** Midnight, Daylight, Organic, Mars, Forest, Ocean, Dusk and Blossom, or a copy with your own colors.
 - **See suggestions while you type.** The rest of a command from your history in gray, and a list of what can come next.
 - **Choose a cursor effect.** Sweep, Fire, Ice or Forest.

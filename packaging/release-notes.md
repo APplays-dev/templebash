@@ -1,4 +1,4 @@
-templebash @LABEL@ is a beta of 1.0. It adds suggestions while you type, four cursor effects and four filled start screens. `clear` now keeps the start screen, and Ctrl+Backspace deletes a word. The files are not signed. Automatic tests run on Linux, Windows and macOS, but Windows and macOS have not been tried by hand.
+templebash @LABEL@ is a beta of 1.0. It adds suggestions while you type, four cursor effects, four filled start screens, and free resizing and cropping of pictures. `clear` now keeps the start screen, and Ctrl+Backspace deletes a word. The files are not signed. Automatic tests run on Linux, Windows and macOS, but Windows and macOS have not been tried by hand.
 
 ## What is in it
 
@@ -8,11 +8,13 @@ templebash @LABEL@ is a beta of 1.0. It adds suggestions while you type, four cu
 - **New:** suggestions while you type. The rest of a command from your history shows in gray, with a list of what can come next as a popover or a strip.
 - **New:** cursor effects, Sweep, Fire, Ice and Forest. If you had glide or trail on, you get Sweep until you set Effect to None in Settings.
 - **New:** four filled start screens, Panorama, Control room, Magazine and Gallery.
+- **New:** resize and crop pictures freely by dragging an edge or a corner in Layout, and see them change as you drag.
+- **New:** ten detailed scenes. A larger size of one is drawn from a detailed master.
 - **Fixed:** `clear` and Ctrl+L keep the start screen. A setting turns this off.
 - **Fixed:** Ctrl+Backspace deletes the previous word in bash, zsh and fish.
 - **Fixed:** what your shell files print at the start is hidden with a gray notice, and a warning tells you when a program they start takes over a view.
 - There are eight themes and seven pieces of text art that move.
-- The built-in start screens stay at the left edge in a window of any width. You can crop any picture on them, and search and filter the text art.
+- The built-in start screens stay at the left edge in a window of any width. You can search and filter the text art.
 - `/plugins` and `/mcp` turn a view into a screen for the plugins and MCP servers of Claude Code and Codex, for MCP servers of Grok, Gemini CLI, Antigravity, Copilot CLI, Devin and Cursor, and for plugins of Gemini CLI, Antigravity and Copilot CLI.
 - `/skills` lists, installs and removes skills.
 - Add one plugin or MCP server to several agents at once, and add MCP servers by pasting JSON.
@@ -55,6 +57,7 @@ To remove it: on Windows, **Settings**, **Apps**, **Installed apps**; on macOS, 
 - Not offered: plugins of Grok, Devin and Cursor, skills of Codex and Cursor, updating Antigravity plugins, and servers with headers for any agent but Claude Code, Codex and Grok. The screen says where to do it instead.
 - On Windows `clear` and Ctrl+L still leave a blank screen, and what shell files print at the start is not hidden. The same holds for `clear` in a shell that sends no prompt marks.
 - Suggestions need a shell that marks its prompt, so `sh` and `dash` have none.
+- Lettering, box and block wordmarks, curves drawn in braille and very small drawings look poor when resized.
 - On Windows the start screen does not rearrange after a resize. In a shell that does not mark its commands (sh, bash before 4.4 such as the one of macOS, fish before 4), it cannot grow back after a command has run.
 - A skill cannot come from a private `https` git address. An `ssh` address works. A source with one broken skill is refused whole.
 - The installs that the setup starts have been tested only with stand-in programs, not with the real installers.
