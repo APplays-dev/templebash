@@ -290,3 +290,114 @@ def moon_master(W, H):
         if rng.random() < .6:
             L.put(x, 44, "|", "d"); L.put(x, 43, "!,'"[int(rng.integers(0, 3))], "d")
     return L
+
+
+# ---------- night city ----------
+def tower(L, rng, x, w, top, base, role, roof, pl, lit="y"):
+    """a block with windows and one of several roofs"""
+    building(L, x, w, top, base, role, rng, "flat", pl=pl, wl=pl / 2, lit=lit)
+    mx = x + w // 2
+    if roof == "spire" and top > 6:
+        L.put(mx, top, "┴", role)
+        for k in range(1, 5):
+            L.put(mx, top - k, "│" if k < 4 else "╷", role)
+        L.put(mx, top - 5, "·", "r")
+    elif roof == "tank":
+        L.text(mx - 2, top - 3, "╭───╮", role); L.text(mx - 2, top - 2, "│≡≡≡│", role); L.text(mx - 2, top - 1, "╰┬─┬╯", role)
+    elif roof == "dome":
+        L.text(mx - 3, top - 1, "╭─┴─┴─╮", role); L.text(mx - 1, top - 2, "╭┴╮", role); L.put(mx, top - 3, "╿", role)
+    elif roof == "step":
+        L.text(x + 2, top - 1, "┌" + "─" * max(0, w - 6) + "┐", role)
+        L.text(x + 3, top - 2, "┌" + "─" * max(0, w - 8) + "┐", role)
+    elif roof == "antenna":
+        for k in range(1, 4):
+            L.put(x + 2, top - k, "┼", role)
+        L.put(x + 2, top - 4, "°", "r")
+
+
+def skyline(L, rng, base, tops, widths, role, pl, roofs, gap=(0, 2), lit="y"):
+    x, k = int(rng.integers(0, 3)) - 2, 0
+    while x < L.W:
+        w = int(rng.integers(*widths)) | 1
+        tower(L, rng, x, w, int(rng.integers(*tops)), base, role, roofs[k % len(roofs)], pl, lit)
+        x += w + int(rng.integers(*gap))
+        k += 1
+
+
+CLOCK = spr(r"""
+       |
+       A
+      /_\
+     |   |
+   __|___|__
+  |  .---.  |
+  | /  |  \ |
+  | |  o--| |
+  | \     / |
+  |  '---'  |
+  |_________|
+""")
+
+
+@master("midnight-night-city")
+def night_master(W, H):
+    rng = rngs(152)
+    L = Layer(W, H)
+    stars(L, rng, 150, 0, 22)
+    for x, y in [(12, 4), (66, 6), (150, 12), (40, 10)]:
+        sparkle(L, x, y)
+    L.over(moon_face(126, 22, 14, CRATERS, ramp=" .:-=+*#"))
+    for x, y, a in [(100, 6, CLOUD_M), (134, 14, CLOUD_S), (20, 6, CLOUD_L), (78, 3, CLOUD_S)]:
+        L.sprite(x, y, a, "f")
+    L.text(44, 4, "-+-o)=>", "t"); L.text(36, 4, "· · · · ", "f")
+    base = 35
+    skyline(L, rng, base, (13, 24), (6, 12), "f", .06, ["flat", "antenna", "flat", "step"], (0, 1))
+    skyline(L, rng, base, (19, 28), (7, 13), "d", .16, ["flat", "dome", "tank", "spire", "step"], (1, 4))
+    skyline(L, rng, base, (26, 32), (9, 17), "t", .34, ["flat", "tank", "flat", "antenna", "step"], (2, 7))
+    L.sprite(48, base - len(CLOCK) + 1, CLOCK, "t", opaque_space=True)
+    L.text(52, base - 6, "o", "y")
+    for y in range(base - 1, base + 1):
+        L.text(50, y, "│ ▪ ▪ ▪ │" if y % 2 else "│       │", "d")
+    # embankment with lamps, then the river
+    L.hline(0, W - 1, base + 1, "▔", "t")
+    for x in range(6, W, 12):
+        L.put(x, base, "┬", "t"); L.put(x, base - 1, "│", "t"); L.put(x, base - 2, "o", "y")
+    for y in range(base + 2, H):
+        d = y - base - 2
+        for x in range(W):
+            src = L.ch[max(0, base - 2 - 3 * d), x]
+            v = rng.random()
+            if src == "▪" and v < .8:
+                L.put(x, y, "¦" if d < 4 else ":", "y")
+            elif src in "│┌┐└┘" and v < .5 - .04 * d:
+                L.put(x, y, "¦" if d < 3 else ":", "f")
+            elif v < .1:
+                L.put(x, y, "~" if v < .05 else "-", "f", opaque=False)
+        for x in range(123 - d, 130 + d):
+            if rng.random() < .5:
+                L.put(x, y, "=" if d < 4 else "-", "t")
+    # a suspension bridge in front of the far bank
+    deck = 41
+    towers = [58, 112]
+    for x in range(20, W):
+        L.put(x, deck, "═", "t", opaque=True)
+        L.put(x, deck + 1, "╤" if x % 6 == 0 else "─", "d", opaque=True)
+    for t in towers:
+        for y in range(deck - 12, deck + 4):
+            L.text(t, y, "║║", "t")
+        for y in (deck - 12, deck - 8, deck - 4):
+            L.text(t, y, "╠╣", "t")
+        L.text(t, deck - 13, "╦╦", "t")
+    a, b = towers
+    cable = lambda x: deck - 2 - 10 * ((x + .5 - (a + b + 2) / 2) / ((b - a) / 2)) ** 2
+    ridge(L, cable, a + 2, b, "t")
+    ridge(L, lambda x: deck - 2 - (a - x) * 10 / 34, a - 34, a, "t")
+    ridge(L, lambda x: deck - 2 - (x - b - 2) * 10 / 34, b + 2, b + 36, "t")
+    for x in range(a + 5, b - 2, 4):
+        for y in range(int(cable(x)) + 1, deck):
+            L.put(x, y, "¦", "f", opaque=False)
+    for x, art in [(30, "o=o"), (75, "o==o"), (96, "o=o"), (134, "o==o")]:
+        L.text(x, deck - 1, art, "a")
+    L.sprite(14, 41, ["      _|_", "  ___|▪▪▪|__", "  \\ o o o o /", "~~~\\_______/~~~"], "t")
+    L.sprite(128, 43, ["    |\\", "  __|_\\__", "~~\\_____/~~"], "d")
+    return L
