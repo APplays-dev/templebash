@@ -59,8 +59,8 @@ pub struct Particle {
 pub enum Shape {
     /// A soft round light.
     Glow { radius: f32 },
-    /// A soft flame, pointed upwards.
-    Flame { half: Offset },
+    /// A soft flame, pointed upwards, its core as hot as `heat` from 0 to 1.
+    Flame { half: Offset, heat: f32 },
     /// A star of six arms.
     Crystal { radius: f32, angle: f32 },
     /// Half its length and half its width, turned by `angle`.
@@ -178,14 +178,17 @@ pub fn emit(
 }
 
 fn fire(path: &Path, out: &mut Vec<Particle>, rng: &mut Rng) {
-    let flames = path.count(3.2, 2, 36);
+    let flames = path.count(3.8, 2, 44);
     for i in 0..flames {
         let f = (i as f32 + rng.next()) / flames as f32;
+        // A few tall ones among the small, so that the edge is ragged.
+        let tall = if rng.next() < 0.2 { 1.35 } else { 1.0 };
         out.push(Particle {
-            life: rng.range(0.34, 0.62),
-            off: (rng.range(-0.18, 0.18), rng.range(0.0, 0.3)),
-            vel: (rng.range(-0.2, 0.2), rng.range(-1.5, -0.6)),
-            size: rng.range(0.28, 0.44),
+            life: rng.range(0.32, 0.62),
+            off: (rng.range(-0.22, 0.22), rng.range(-0.05, 0.32)),
+            vel: (rng.range(-0.3, 0.3), rng.range(-1.9, -0.5)),
+            size: rng.range(0.22, 0.42) * tall,
+            tone: rng.next(),
             ..path.particle(Kind::Flame, f)
         });
     }
@@ -208,35 +211,49 @@ fn fire(path: &Path, out: &mut Vec<Particle>, rng: &mut Rng) {
 
 fn ice(path: &Path, out: &mut Vec<Particle>, rng: &mut Rng) {
     let side = path.side();
-    if path.length > 1.0 {
-        for sign in [-0.46, 0.46] {
-            let off = (side.0 * sign, side.1 * sign);
-            out.push(Particle {
-                delay: 0.0,
-                life: 0.62,
-                off,
-                to: path.to,
-                to_off: off,
-                size: 0.035,
-                ..path.particle(Kind::Rime, 0.0)
-            });
+    let across = |by: f32| (side.0 * by, side.1 * by);
+    // A jagged edge of frost on both sides of the path.
+    if path.length > 1.0 && !path.busy {
+        let pieces = ((path.length / 0.4).ceil() as usize).clamp(2, 24);
+        for sign in [-1.0, 1.0] {
+            let mut off = across(sign * 0.45);
+            for i in 0..pieces {
+                let f = i as f32 / pieces as f32;
+                let next = across(sign * rng.range(0.34, 0.56));
+                out.push(Particle {
+                    life: rng.range(0.46, 0.62),
+                    off,
+                    to: lerp(path.from, path.to, (i + 1) as f32 / pieces as f32),
+                    to_off: next,
+                    size: 0.025,
+                    ..path.particle(Kind::Rime, f)
+                });
+                off = next;
+            }
         }
     }
-    let frost = path.count(3.0, 2, 40);
+    let frost = path.count(2.4, 1, 34);
     for i in 0..frost {
         let f = (i as f32 + rng.next()) / frost as f32;
-        let out_by = if i % 2 == 0 { 1.0 } else { -1.0 } * rng.range(0.36, 0.58);
+        let sign = if rng.next() < 0.5 { 1.0 } else { -1.0 };
+        let size = rng.range(0.09, 0.24);
         out.push(Particle {
             life: rng.range(0.46, 0.66),
-            off: (side.0 * out_by, side.1 * out_by),
-            size: rng.range(0.13, 0.24),
+            off: across(sign * rng.range(0.34, 0.62)),
+            size,
             angle: rng.range(0.0, FRAC_PI_3),
             tone: rng.next(),
             ..path.particle(Kind::Frost, f)
         });
     }
-    for _ in 0..(frost / 4).max(1) {
-        let f = rng.next();
+    // Of the crystals that fall, a short move often has none.
+    let falling = if path.length > 1.0 {
+        frost / 4 + 1
+    } else {
+        usize::from(rng.next() < 0.5)
+    };
+    for i in 0..falling {
+        let f = (i as f32 + rng.next()) / falling as f32;
         out.push(Particle {
             life: rng.range(0.5, 0.66),
             off: (rng.range(-0.2, 0.2), rng.range(0.0, 0.4)),
@@ -371,14 +388,17 @@ pub fn dot(particle: &Particle, age: f32, light: bool) -> Option<Dot> {
     let size = particle.size;
     let (off, shape, color, alpha) = match particle.kind {
         Kind::Flame => {
-            let size = size * (1.0 - 0.5 * t);
+            let size = size * (1.0 - 0.45 * t);
+            let (right, down) = moved(0.0);
+            let flicker = (age * 22.0 + particle.tone * 2.0 * PI).sin();
             (
-                moved(0.0),
+                (right + 0.05 * flicker, down),
                 Shape::Flame {
-                    half: (size * 0.62, size),
+                    half: (size * 0.62, size * (1.0 + 0.12 * flicker)),
+                    heat: (1.0 - t * 1.8).max(0.0),
                 },
-                ramp(&p.flame, t),
-                0.8 * (t * 8.0 + 0.3).min(1.0) * (1.0 - t).powf(0.55),
+                ramp(&p.flame, 0.2 + 0.8 * t),
+                0.85 * (1.0 - t).powf(0.55),
             )
         }
         Kind::Ember => (
@@ -397,7 +417,7 @@ pub fn dot(particle: &Particle, age: f32, light: bool) -> Option<Dot> {
                 thick: size,
             },
             p.ice[1],
-            0.6 * (1.0 - t),
+            0.75 * (1.0 - t * t),
         ),
         Kind::Frost => (
             particle.off,

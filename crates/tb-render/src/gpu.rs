@@ -22,9 +22,11 @@ pub const PICTURE: u32 = 2;
 pub const SWEEP: u32 = 3;
 /// The same for the slanted cursor, whose box leans.
 pub const SWEEP_SLANTED: u32 = 4;
+/// Added to a sweep's kind: it fades out entirely towards where it started.
+pub const CLEAR_TAIL: u32 = 0x100;
 /// A soft round light: radius.
 pub const GLOW: u32 = 5;
-/// A soft flame pointed upwards: half width, half height.
+/// A soft flame pointed upwards: half width, half height, how hot its core is.
 pub const FLAME: u32 = 6;
 /// A star of six arms: radius, angle, half the thickness of an arm.
 pub const CRYSTAL: u32 = 7;
@@ -139,7 +141,7 @@ fn edge(distance: f32) -> f32 {
     return clamp(0.5 - distance, 0.0, 1.0);
 }
 
-fn sweep(at: vec2f, params: vec4f) -> f32 {
+fn sweep(at: vec2f, params: vec4f, fades: f32) -> f32 {
     let half = params.xy;
     let way = params.zw;
     let box = abs(at) - (abs(way) * 0.5 + half);
@@ -150,17 +152,22 @@ fn sweep(at: vec2f, params: vec4f) -> f32 {
         let across = vec2f(-way.y, way.x) / length;
         distance = max(distance, abs(dot(at, across)) - dot(half, abs(across)));
         let along = clamp(dot(at, way) / (length * length) + 0.5, 0.0, 1.0);
-        let stretched = clamp(length / (4.0 * max(half.x, half.y)), 0.0, 1.0);
-        fade = 1.0 - 0.75 * stretched * (1.0 - along);
+        // One that fades out entirely does so over a far shorter line, or it would end in a step.
+        let over = select(4.0 * max(half.x, half.y), half.x, fades == 1.0);
+        let stretched = clamp(length / over, 0.0, 1.0);
+        fade = 1.0 - fades * stretched * (1.0 - along);
     }
     return edge(distance) * fade;
 }
 
-fn flame(at: vec2f, half: vec2f) -> f32 {
+// Its cover, and how much of its core the pixel is in.
+fn flame(at: vec2f, half: vec2f) -> vec2f {
     let p = at / half;
     // Narrow at the top.
     let width = mix(0.2, 1.0, smoothstep(-1.0, 0.45, p.y));
-    return 1.0 - smoothstep(0.45, 1.0, length(vec2f(p.x / width, p.y)));
+    let outer = length(vec2f(p.x / width, p.y));
+    let core = length(vec2f(p.x / width, p.y - 0.3));
+    return vec2f(1.0 - smoothstep(0.4, 1.0, outer), 1.0 - smoothstep(0.1, 0.65, core));
 }
 
 fn crystal(at: vec2f, params: vec4f) -> f32 {
@@ -208,15 +215,20 @@ fn fragment(in: Out) -> @location(0) vec4f {
     } else if in.kind == 2u {
         color = vec4f(texel.rgb, texel.a * color.a);
     } else if in.kind >= 3u {
-        switch in.kind {
-            case 3u: { color.a *= sweep(in.local, in.params); }
+        let fades = select(0.75, 1.0, (in.kind & 0x100u) != 0u);
+        switch in.kind & 0xffu {
+            case 3u: { color.a *= sweep(in.local, in.params, fades); }
             case 4u: {
                 // tan(16deg), the lean of the slanted cursor.
                 let upright = in.local + vec2f(0.286745 * in.local.y, 0.0);
-                color.a *= sweep(upright, in.params);
+                color.a *= sweep(upright, in.params, fades);
             }
             case 5u: { color.a *= 1.0 - smoothstep(0.25, 1.0, length(in.local) / in.params.x); }
-            case 6u: { color.a *= flame(in.local, in.params.xy); }
+            case 6u: {
+                let found = flame(in.local, in.params.xy);
+                let hot = mix(color.rgb, vec3f(1.0, 0.9, 0.45), found.y * in.params.z);
+                color = vec4f(hot, color.a * found.x);
+            }
             case 7u: { color.a *= crystal(in.local, in.params); }
             case 8u: {
                 let found = leaf(in.local, in.params);

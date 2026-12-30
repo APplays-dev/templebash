@@ -14,7 +14,8 @@ use crate::cursor::{Animator, Motion, Pose, Target};
 use crate::effects::{self, Dot, Shape};
 use crate::fonts::{Cluster, Fonts, Metrics};
 use crate::gpu::{
-    CRYSTAL, FLAME, GLOW, Gpu, LEAF, LINE, MASK, PICTURE, Quad, SOLID, SWEEP, SWEEP_SLANTED, Scene,
+    CLEAR_TAIL, CRYSTAL, FLAME, GLOW, Gpu, LEAF, LINE, MASK, PICTURE, Quad, SOLID, SWEEP,
+    SWEEP_SLANTED, Scene,
 };
 use crate::shapes::{self, Mask};
 use crate::{Frame, Layer, RenderStyle};
@@ -534,10 +535,12 @@ impl Painter<'_> {
         let cursor_color = self.style.theme.colors.cursor;
         let (color, front) = effects::sweep_colors(self.effect(), self.light(), cursor_color);
         let half = (width / 2.0, height / 2.0);
-        self.carried(from, to, half, lean, rgba(color, 0.9));
+        // Letters must still show through it.
+        let color = rgba(color, 0.8);
+        self.carried(from, to, half, lean, color, 0);
         if let Some(front) = front {
             let middle = ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
-            self.carried(middle, to, half, lean, rgba(front, 0.9));
+            self.carried(middle, to, half, lean, rgba(front, 0.8), CLEAR_TAIL);
         }
     }
 
@@ -549,6 +552,7 @@ impl Painter<'_> {
         half: (f32, f32),
         lean: f32,
         color: [u8; 4],
+        flags: u32,
     ) {
         let way = (to.0 - from.0, to.1 - from.1);
         let reach = (
@@ -568,7 +572,7 @@ impl Painter<'_> {
                 ],
                 uv: [-reach.0, -reach.1, reach.0 * 2.0, reach.1 * 2.0],
                 color,
-                kind: if lean == 0.0 { SWEEP } else { SWEEP_SLANTED },
+                kind: flags | if lean == 0.0 { SWEEP } else { SWEEP_SLANTED },
                 params: [half.0, half.1, way.0 + lean * way.1, way.1],
             },
         );
@@ -603,13 +607,13 @@ impl Painter<'_> {
                 let r = radius * ch;
                 (GLOW, at, (r, r), [r, 0.0, 0.0, 0.0])
             }
-            Shape::Flame { half } => {
+            Shape::Flame { half, heat } => {
                 let half = (half.0 * ch, half.1 * ch);
-                (FLAME, at, half, [half.0, half.1, 0.0, 0.0])
+                (FLAME, at, half, [half.0, half.1, heat, 0.0])
             }
             Shape::Crystal { radius, angle } => {
                 let r = radius * ch;
-                (CRYSTAL, at, (r, r), [r, angle, stroke(0.035), 0.0])
+                (CRYSTAL, at, (r, r), [r, angle, stroke(0.022), 0.0])
             }
             Shape::Leaf { half, angle } => {
                 let (long, wide) = (half.0 * ch, half.1 * ch);
