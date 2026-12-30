@@ -60,22 +60,28 @@ impl Terminal {
         if theme == old {
             return;
         }
-        // On Windows the rows must not move: only the colours change where they stand.
-        if cfg!(windows) {
-            let changed = [
-                (old.colors.accent, theme.colors.accent),
-                (old.colors.faint, theme.colors.faint),
-            ];
-            for session in self.tabs.sessions.values_mut() {
-                if let Some(view) = session.view_mut() {
-                    view.recolor_opening(&changed);
-                }
+        let changed = [
+            (old.colors.accent, theme.colors.accent),
+            (old.colors.faint, theme.colors.faint),
+        ];
+        // On Windows the rows must not move: only the colours change where they stand. A view
+        // that has run a command keeps what it shows, and has them when its start screen comes
+        // back.
+        for view in self
+            .tabs
+            .sessions
+            .values_mut()
+            .filter_map(Session::view_mut)
+        {
+            if cfg!(windows) || !view.has_opening() {
+                view.recolor_opening(&changed);
             }
-            self.start_theme = Some(theme.clone());
-            self.dirty = true;
-        } else {
+        }
+        if !cfg!(windows) {
             self.redraw_start_screen(settings);
         }
+        self.start_theme = Some(theme.clone());
+        self.dirty = true;
     }
 
     /// Lays out the start screen that the settings name now, in the view that has it and has run
