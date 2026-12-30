@@ -3,7 +3,7 @@ with no seam, so everything moves a whole number of times, or a whole number of 
 import math
 from build import live
 from kit import rngs
-from lib import Layer
+from lib import Layer, ridge
 from scenes_live import FRAMES, MS, wave
 
 
@@ -124,3 +124,78 @@ def campfire(W, H, f):
 
 
 register("campfire", "Campfire", "Flickering flames and rising sparks by a tent.", campfire)
+
+
+# ---------- night train ----------
+# the engine faces right; y marks what is lit
+ENGINE = (["  ______   |_| ", "  |[][]|___| |_ ", " _|    |______)>", "  (O)(O) (o)(o)\\"],
+          ["  tttttt   ttt ", "  tyyyyttttt tt ", " tt    tttttttty", "  tttttttttttttt"])
+CAR = ([" ___________ ", "|[] [] [] []|", "|___________|", "  (o)   (o)  "],
+       [" ttttttttttt ", "tyy yy yy yyt", "ttttttttttttt", "  ttt   ttt  "])
+SHORT_CAR = ([" _______ ", "|[] [] []|", "|_______|", " (o) (o) "],
+             [" ttttttt ", "tyy yy yyt", "ttttttttt", " ttt ttt "])
+
+
+def night_train(W, H, f):
+    """a lit train crosses a bridge under the moon, then comes round again"""
+    L = Layer(W, H)
+    small = W < 50
+    deck = 8 if small else 15
+    speed = 2 if small else 3
+    twinkle(L, f, 12, 12 if small else 42, deck - (4 if small else 5))
+    moon = 24 if small else 53
+    if small:
+        L.clear(moon - 1, 0, moon + 6, 2)
+        L.sprite(moon, 0, [" .--.", "(    )", " `--'"], "y")
+    else:
+        L.clear(moon - 1, 1, moon + 10, 5)
+        L.sprite(moon, 1, ["   _..._", " .'  .  `.", " :     o :", " `. o   .'", "   `---'"], "y")
+        # hills far off
+        ridge(L, lambda x: 9.4 + 1.5 * math.sin(x / 8.5) + .7 * math.sin(x / 3.7 + 2), 0, W, "f")
+    # the bridge: a deck on arches, one arch every twelve columns
+    arch = ["||.-''''''-.", "||/        \\", "||          ", "||          "]
+    for x in range(W):
+        L.put(x, deck, "=", "t")
+        for k, row in enumerate(arch[:2 if small else 4]):
+            L.put(x, deck + 1 + k, row[(x + (2 if small else 0)) % 12], "d")
+    # water, and the moon on it
+    for k, y in enumerate(range(deck + (3 if small else 5), H)):
+        pattern = ("~  -   ~    -    ", "  -    ~   -   ~    ~   ")[k % 2]
+        for x in range(W):
+            if L.ch[y, x] == " ":
+                L.put(x, y, pattern[(x + (f * len(pattern) // FRAMES) * (1 if k % 2 else -1)) % len(pattern)], "b")
+        glint = 1 if wave(f / FRAMES * 4 + k / 3) > 0 else 0
+        wide = 2 + k % 2 + glint
+        for x in range(moon + (2 if small else 5) - wide, moon + (3 if small else 6) + wide):
+            L.put(x, y, "-" if (x + glint) % 2 else "=", "y")
+    # the train: engine and carriages, gone past the edge before it shows again
+    cars = [SHORT_CAR] if small else [CAR, CAR]
+    long = sum(len(c[0][0]) for c in cars) + len(ENGINE[0][0])
+    period = speed * FRAMES
+    assert period >= W + long
+    front = lambda frame: ((W + long) // 2 + speed * (frame % FRAMES)) % period
+    top = deck - 4
+    x = front(f) - long
+    for i, (rows, roles) in enumerate(cars + [ENGINE]):
+        for j, row in enumerate(rows):
+            for k, c in enumerate(row):
+                # opaque between the first and last mark of a row, so nothing shows through the train
+                if len(row) - len(row.lstrip()) <= k < len(row.rstrip()):
+                    L.put(x + k, top + j, c, roles[j][k] if c != " " else ".")
+        x += len(rows[0])
+    # smoke: a puff every other frame, left where it was made, rising and thinning
+    puffs = ["o", "O", "()", "(_)", "( )", "~ ~", "' .", "."]
+    funnel = len(ENGINE[0][0]) - 4
+    for age in range(len(puffs) - (3 if small else 0)):
+        born = f - age
+        if born % 2:
+            continue
+        at = front(born) - len(ENGINE[0][0]) + funnel - age // 2
+        y = top - 1 - (age + 1) // 2
+        for k, c in enumerate(puffs[age]):
+            if c != " " and y >= 0 and 0 <= at + k < W:
+                L.put(at + k, y, c, "t" if age < 3 else "d" if age < 6 else "f")
+    return L
+
+
+register("night-train", "Night train", "A lit train crosses a bridge under the moon.", night_train)
