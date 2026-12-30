@@ -475,3 +475,89 @@ def day_master(W, H):
     for x, y, i in [(56, 12, 0), (60, 14, 1), (108, 9, 0), (50, 17, 3), (146, 12, 1), (151, 10, 0)]:
         L.text(x, y, GULL[i], "t")
     return L
+
+
+# ---------- sunrise over the coast ----------
+TALL_LIGHT = spr(r"""
+      _|_
+     /___\
+  __|_o_o_|__
+   \ |||||| /
+    |▒▒▒▒▒▒|
+    |  []  |
+    |▒▒▒▒▒▒|
+    /      \
+    |  []  |
+   /▒▒▒▒▒▒▒▒\
+   |        |
+   |  .--.  |
+  /___|__|___\
+""")
+BOAT = ["    |\\", "    | \\", "   /|  \\", "  /_|___\\", " \\=======/"]
+
+
+@master("daylight-sunrise-coast")
+def coast_master(W, H):
+    rng = rngs(154)
+    L = Layer(W, H)
+    hz, cx = 23, 98
+    for x, y, a, role in [(8, 2, CLOUD_L, "d"), (40, 7, CLOUD_M, "d"), (122, 1, CLOUD_L, "d"), (139, 8, CLOUD_M, "f"), (70, 3, CLOUD_S, "f"), (58, 13, CLOUD_S, "f"), (146, 16, CLOUD_S, "f")]:
+        L.sprite(x, y, a, role)
+    sky_gradient(L, 0, hz, "y", ".", p0=18, p1=4)
+    for y, x0, n in [(17, 116, 30), (19, 104, 44), (14, 40, 22), (18, 56, 26)]:
+        for x in range(x0, x0 + n):
+            L.put(x, y, "=" if x % 9 < 3 else "-", "f")
+    rays(L, cx, hz * 2, 17, 26, 19, "y", clip_row=hz)
+    rays(L, cx, hz * 2, 28, 34, 25, "f", clip_row=hz)
+    L.over(sun_disc(W, H, cx, hz * 2, 15, "y", clip_row=hz))
+    # islands on the horizon
+    for x0, x1, top, role in [(52, 74, 19, "d"), (118, 150, 18, "d"), (134, W, 20, "t")]:
+        for x in range(x0, x1):
+            h = int(round((hz - top) * math.sin(math.pi * (x - x0) / (x1 - x0)) ** .7 + .7 * math.sin(x * .9)))
+            for y in range(hz - max(0, h), hz):
+                L.put(x, y, "^" if y == hz - h else "'" if (x + y) % 3 == 0 else " ", role, opaque=True)
+    for x in range(W):
+        L.put(x, hz, "_" if x % 2 else "-", "f", opaque=False)
+    sea(L, hz + 1, H - 7, rng, "b", glint_x=cx, spread=20)
+    for x, y in [(66, 24), (120, 28), (146, 24)]:
+        L.sprite(x, y, ["  |\\", " _|_\\_", " \\___/"], "t")
+    L.sprite(84, 30, BOAT, "t")
+    L.sprite(132, 33, BOAT, "d")
+    # the headland with its lighthouse and two houses
+    head = [(-5, 20), (7, 14), (25, 15), (33, 21), (43, 25), (52, 31), (60, 36), (66, H + 9)]
+    mountains(L, head, H - 1, edge="t", fill="d", fade=16, gap=2, light="right", lit_dots=True, body=("/", 3))
+    f = crest(head)
+    grass(L, rng, 0, 46, f, "g", p=.7)
+    solid(L, 8, 14 - len(TALL_LIGHT) + 1, TALL_LIGHT)
+    for y in (2, 3):
+        L.text(22, y, "- - - - - - - -" if y == 2 else " -  -  -  -", "y")
+        L.text(0, y, "- - -" if y == 2 else " - - ", "y")
+    for x, y in [(27, 15), (35, 21)]:
+        solid(L, x - 1, y - 3, ["  __^_", " /____\\", " |[]|=|", " |__|_|"])
+    for x, y in [(20, 19), (24, 20), (41, 27), (4, 22), (13, 26), (31, 31)]:
+        L.sprite(x, y, [" ^", "/:\\", " |"], "g")
+    for x, y in enumerate([28, 29, 29, 30, 31, 31, 32, 33, 33, 34, 35, 36]):
+        L.text(34 + x * 2, y, "=_", "d")
+    # surf, then the beach with rocks and things washed up
+    for y in range(H - 7, H):
+        k = y - (H - 7)
+        for x in range(W):
+            edge = 62 + k * 13 + 3 * math.sin(x * .31 + k)
+            if x > edge - 14:
+                L.put(x, y, " ", opaque=True)
+                if x > edge + 4 and (x * 5 + y * 11) % 13 == 0:
+                    L.put(x, y, ".·:'"[int(rng.integers(0, 4))], "y")
+                elif abs(x - edge) < 4:
+                    L.put(x, y, "~", "t")
+                elif x <= edge - 4 and rng.random() < .4:
+                    L.put(x, y, "~-"[int(rng.integers(0, 2))], "b")
+    for x, y, w in [(63, 39, 6), (70, 41, 4), (57, 44, 9), (150, 45, 7), (157, 43, 3)]:
+        rock(L, x, y, w, "t", "d")
+    for x, y, s in [(98, 41, "(@)"), (116, 44, "*"), (126, 42, "<><"), (139, 40, "_/\\_"), (92, 45, "@"), (148, 41, "°")]:
+        L.text(x, y, s, "r")
+    for k in range(9):
+        L.text(112 + k * 4, 45 - k // 2, ":" if k % 2 else "'", "d")
+    L.sprite(128, 34, ["    _.---._", "  .'  / \\  '.", " /___/___\\___\\", "        |", "        |", "        |", "       /|\\"], "r")
+    for x, y, i in [(62, 6, 0), (70, 9, 1), (55, 10, 3), (132, 12, 0), (30, 6, 1), (114, 5, 0), (47, 17, 1), (78, 16, 2)]:
+        L.text(x, y, GULL[i], "t")
+    return L
