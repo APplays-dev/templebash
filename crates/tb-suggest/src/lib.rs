@@ -1,7 +1,10 @@
 //! Turns a half-typed command line into a ghost text and a ranked list.
 
 mod answer;
+mod files;
 mod history;
+mod quote;
+mod tokens;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

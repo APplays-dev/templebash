@@ -1,0 +1,119 @@
+mod common;
+
+use std::fs;
+use std::path::Path;
+
+use common::Session;
+use tb_suggest::{Answer, HistoryKind, ItemKind, Sources};
+
+fn session(home: &Path) -> Session {
+    Session::new(Sources {
+        history_kind: HistoryKind::Bash,
+        home: Some(home.to_path_buf()),
+        ..Sources::default()
+    })
+}
+
+/// A folder holding the named files, and folders where a name ends in `/`.
+fn folder(names: &[&str]) -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    for name in names {
+        let path = folder.path().join(name);
+        if name.ends_with('/') {
+            fs::create_dir(path).unwrap();
+        } else {
+            fs::write(path, "").unwrap();
+        }
+    }
+    folder
+}
+
+fn inserts(answer: &Answer) -> Vec<(&str, usize, ItemKind)> {
+    answer
+        .items
+        .iter()
+        .map(|item| (item.insert.as_str(), item.replace, item.kind))
+        .collect()
+}
+
+#[test]
+fn files_and_folders_of_the_working_folder_prefix_first() {
+    let cwd = folder(&["Map.txt", "src/", "my map", "unrelated", ".maprc"]);
+    let s = session(cwd.path());
+    let answer = s.ask("cat ma", Some(cwd.path()));
+    assert_eq!(
+        inserts(&answer),
+        [
+            ("Map.txt", 2, ItemKind::File),
+            ("'my map'", 2, ItemKind::File),
+        ]
+    );
+    let hidden = s.ask("cat .ma", Some(cwd.path()));
+    assert_eq!(inserts(&hidden), [(".maprc", 3, ItemKind::File)]);
+}
+
+#[test]
+fn an_open_quote_and_a_folder_part_are_replaced_whole() {
+    let cwd = folder(&["My Dir/"]);
+    fs::write(cwd.path().join("My Dir/a$b"), "").unwrap();
+    let s = session(cwd.path());
+    let answer = s.ask("cat \"My Dir/a", Some(cwd.path()));
+    assert_eq!(inserts(&answer), [("\"My Dir/a\\$b\"", 9, ItemKind::File)]);
+}
+
+#[test]
+fn cd_offers_folders_only_and_the_tilde_stays_bare() {
+    let home = folder(&["Photos 2/", "Plans"]);
+    let s = session(home.path());
+    let answer = s.ask("cd ~/P", None);
+    assert_eq!(inserts(&answer), [("~/'Photos 2/'", 3, ItemKind::Folder)]);
+    assert_eq!(answer.items[0].detail, "~/Photos 2");
+}
+
+#[test]
+fn a_name_that_looks_like_an_option_is_guarded() {
+    let cwd = folder(&["-rf"]);
+    let s = session(cwd.path());
+    let answer = s.ask("rm ", Some(cwd.path()));
+    assert_eq!(inserts(&answer), [("./-rf", 0, ItemKind::File)]);
+}
+
+#[test]
+fn after_a_redirection_and_an_option_value_come_files() {
+    let cwd = folder(&["out.log"]);
+    let s = session(cwd.path());
+    let answer = s.ask("make > ou", Some(cwd.path()));
+    assert_eq!(inserts(&answer), [("out.log", 2, ItemKind::File)]);
+    let answer = s.ask("make --log=ou", Some(cwd.path()));
+    assert_eq!(inserts(&answer), [("--log=out.log", 8, ItemKind::File)]);
+}
+
+#[test]
+fn nothing_twice_and_at_most_fifty() {
+    let cwd = folder(&[]);
+    for n in 0..80 {
+        fs::write(cwd.path().join(format!("f{n:02}")), "").unwrap();
+    }
+    let s = session(cwd.path());
+    s.engine.ran("cat f00", None);
+    s.engine.ran("cat f00 f01", None);
+    let answer = s.ask("cat f", Some(cwd.path()));
+    assert_eq!(answer.items.len(), 50);
+    let history: Vec<_> = answer
+        .items
+        .iter()
+        .filter(|item| item.kind == ItemKind::History)
+        .map(|item| item.insert.as_str())
+        .collect();
+    // `cat f00` is already there as the file.
+    assert_eq!(history, ["cat f00 f01"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn names_with_control_characters_are_not_offered() {
+    let cwd = folder(&["ok", "o\x1b[2J", "o\nrm -rf x"]);
+    let s = session(cwd.path());
+    let answer = s.ask("cat o", Some(cwd.path()));
+    assert_eq!(inserts(&answer), [("ok", 1, ItemKind::File)]);
+}
