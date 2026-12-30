@@ -108,3 +108,27 @@ fn the_shells_usual_file_under_home_is_read() {
     });
     assert_eq!(ghost(&s, "upt"), Some("ime -p".into()));
 }
+
+#[test]
+fn what_ran_in_this_folder_comes_first() {
+    let (folder, s) = with(HistoryKind::Bash, b"make all\nmake all\n");
+    let (here, there) = (folder.path().join("a"), folder.path().join("b"));
+    s.engine.ran("make here", Some(&here));
+    s.engine.ran("make there", Some(&there));
+    let ghost = |cwd| s.ask("make ", cwd).ghost.unwrap();
+    assert_eq!(ghost(Some(here.as_path())), "here");
+    assert_eq!(ghost(Some(there.as_path())), "there");
+    assert_eq!(ghost(None), "all");
+}
+
+#[test]
+fn a_line_that_starts_with_a_space_is_not_remembered_and_nothing_is_written() {
+    let (folder, s) = with(HistoryKind::Bash, b"ls\n");
+    s.engine.ran(" export TOKEN=1", None);
+    s.engine.ran("export PATH=x", None);
+    assert_eq!(s.ask("export ", None).ghost, Some("PATH=x".into()));
+    assert_eq!(s.ask(" export T", None).ghost, None);
+    assert_eq!(s.ask("export T", None).ghost, None);
+    let history = fs::read_to_string(folder.path().join("history")).unwrap();
+    assert_eq!(history, "ls\n");
+}

@@ -17,17 +17,50 @@ const RECHECK: Duration = Duration::from_secs(3);
 
 struct Line {
     text: String,
-    count: u32,
+    in_file: u32,
+    here: Option<Here>,
     /// Its place among all runs; higher is newer.
     used: u64,
     time: Option<u64>,
 }
 
+/// The runs of one line in this session. Nothing of it is written anywhere.
+#[derive(Clone, Default)]
+struct Here {
+    count: u32,
+    last: u64,
+    time: u64,
+    folders: Vec<(PathBuf, u64)>,
+}
+
+/// Lines run in this folder during the session come before all others.
+type Rank = (Option<u64>, u64);
+
 impl Line {
-    /// Recency, where each further use is worth twenty commands.
-    fn score(&self) -> u64 {
-        self.used + 20 * u64::from((self.count - 1).min(50))
+    /// The shell may already have written the session's runs to the file.
+    fn count(&self) -> u32 {
+        let here = self.here.as_ref().map_or(0, |here| here.count);
+        self.in_file.max(here)
     }
+
+    /// After the folder: recency, where each further use is worth twenty
+    /// commands.
+    fn rank(&self, cwd: Option<&Path>) -> Rank {
+        let in_folder = self.here.as_ref().zip(cwd).and_then(|(here, cwd)| {
+            let folder = here.folders.iter().find(|(folder, _)| folder == cwd)?;
+            Some(folder.1)
+        });
+        let score = self.used + 20 * u64::from((self.count() - 1).min(50));
+        (in_folder, score)
+    }
+}
+
+/// A line worth keeping, as it is kept.
+fn offered(line: &str) -> Option<&str> {
+    let line = line.trim_end();
+    let kept =
+        !line.is_empty() && !line.starts_with(' ') && line.len() <= LINE_LIMIT && printable(line);
+    kept.then_some(line)
 }
 
 type Stamp = (u64, Option<SystemTime>);
@@ -40,7 +73,9 @@ pub(crate) struct History {
     stamp: Option<Stamp>,
     lines: Vec<Line>,
     index: HashMap<String, usize>,
-    uses: u64,
+    in_file: u64,
+    session: HashMap<String, Here>,
+    runs: u64,
 }
 
 fn default_file(kind: HistoryKind, home: &Path) -> Option<PathBuf> {
@@ -87,7 +122,9 @@ impl History {
             stamp: None,
             lines: Vec::new(),
             index: HashMap::new(),
-            uses: 0,
+            in_file: 0,
+            session: HashMap::new(),
+            runs: 0,
         };
         history.load(history.file.as_deref().and_then(stamp));
         history
@@ -109,47 +146,77 @@ impl History {
         self.stamp = stamp;
         self.lines.clear();
         self.index.clear();
-        self.uses = 0;
-        let Some(file) = self.file.as_deref().filter(|_| stamp.is_some()) else {
-            return;
-        };
-        let Ok((bytes, cut)) = tail(file) else {
-            return;
-        };
-        for used in parse::parse(self.kind, &bytes, cut) {
-            self.add(&used.line, used.time);
+        self.in_file = 0;
+        let read = self.file.as_deref().filter(|_| stamp.is_some()).map(tail);
+        if let Some(Ok((bytes, cut))) = read {
+            for used in parse::parse(self.kind, &bytes, cut) {
+                self.add(&used.line, used.time);
+            }
         }
+        let session = std::mem::take(&mut self.session);
+        for (text, here) in &session {
+            self.apply(text, here.clone());
+        }
+        self.session = session;
     }
 
-    fn add(&mut self, line: &str, time: Option<u64>) {
-        let line = line.trim_end();
-        if line.is_empty() || line.starts_with(' ') || line.len() > LINE_LIMIT || !printable(line) {
-            return;
+    fn line(&mut self, text: &str) -> &mut Line {
+        let at = match self.index.get(text) {
+            Some(&at) => at,
+            None => {
+                self.index.insert(text.to_owned(), self.lines.len());
+                self.lines.push(Line {
+                    text: text.to_owned(),
+                    in_file: 0,
+                    here: None,
+                    used: 0,
+                    time: None,
+                });
+                self.lines.len() - 1
+            }
+        };
+        &mut self.lines[at]
+    }
+
+    fn add(&mut self, text: &str, time: Option<u64>) {
+        let Some(text) = offered(text) else { return };
+        self.in_file += 1;
+        let used = self.in_file;
+        let line = self.line(text);
+        line.in_file = line.in_file.saturating_add(1);
+        line.used = used;
+        line.time = time.or(line.time);
+    }
+
+    fn apply(&mut self, text: &str, here: Here) {
+        let used = self.in_file + here.last;
+        let line = self.line(text);
+        line.used = used;
+        line.time = Some(here.time);
+        line.here = Some(here);
+    }
+
+    pub(crate) fn ran(&mut self, text: &str, cwd: Option<&Path>, now: u64) {
+        let Some(text) = offered(text) else { return };
+        self.runs += 1;
+        let here = self.session.entry(text.to_owned()).or_default();
+        here.count = here.count.saturating_add(1);
+        here.last = self.runs;
+        here.time = now;
+        if let Some(cwd) = cwd {
+            here.folders.retain(|(folder, _)| folder != cwd);
+            here.folders.push((cwd.to_path_buf(), self.runs));
         }
-        self.uses += 1;
-        let used = self.uses;
-        if let Some(&at) = self.index.get(line) {
-            let known = &mut self.lines[at];
-            known.count = known.count.saturating_add(1);
-            known.used = used;
-            known.time = time.or(known.time);
-            return;
-        }
-        self.index.insert(line.to_owned(), self.lines.len());
-        self.lines.push(Line {
-            text: line.to_owned(),
-            count: 1,
-            used,
-            time,
-        });
+        let here = here.clone();
+        self.apply(text, here);
     }
 
     /// The rest of the best line that starts with `typed`.
-    pub(crate) fn ghost(&self, typed: &str) -> Option<String> {
+    pub(crate) fn ghost(&self, typed: &str, cwd: Option<&Path>) -> Option<String> {
         self.lines
             .iter()
             .filter(|line| line.text.len() > typed.len() && line.text.starts_with(typed))
-            .max_by_key(|line| line.score())
+            .max_by_key(|line| line.rank(cwd))
             .map(|line| line.text[typed.len()..].to_owned())
     }
 }
@@ -172,7 +239,7 @@ mod tests {
         history.recheck = Duration::ZERO;
         fs::write(folder.path().join("history"), "make newer\n").unwrap();
         history.refresh();
-        assert_eq!(history.ghost("make "), Some("newer".into()));
+        assert_eq!(history.ghost("make ", None), Some("newer".into()));
     }
 
     #[test]
@@ -186,9 +253,9 @@ mod tests {
         content.push(b'\n');
         content.extend_from_slice(last.as_bytes());
         let (_folder, history) = history(HistoryKind::Bash, &content);
-        assert_eq!(history.ghost("early"), None);
-        assert_eq!(history.ghost("cut"), None);
-        assert_eq!(history.ghost("her"), None);
-        assert_eq!(history.ghost("last"), Some("-command".into()));
+        assert_eq!(history.ghost("early", None), None);
+        assert_eq!(history.ghost("cut", None), None);
+        assert_eq!(history.ghost("her", None), None);
+        assert_eq!(history.ghost("last", None), Some("-command".into()));
     }
 }

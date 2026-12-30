@@ -151,7 +151,9 @@ fn work(shared: &Shared, sources: Sources, wake: &dyn Fn()) {
             }
             (std::mem::take(&mut inbox.ran), inbox.question.take())
         };
-        drop(ran);
+        for (line, cwd) in ran {
+            answerer.ran(&line, cwd.as_deref());
+        }
         let Some(question) = question else { continue };
         *lock(&shared.answer) = Some(answerer.answer(&question));
         wake();
