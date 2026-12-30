@@ -138,6 +138,11 @@ impl Terminal {
         self.slash = None;
         self.preedit.clear();
         self.dirty = true;
+        // Which agents are there is not known yet, and a list made now would call them missing.
+        if self.looking {
+            self.screen_waits = Some((view, page, only));
+            return;
+        }
         let asked = (page, only);
         let kept = self
             .screens
@@ -172,6 +177,16 @@ impl Terminal {
                 self.screens.push(panel);
             }
             Err(e) => self.set_notice(format!("Cannot run the tools: {e}.")),
+        }
+    }
+
+    /// The shell's `PATH` is known: opens the screen that waited, if its view is still in front.
+    pub fn path_known(&mut self) {
+        self.looking = false;
+        if let Some((view, page, only)) = self.screen_waits.take()
+            && view == self.tabs.panes.focused()
+        {
+            self.open_screen(page, only);
         }
     }
 
@@ -249,12 +264,22 @@ impl Terminal {
             Job::SignIn => match tb_plugins::claude_program() {
                 Some(claude) => {
                     let args = ["auth", "login"].map(str::to_owned);
-                    sign_in_command(claude, &args, platform::home(), cfg!(windows))
+                    let path = tb_plugins::path_for(&claude);
+                    with_path(
+                        sign_in_command(claude, &args, platform::home(), cfg!(windows)),
+                        path,
+                    )
                 }
                 None => return panel.say("Claude Code is not installed.".into()),
             },
             Job::McpSignIn(tool, name) => match mcp_login(tool, &name) {
-                Some((program, args)) => mcp_sign_in_command(program, &args, folder, cfg!(windows)),
+                Some((program, args)) => {
+                    let path = tb_plugins::path_for(&program);
+                    with_path(
+                        mcp_sign_in_command(program, &args, folder, cfg!(windows)),
+                        path,
+                    )
+                }
                 None => {
                     let line = "Cannot sign in: the tool is gone, or the name has other signs.";
                     return panel.say(line.into());
@@ -380,6 +405,14 @@ pub(super) fn sign_in_command(
         env: Vec::new(),
         cwd,
     }
+}
+
+/// The `PATH` the tool gets for its other calls, for a sign-in that runs in a view.
+fn with_path(mut command: ShellCommand, path: Option<OsString>) -> ShellCommand {
+    command
+        .env
+        .extend(path.map(|path| (OsString::from("PATH"), path)));
+    command
 }
 
 /// The sign-in to a server, run in the view's folder: a server saved for a project or a folder is

@@ -27,6 +27,7 @@ use tb_core::settings::PaneStyle;
 use tb_core::template::Field;
 use tb_core::theme::Theme;
 use tb_panes::{DividerId, SplitDirection, TabId, Workspace};
+use tb_plugins::Tool;
 use tb_settings::context_menu::ContextMenu;
 use tb_settings::egui::{Vec2, vec2};
 use tb_term::{ShellCommand, View, ViewEvent};
@@ -179,6 +180,10 @@ pub struct Terminal {
     screens: Vec<screens::Panel>,
     /// What the screens run.
     pub tools: Tools,
+    /// The shell's `PATH` is still asked for.
+    pub looking: bool,
+    /// The screen asked for meanwhile: its view, page and agent.
+    screen_waits: Option<(ViewId, Page, Option<Tool>)>,
     notice: Option<String>,
     hover: Hover,
     /// This view holds the mouse until the button is released.
@@ -230,6 +235,8 @@ impl Terminal {
             plugin_job: None,
             screens: Vec::new(),
             tools: Tools::default(),
+            looking: false,
+            screen_waits: None,
             notice: None,
             hover: Hover::Away,
             grab: None,
