@@ -160,7 +160,9 @@ jobs:
 
   macos:
     needs: prepare
-    runs-on: macos-15
+    # Apple silicon machines are often all taken. An Intel one builds both architectures too, but
+    # cannot run the arm64 one: the tests of ci.yml run that.
+    runs-on: macos-15-intel
     # The bundled tools take about two hours when nothing is cached.
     timeout-minutes: ${{ inputs.bundle && 240 || 45 }}
     env:
@@ -202,7 +204,7 @@ jobs:
           if-no-files-found: error
       - name: Speed (NF-scope-04)
         timeout-minutes: 10
-        run: python3 packaging/speed.py target/aarch64-apple-darwin/release/templebash
+        run: python3 packaging/speed.py target/x86_64-apple-darwin/release/templebash
 
   checksums:
     needs: [prepare, linux, windows, macos]

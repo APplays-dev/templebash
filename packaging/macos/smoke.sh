@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Unpacks the macOS zip and disk image, checks the signature and runs both
-# architectures.
+# Unpacks the macOS zip and disk image, checks the signature and runs each
+# architecture that this machine can run.
 #   smoke.sh <dist-dir> <label> <version>
 set -euo pipefail
 want="templebash $3"
@@ -16,8 +16,14 @@ plutil -p "$app/Contents/Info.plist"
 codesign --verify --deep --strict --verbose=2 "$app"
 lipo "$app/Contents/MacOS/templebash" -verify_arch arm64 x86_64
 test -s "$app/Contents/Resources/licenses/THIRD-PARTY-LICENSES.txt"
-# x86_64 runs under Rosetta on an arm runner.
-for arch in arm64 x86_64; do
+# x86_64 runs under Rosetta on an arm runner. An Intel one cannot run arm64.
+arches=(x86_64)
+if [[ $(sysctl -in hw.optional.arm64) == 1 ]]; then
+    arches+=(arm64)
+else
+    echo "not run on this Intel machine: arm64"
+fi
+for arch in "${arches[@]}"; do
     got=$(arch "-$arch" "$app/Contents/MacOS/templebash" --version)
     [[ $got == "$want" ]] || { echo "$arch --version said '$got', not '$want'" >&2; exit 1; }
     echo "ok: $arch"
