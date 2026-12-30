@@ -22,6 +22,7 @@
 | Scroll one page | Shift+PageUp, Shift+PageDown | Shift+PageUp, Shift+PageDown |
 | Jump to the start or end of scrollback | Shift+Home, Shift+End | Shift+Home, Shift+End |
 | Quit | Close the window | Command+Q |
+| Delete the previous word in bash, zsh and fish | Ctrl+Backspace | Control+Delete |
 | Take the gray suggestion | Right or End | Right or End |
 | Take its next word | Ctrl+Right | Option+Right |
 | Enter the list of suggestions, then move in it | Down, then Up and Down | Down, then Up and Down |
