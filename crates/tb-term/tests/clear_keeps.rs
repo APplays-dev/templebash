@@ -217,7 +217,8 @@ impl Shell {
 }
 
 // Bugs: the start screen is wiped; old lines stay in the scrollback; each clear stacks another copy;
-// the half typed line is lost; after a clear a new width no longer lays the start screen out.
+// the half typed line is lost, or suggestions no longer find where it starts; after a clear a new
+// width no longer lays the start screen out.
 #[test]
 fn clear_and_ctrl_l_leave_the_start_screen_and_the_prompt() {
     for (name, program) in shells() {
@@ -231,6 +232,8 @@ fn clear_and_ctrl_l_leave_the_start_screen_and_the_prompt() {
             shell.type_text("c");
             line.push('c');
             shell.shows(&format!("{TOP}$ {line}"));
+            let typed = shell.view.typed_line().map(|typed| typed.text);
+            assert_eq!(typed, Some(line.clone()), "{name}");
         }
         shell.key(Key::Enter, Modifiers::empty(), None);
         shell.shows(&format!("{TOP}$ {line}\nabccc\n$"));
