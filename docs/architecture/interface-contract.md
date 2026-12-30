@@ -631,3 +631,19 @@ and Forest starts with `side-left` (BR-start-19).
 The preview names drawn shapes as theme art; the app uses the small library piece of each:
 `daylight-sun`, `midnight-moon`, `organic-leaf`, `mars-planet`, `forest-pine`, and `temple-small`
 for "Symbols and 3 boxes". Settings has no background image (U-21, BR-start-06).
+
+## Suggestions, clear and foreign banners (U-61 to U-63)
+
+**tb-term**
+- `View::typed_line(&self) -> Option<TypedLine>`; `TypedLine { text: String, cursor: usize /* byte offset */, cells_after: bool, start: CellPos }`. Read from the grid between the prompt's B mark and the cursor, joined over wrapped rows. `None` when: phase is not Input, full-screen, another foreground program, or the line has a second row that is not a wrap. `cells_after` = something other than blanks stands directly after the cursor on its row (a gap of 2 blanks ends the check, so a right prompt does not count).
+- `View::shell_facts(&self) -> ShellFacts`; `ShellFacts { kind: ShellKind, history_file: Option<PathBuf>, aliases: Vec<(String, String)>, own_ghost: bool }`. bash, zsh and fish write these at their first prompt to a file in the integration's private temp folder. It does not travel as an escape sequence, because any output could forge that. `own_ghost` = fish with autosuggestions on.
+- `View::set_clear_keeps_opening(bool)` (BH-term-16), `View::set_hide_startup_output(bool)` (BH-shell-16).
+- `ViewEvent::StartupOutputHidden { rows: usize }`, `ViewEvent::StartupTakenOver { program: Option<String> }` (BR-shell-17). Each at most once per view.
+- Ctrl+Backspace sends `ESC DEL` outside full-screen programs, which bash, zsh and fish all bind to "delete the previous word". Rejected: the kitty keyboard protocol. It needs release events, new encodings for every key, and alacritty_terminal 0.26 can panic in `push_keyboard_mode`; bash does not use it. cmd and PowerShell keep `0x08`, which ConPTY reads as Ctrl+Backspace.
+
+**tb-suggest** (new; no egui, no tb-term, may use tb-core)
+- `Engine::new(Sources) -> Engine`: owns one worker thread. `Sources { history_file: Option<PathBuf>, history_kind: HistoryKind /* Bash, Zsh, Fish, PowerShell, None */, path: Option<OsString>, aliases: Vec<(String, String)>, home: Option<PathBuf> }`.
+- `Engine::ask(&self, Question { id: u64, line: String, cursor: usize, cwd: Option<PathBuf> })`, never blocks; a newer question replaces a waiting one. `Engine::poll(&self) -> Option<Answer>`. `Engine::ran(&self, line: &str, cwd: Option<&Path>)`. `Engine::new` takes a `wake: Box<dyn Fn() + Send>` called when an answer is ready.
+- `Answer { id: u64, ghost: Option<String> /* only the rest after the line */, items: Vec<Item> /* at most 50, best first */ }`; `Item { label: String, replace: usize /* chars to delete before the cursor */, insert: String /* already quoted for the shell */, kind: ItemKind, detail: String }`; `ItemKind { History, Command, Alias, Subcommand, Option, Folder, File }`.
+
+**tb-core settings**: `Settings.suggestions: Suggestions { ghost: bool, list: PerSize<ListStyle> }`, `ListStyle { Popover, Strip, Off }`; `Settings.clear_keeps_start_screen: bool`, `Settings.hide_startup_output: bool`. All have serde defaults, so older files load.
