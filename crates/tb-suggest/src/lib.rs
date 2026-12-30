@@ -1,9 +1,14 @@
 //! Turns a half-typed command line into a ghost text and a ranked list.
 
+mod answer;
+mod history;
+
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
+
+use answer::Answerer;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HistoryKind {
@@ -125,7 +130,13 @@ impl Drop for Engine {
     }
 }
 
-fn work(shared: &Shared, _sources: Sources, wake: &dyn Fn()) {
+/// Names and history lines with these in them are never offered.
+fn printable(text: &str) -> bool {
+    !text.chars().any(char::is_control)
+}
+
+fn work(shared: &Shared, sources: Sources, wake: &dyn Fn()) {
+    let mut answerer = Answerer::new(sources);
     loop {
         let (ran, question) = {
             let mut inbox = lock(&shared.inbox);
@@ -142,11 +153,7 @@ fn work(shared: &Shared, _sources: Sources, wake: &dyn Fn()) {
         };
         drop(ran);
         let Some(question) = question else { continue };
-        let answer = Answer {
-            id: question.id,
-            ..Answer::default()
-        };
-        *lock(&shared.answer) = Some(answer);
+        *lock(&shared.answer) = Some(answerer.answer(&question));
         wake();
     }
 }

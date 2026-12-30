@@ -1,0 +1,110 @@
+mod common;
+
+use std::fs;
+
+use common::Session;
+use tb_suggest::{HistoryKind, Sources};
+
+/// A session whose history file holds `content`.
+fn with(kind: HistoryKind, content: &[u8]) -> (tempfile::TempDir, Session) {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("history");
+    fs::write(&file, content).unwrap();
+    let session = Session::new(Sources {
+        history_file: Some(file),
+        history_kind: kind,
+        ..Sources::default()
+    });
+    (folder, session)
+}
+
+fn ghost(session: &Session, typed: &str) -> Option<String> {
+    session.ask(typed, None).ghost
+}
+
+#[test]
+fn bash_plain_lines() {
+    let (_folder, s) = with(HistoryKind::Bash, b"git push\r\n#!note\nls -la\n");
+    assert_eq!(ghost(&s, "git "), Some("push".into()));
+    assert_eq!(ghost(&s, "#!"), Some("note".into()));
+}
+
+#[test]
+fn bash_timestamps_are_not_commands_and_multi_line_entries_are_skipped() {
+    let content = b"#1700000000\ncargo build\n#1700000001\nfor x in *\ndo echo $x\ndone\n";
+    let (_folder, s) = with(HistoryKind::Bash, content);
+    assert_eq!(ghost(&s, "cargo "), Some("build".into()));
+    assert_eq!(ghost(&s, "#17"), None);
+    assert_eq!(ghost(&s, "do"), None);
+    assert_eq!(ghost(&s, "for"), None);
+}
+
+#[test]
+fn zsh_plain_extended_metafied_and_continued_lines() {
+    // zsh writes the second byte of "Ã" (0x83) as the pair 0x83 0xA3.
+    let content = b"make test\n: 1700000000:0;echo \xc3\x83\xa3 done\n\
+                    : 1700000001:2;for x in a\\\ndo true\\\ndone\n";
+    let (_folder, s) = with(HistoryKind::Zsh, content);
+    assert_eq!(ghost(&s, "make "), Some("test".into()));
+    assert_eq!(ghost(&s, "echo "), Some("\u{c3} done".into()));
+    assert_eq!(ghost(&s, "for"), None);
+    assert_eq!(ghost(&s, "do"), None);
+}
+
+#[test]
+fn fish_commands_with_their_escapes() {
+    let content = b"- cmd: printf 'a\\\\tb'\n  when: 1700000000\n  paths:\n    - tb\n\
+                    - cmd: begin\\n echo\\nend\n  when: 1700000001\n";
+    let (_folder, s) = with(HistoryKind::Fish, content);
+    assert_eq!(ghost(&s, "printf "), Some("'a\\tb'".into()));
+    assert_eq!(ghost(&s, "begin"), None);
+}
+
+#[test]
+fn powershell_skips_commands_continued_with_a_backtick() {
+    let content = b"\xef\xbb\xbfGet-ChildItem -Force\r\nfoo `\r\n  -Bar `\r\n  -Baz\r\n";
+    let (_folder, s) = with(HistoryKind::PowerShell, content);
+    assert_eq!(ghost(&s, "Get-"), Some("ChildItem -Force".into()));
+    assert_eq!(ghost(&s, "foo"), None);
+    assert_eq!(ghost(&s, "  -B"), None);
+}
+
+#[test]
+fn bytes_that_are_not_utf8_lose_only_their_own_line() {
+    let (_folder, s) = with(HistoryKind::Bash, b"echo good\necho \xff\xfe\n");
+    assert_eq!(ghost(&s, "echo "), Some("good".into()));
+}
+
+#[test]
+fn a_line_with_control_characters_is_never_offered() {
+    let (_folder, s) = with(HistoryKind::Bash, b"echo ok\necho \x1b]0;x\x07\n");
+    assert_eq!(ghost(&s, "echo "), Some("ok".into()));
+}
+
+#[test]
+fn the_newest_wins_and_often_used_beats_a_little_newer() {
+    let (_folder, s) = with(HistoryKind::Bash, b"npm run a\nnpm run b\n");
+    assert_eq!(ghost(&s, "npm run "), Some("b".into()));
+    let (_folder, s) = with(HistoryKind::Bash, b"npm test\nnpm test\nnpm run b\n");
+    assert_eq!(ghost(&s, "npm "), Some("test".into()));
+}
+
+#[test]
+fn no_ghost_for_an_empty_line_or_with_the_cursor_inside_the_line() {
+    let (_folder, s) = with(HistoryKind::Bash, b"git status\n");
+    assert_eq!(ghost(&s, ""), None);
+    assert_eq!(ghost(&s, "   "), None);
+    assert_eq!(s.ask_at("git ", 2, None).ghost, None);
+}
+
+#[test]
+fn the_shells_usual_file_under_home_is_read() {
+    let home = tempfile::tempdir().unwrap();
+    fs::write(home.path().join(".zsh_history"), "uptime -p\n").unwrap();
+    let s = Session::new(Sources {
+        history_kind: HistoryKind::Zsh,
+        home: Some(home.path().to_path_buf()),
+        ..Sources::default()
+    });
+    assert_eq!(ghost(&s, "upt"), Some("ime -p".into()));
+}
