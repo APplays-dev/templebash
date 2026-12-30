@@ -138,6 +138,11 @@ impl Terminal {
         self.slash = None;
         self.preedit.clear();
         self.dirty = true;
+        // Which agents are there is not known yet, and a list made now would call them missing.
+        if self.looking {
+            self.screen_waits = Some((view, page, only));
+            return;
+        }
         let asked = (page, only);
         let kept = self
             .screens
@@ -172,6 +177,16 @@ impl Terminal {
                 self.screens.push(panel);
             }
             Err(e) => self.set_notice(format!("Cannot run the tools: {e}.")),
+        }
+    }
+
+    /// The shell's `PATH` is known: opens the screen that waited, if its view is still in front.
+    pub fn path_known(&mut self) {
+        self.looking = false;
+        if let Some((view, page, only)) = self.screen_waits.take()
+            && view == self.tabs.panes.focused()
+        {
+            self.open_screen(page, only);
         }
     }
 

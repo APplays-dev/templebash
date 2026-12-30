@@ -32,6 +32,8 @@ const NO_HOME: &str = "No home folder: running on defaults, nothing is saved.";
 enum Wake {
     View(ViewId),
     ReducedMotion,
+    /// The user's shell has said its `PATH`, or will not.
+    ShellPath,
 }
 
 struct App {
@@ -51,6 +53,8 @@ struct App {
     reduced_motion: bool,
     /// Nobody has used templebash here: the first window shows setup.
     first_start: bool,
+    /// The shell's `PATH` is still asked for: what looks for programs waits.
+    looking: bool,
     failed: bool,
 }
 
@@ -80,6 +84,9 @@ impl App {
                 // A settings problem takes the line from the hint above.
                 if let Some(problem) = self.problem.take() {
                     window.terminal.set_notice(problem);
+                }
+                if self.looking {
+                    window.wait_for_path();
                 }
                 if std::mem::take(&mut self.first_start) {
                     setup::first_start(&mut self.store, &mut window);
@@ -234,6 +241,12 @@ impl ApplicationHandler<Wake> for App {
                 self.reduced_motion = true;
                 self.restyle();
             }
+            Wake::ShellPath => {
+                self.looking = false;
+                for window in self.windows.values_mut() {
+                    window.path_known();
+                }
+            }
         }
     }
 
@@ -345,8 +358,12 @@ pub fn run() -> ExitCode {
         ShellChoice::Program(program) => Some(program.clone()),
         ShellChoice::Default | ShellChoice::Wsl(_) => None,
     };
-    thread::spawn(move || tb_plugins::learn_shell_path(shell.as_deref()));
     let proxy = event_loop.create_proxy();
+    let found = proxy.clone();
+    thread::spawn(move || {
+        tb_plugins::learn_shell_path(shell.as_deref());
+        let _ = found.send_event(Wake::ShellPath);
+    });
     let ask = proxy.clone();
     thread::spawn(move || {
         if platform::reduced_motion() {
@@ -364,6 +381,7 @@ pub fn run() -> ExitCode {
         ids: Arc::new(AtomicU64::new(1)),
         reduced_motion: false,
         first_start,
+        looking: true,
         failed: false,
     };
     match event_loop.run_app(&mut app) {
