@@ -1,9 +1,10 @@
-//! The typed line after a prompt that fills the view's width exactly.
+//! The typed line after a prompt as wide as the view, and past the cursor.
 #![cfg(unix)]
 
 mod common;
 
 use common::{Setup, Shell};
+use tb_core::input::{Key, Modifiers};
 
 #[track_caller]
 fn typed(shell: &mut Shell, text: &str) {
@@ -38,4 +39,17 @@ fn bash_line_after_a_prompt_as_wide_as_the_view() {
 fn zsh_line_after_a_prompt_as_wide_as_the_view() {
     let start = format!("PS1='{}$ '\n", "x".repeat(38));
     reads_after_a_full_prompt("zsh", ".zshrc", &start);
+}
+
+// Bug: a command run with the cursor moved back into it is remembered cut off at the cursor.
+#[test]
+fn the_line_to_run_holds_what_stands_after_the_cursor() {
+    let mut shell = Shell::plain("bash");
+    shell.type_text("echo one two");
+    typed(&mut shell, "echo one two");
+    for _ in 0..3 {
+        shell.key(Key::Left, Modifiers::empty(), None);
+    }
+    typed(&mut shell, "echo one ");
+    assert_eq!(shell.view.line_to_run().unwrap(), "echo one two");
 }

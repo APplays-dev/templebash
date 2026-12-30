@@ -22,6 +22,36 @@ pub struct TypedLine {
 }
 
 impl View {
+    /// The typed line with what stands after the cursor, up to a right prompt: for a cursor that
+    /// was moved back into the line.
+    pub fn line_to_run(&self) -> Option<String> {
+        let typed = self.typed_line()?;
+        let grid = self.term.grid();
+        let (columns, cursor) = (grid.columns(), grid.cursor.point);
+        let spacer = Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER;
+        let mut rest = String::new();
+        let mut line = cursor.line;
+        let mut from = cursor.column.0 + usize::from(grid.cursor.input_needs_wrap);
+        loop {
+            for col in (from..columns).map(Column) {
+                let cell = &grid[line][col];
+                if !cell.flags.intersects(spacer) {
+                    rest.push(cell.c);
+                    rest.extend(cell.zerowidth().into_iter().flatten());
+                }
+            }
+            let wraps = grid[line][Column(columns - 1)]
+                .flags
+                .contains(Flags::WRAPLINE);
+            if !wraps || line.0 + 1 >= grid.screen_lines() as i32 {
+                break;
+            }
+            (line, from) = (line + 1, 0);
+        }
+        let rest = rest.split("  ").next().unwrap_or_default();
+        Some(format!("{}{}", typed.text, rest.trim_end()))
+    }
+
     /// `None` without a marked prompt, while a program runs, and when the line is not one line that
     /// the view wrapped, or starts above the screen.
     ///
