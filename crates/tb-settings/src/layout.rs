@@ -170,6 +170,18 @@ fn top(
         if kit::switch(ui, &mut on, "Show the start screen in the first view") {
             out.push(Request::Apply(Change::SetStartScreen(on)));
         }
+        let mut keeps = settings.clear_keeps_start_screen;
+        if kit::switch(
+            ui,
+            &mut keeps,
+            "Keep the start screen when the screen is cleared",
+        ) {
+            out.push(Request::Apply(Change::SetClearKeepsStartScreen(keeps)));
+        }
+        let mut hides = settings.hide_startup_output;
+        if kit::switch(ui, &mut hides, "Hide what shell files print at the start") {
+            out.push(Request::Apply(Change::SetHideStartupOutput(hides)));
+        }
         let mut moving = settings.start_motion;
         if kit::switch(ui, &mut moving, "Let moving text art move") {
             out.push(Request::Apply(Change::SetStartMotion(moving)));
