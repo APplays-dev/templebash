@@ -76,6 +76,7 @@ impl App {
                     can_redo: self.store.can_redo(),
                 };
                 window.settings.sync(Arc::clone(&settings), history);
+                window.terminal.set_suggestions(settings.suggestions);
                 window.terminal.show_start_screen(&settings);
                 window.terminal.explain_command_prompt(
                     settings.shell == ShellChoice::Default
@@ -162,6 +163,7 @@ impl App {
             window.terminal.set_shell(shell.clone());
             window.terminal.set_shortcuts(settings.shortcuts.clone());
             window.terminal.set_pane_style(settings.panes);
+            window.terminal.set_suggestions(settings.suggestions);
             window.terminal.set_theme(settings.theme.clone());
             let motion = window::start_motion(&settings, self.reduced_motion);
             window.terminal.set_start_motion(motion);
