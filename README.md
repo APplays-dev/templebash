@@ -7,12 +7,21 @@
 <p align="center">A Bash-like terminal with customizable themes, split views and a start screen you can design.</p>
 
 <p align="center">
-  <img src="docs/images/hero-midnight.png" width="800" alt="templebash in the Midnight theme with a customized start screen: a moon over mountains drawn in characters, beside boxes for hardware, software and session, above the prompt">
+  <img src="docs/images/start-gallery.png" width="800" alt="The Gallery start screen in the Midnight theme: a windmill, an aquarium and a lighthouse with a sailing boat drawn in characters, with boxes for the date, system, load and uptime, above the prompt">
 </p>
 
 templebash runs the shell that is already on your computer. Around it you get a start screen made of text art, a `/` command menu, and a Settings window for the parts you would otherwise edit by hand.
 
 **1.0.0-beta.2 is a beta.** The files are not signed. Automatic tests run on Linux, Windows and macOS, but Windows and macOS have not been tried by hand. Read the [known limits](docs/known-limits.md) before you rely on it.
+
+## Start screens and themes
+
+Two of the filled start screens, in Midnight, the black theme, and in Organic, the warm light one. In the app the antenna sends its signal, the planet turns and the train rolls.
+
+| | Midnight | Organic |
+|---|---|---|
+| **Control room**, with the Mars station | <img src="docs/images/start-mars-midnight.png" width="400" alt="Control room in Midnight, on black: a Mars base with two domes and an antenna sending radio waves, beside boxes for system, load and chips"> | <img src="docs/images/start-mars-organic.png" width="400" alt="Control room in Organic, on cream: the same Mars base and boxes in dark, olive and clay colors"> |
+| **Magazine**, with the train | <img src="docs/images/start-train-midnight.png" width="400" alt="Magazine in Midnight, on black: a train crossing a bridge under the moon and a ringed planet, among boxes for commands, keys, system and load"> | <img src="docs/images/start-train-organic.png" width="400" alt="Magazine in Organic, on cream: the same train, planet and boxes in dark, olive and clay colors"> |
 
 ## Install
 
