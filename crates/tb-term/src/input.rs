@@ -6,6 +6,11 @@ use tb_core::input::{Key, KeyEvent, Modifiers};
 
 /// The bytes for a key press, or `None` for keys that programs never see.
 pub(crate) fn key(mode: TermMode, event: &KeyEvent) -> Option<Vec<u8>> {
+    key_on(cfg!(target_os = "macos"), mode, event)
+}
+
+/// [`key`] for macOS or for the other systems, so that both are tested on every system.
+fn key_on(macos: bool, mode: TermMode, event: &KeyEvent) -> Option<Vec<u8>> {
     let mods = event.mods;
     if mods.contains(Modifiers::SUPER) {
         return None;
@@ -74,19 +79,25 @@ pub(crate) fn key(mode: TermMode, event: &KeyEvent) -> Option<Vec<u8>> {
         Key::Backspace if ctrl => esc("\x08"),
         Key::Backspace => esc("\x7f"),
         Key::Escape => esc("\x1b"),
-        Key::Char(c) => return Some(character(c, event.text.as_deref(), ctrl, alt, shift)),
+        Key::Char(c) => {
+            let text = event.text.as_deref();
+            return Some(character(c, text, ctrl, alt, shift, macos));
+        }
     };
     Some(out.into_bytes())
 }
 
-fn character(c: char, text: Option<&str>, ctrl: bool, alt: bool, shift: bool) -> Vec<u8> {
+fn character(
+    c: char,
+    text: Option<&str>,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+    macos: bool,
+) -> Vec<u8> {
     let typed = text.filter(|t| !t.is_empty() && !t.chars().any(char::is_control));
-    // AltGr arrives as Ctrl+Alt with the character it made, such as `@` on a German layout.
-    if ctrl
-        && alt
-        && let Some(t) = typed
-        && !t.chars().eq(c.to_lowercase())
-        && !t.chars().eq(c.to_uppercase())
+    if let Some(t) = typed
+        && made_by_modifiers(c, t, ctrl, alt, macos)
     {
         return t.as_bytes().to_vec();
     }
@@ -104,7 +115,7 @@ fn character(c: char, text: Option<&str>, ctrl: bool, alt: bool, shift: bool) ->
     let control = if ctrl { control_code(c) } else { None };
     match control {
         Some(code) => out.push(code),
-        // With Alt, macOS puts symbols in the text; the program wants Esc and the key itself.
+        // With Alt, macOS puts symbols such as `∫` in the text; the program wants Esc and the key.
         None if alt => match typed.filter(|t| t.is_ascii()) {
             Some(t) => out.extend_from_slice(t.as_bytes()),
             None => out.extend_from_slice(plain().as_bytes()),
@@ -115,6 +126,15 @@ fn character(c: char, text: Option<&str>, ctrl: bool, alt: bool, shift: bool) ->
         },
     }
     out
+}
+
+/// True for a character that the held modifiers made, which is typed as it is. AltGr arrives as
+/// Ctrl+Alt, such as for `@` on a German layout. macOS keeps Option, which is Alt, in the modifiers
+/// of the ASCII character it made, such as Option+L for `@` there.
+fn made_by_modifiers(c: char, text: &str, ctrl: bool, alt: bool, macos: bool) -> bool {
+    alt && (ctrl || (macos && text.is_ascii()))
+        && !text.chars().eq(c.to_lowercase())
+        && !text.chars().eq(c.to_uppercase())
 }
 
 fn control_code(c: char) -> Option<u8> {
@@ -228,6 +248,24 @@ mod tests {
         for &(mode, k, mods, text, want) in cases {
             let got = key(mode, &press(k, mods, text));
             assert_eq!(got.as_deref(), Some(want.as_bytes()), "{k:?} {mods:?}");
+        }
+    }
+
+    // Bugs: on a German Mac keyboard `@` and `{` arrive as Esc and the character (issue 107);
+    // Option+B, or Alt anywhere else, loses its Esc.
+    #[test]
+    fn a_character_made_with_option_is_typed_on_macos() {
+        let alt = Modifiers::ALT;
+        for (macos, c, mods, text, want) in [
+            (true, 'l', alt, "@", "@"),
+            (true, '8', alt, "{", "{"),
+            (true, 'b', alt, "b", "\x1bb"),
+            (true, 'b', alt | Modifiers::SHIFT, "B", "\x1bB"),
+            (false, 'l', alt, "@", "\x1b@"),
+        ] {
+            let event = press(Key::Char(c), mods, Some(text));
+            let got = key_on(macos, TermMode::empty(), &event);
+            assert_eq!(got.as_deref(), Some(want.as_bytes()), "{macos} {c}");
         }
     }
 
