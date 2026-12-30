@@ -46,6 +46,7 @@ fn every_own_size_stands_as_it_was_placed_at_its_design_width() {
                     theme_art: &builtin::default_theme().art,
                     own_art: &[],
                     values,
+                    time_ms: 0,
                 };
                 compose(&screen).rows().len()
             };

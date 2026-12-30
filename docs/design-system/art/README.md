@@ -43,6 +43,8 @@ art/
 | `fallback` | id of a smaller piece to use when the window is narrower than `columns` (or too short for `rows`). Full pieces fall back to a large or small one, large to a smaller one, small has `null` |
 | `lines` | the characters, one string per row |
 | `roles` | same shape as `lines`: one role character per cell |
+| `frame_ms` | only in a moving piece: how long each frame shows, in milliseconds |
+| `frames` | only in a moving piece: the frames after the first, each with its own `lines` and `roles` of the piece's size. They repeat without end, so the last must lead into the first |
 
 ### Characters
 
@@ -86,6 +88,8 @@ scaling: a piece is always shown at its own size, left aligned or centred as the
    columns across and half rows down (one row is 2 units), so circles come out round.
 2. Register it under the function:
    `piece("id", "Name", "theme", "large", "line-drawing", ["line-drawing"], fallback="id-of-smaller", bg="dark")(my_scene)`
+   For a piece that moves, take a third argument, `def my_scene(W, H, f)`, where `f` is the frame, and register it
+   with `live(...)` as in `scenes_live.py`.
 3. `python3 tools/build.py` writes `pieces/*.json` and `index.json`.
 4. `python3 tools/validate.py` checks widths, characters, roles, size classes and fallbacks. It must print
    `0 errors`.

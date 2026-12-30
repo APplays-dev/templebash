@@ -1,12 +1,15 @@
 //! The start screen (BR-start-01): ordinary output in the first view of a new window, so that it
 //! scrolls away and can be selected. Splits and new tabs never call this.
 
+mod motion;
 #[cfg(test)]
 mod sized_tests;
 mod system;
 
 use std::collections::HashMap;
 use std::fmt::Write;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use tb_core::color::{ColorRole, Rgb};
 use tb_core::geom::{CELL_ADVANCE, GridSize};
@@ -16,6 +19,8 @@ use tb_core::start::{self, Canvas, Cell, Screen, WIDE_REST, char_width};
 use tb_core::template::{Field, Fill, LineValue, Piece, PieceKind, SizeClass, Template};
 use tb_core::theme::ThemeColors;
 use tb_term::Space;
+
+pub(super) use motion::Motion;
 
 use super::{Session, Terminal};
 
@@ -38,7 +43,9 @@ impl Terminal {
             size,
             program,
             &mut self.start_values,
+            &self.start_motion.time,
         ));
+        self.start_motion.follow(settings);
         self.start_theme = settings.find_theme(&settings.theme).cloned();
         self.dirty = true;
     }
@@ -87,7 +94,9 @@ impl Terminal {
                 size,
                 program,
                 &mut self.start_values,
+                &self.start_motion.time,
             ));
+            self.start_motion.follow(settings);
             self.start_theme = settings.find_theme(&settings.theme).cloned();
             self.dirty = true;
         }
@@ -102,18 +111,21 @@ fn composer(
     program: &std::path::Path,
     known: &mut HashMap<Field, String>,
 ) -> impl FnMut(GridSize) -> Vec<u8> + Send + use<> {
-    let mut compose = composer_within(settings, size, program, known);
+    let mut compose = composer_within(settings, size, program, known, &Arc::default());
     move |size| compose(size.into())
 }
 
 /// What the view opens with in a given space: nothing when the start screen is off. What the system
-/// said, or did not, is kept in `known`, so that another theme does not ask it again.
+/// said, or did not, is kept in `known`, so that another theme does not ask it again. Moving art
+/// shows the frame of `time`, in milliseconds, whenever it is composed.
 fn composer_within(
     settings: &Settings,
     size: GridSize,
     program: &std::path::Path,
     known: &mut HashMap<Field, String>,
+    time: &Arc<AtomicU64>,
 ) -> impl FnMut(Space) -> Vec<u8> + Send + use<> {
+    let time = Arc::clone(time);
     let template = settings.find_template(&settings.template);
     let theme = settings.find_theme(&settings.theme);
     let found = template.zip(theme).filter(|_| settings.start_screen);
@@ -129,6 +141,7 @@ fn composer_within(
             return Vec::new();
         };
         values.insert(Field::TerminalSize, size_text(size));
+        let time_ms = time.load(Ordering::Relaxed);
         let compose = |template: &Template| {
             start::compose(&Screen {
                 template,
@@ -139,6 +152,7 @@ fn composer_within(
                 theme_art: &theme.art,
                 own_art: &own_art,
                 values,
+                time_ms,
             })
         };
         let mut canvas = compose(template);
@@ -341,8 +355,6 @@ fn ansi(canvas: &Canvas, colors: &ThemeColors) -> String {
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
-    use std::sync::Arc;
-    use std::sync::atomic::AtomicU64;
     use std::sync::mpsc::{self, Receiver};
     use std::time::{Duration, Instant};
 
@@ -558,6 +570,7 @@ mod tests {
             theme_art: &ArtId::new("midnight-moon"),
             own_art: &[],
             values: &values,
+            time_ms: 0,
         });
         let view = terminal.tabs.active_mut().and_then(Session::view_mut);
         view.unwrap()

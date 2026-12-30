@@ -14,6 +14,7 @@ mod text_art;
 mod themes;
 mod window;
 
+mod art_filter;
 pub mod context_menu;
 pub use context_menu::ContextMenu;
 
@@ -217,6 +218,7 @@ impl SettingsUi {
         history: History,
     ) -> Vec<Request> {
         let mut out = Vec::new();
+        self.allow_motion(ui.ctx(), settings);
         if self.setup.is_some() {
             return self.show_setup(ui, settings);
         }
@@ -451,6 +453,12 @@ impl SettingsUi {
                 self.message = None;
             }
         }
+    }
+
+    /// Lets the drawings of moving art move, or not.
+    fn allow_motion(&self, ctx: &egui::Context, settings: &Settings) {
+        let still = self.environment.reduced_motion && settings.cursor.respect_reduced_motion;
+        layout_screen::allow_motion(ctx, settings.start_motion && !still);
     }
 
     /// Two columns of boxes, or one where they would be too narrow.

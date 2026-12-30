@@ -3,7 +3,7 @@
 use tb_core::art;
 use tb_core::id::{ArtId, PieceId, TemplateId};
 use tb_core::settings::Settings;
-use tb_core::template::{ArtColor, ArtSource, Charset, Layout, Piece, PieceKind, Template};
+use tb_core::template::{ArtColor, ArtSource, Charset, Crop, Layout, Piece, PieceKind, Template};
 use tb_settings::egui::{self, Event, PointerButton, Pos2, RawInput, Rect, vec2};
 use tb_settings::{History, Section, SettingsUi};
 
@@ -42,6 +42,7 @@ fn layout_of(own_art: Vec<art::TextArt>, shown: &str) -> Vec<String> {
             source: ArtSource::Piece(ArtId::new(shown)),
             charset: Charset::Ascii,
             color: ArtColor::Theme,
+            crop: Crop::default(),
         },
     };
     let template = Template {

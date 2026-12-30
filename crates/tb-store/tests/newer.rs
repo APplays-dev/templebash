@@ -48,7 +48,7 @@ fn what_only_a_newer_version_reads_is_skipped_and_kept() {
     template["layout"]["mode"] = json!("tiled");
     let mut piece = serde_json::to_value(&art::library()[0]).unwrap();
     piece["id"] = json!("later-art");
-    piece["frames"] = json!(3);
+    piece["sound"] = json!(3);
     push(&mut file, "shortcuts", &shortcut);
     push(&mut file, "own_themes", &theme);
     push(&mut file, "theme_originals", &original);

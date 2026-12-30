@@ -3,8 +3,8 @@
 use crate::geom::{CellPos, CellRect, GridSize};
 use crate::id::PieceId;
 use crate::template::{
-    Arrangement, DESIGN_COLUMNS, Layout, LayoutMode, LineStyle, Piece, PieceKind, STACK_COLUMNS,
-    SizeClass, StackAlign, Template,
+    Anchor, Arrangement, DESIGN_COLUMNS, Layout, LayoutMode, LineStyle, Piece, PieceKind,
+    STACK_COLUMNS, SizeClass, StackAlign, Template,
 };
 
 /// Logical pixels of one cell at the default font size.
@@ -30,18 +30,26 @@ pub struct Area {
 
 /// `cell_width` is in logical pixels, for [`LayoutMode::MaxWidth`].
 pub fn area(layout: &Layout, columns: u16, cell_width: f32) -> Area {
-    let width = match layout.mode {
+    let mut width = match layout.mode {
         LayoutMode::Responsive | LayoutMode::Stacked => columns,
         LayoutMode::MaxWidth => {
             let most = (f32::from(layout.max_width_px) / cell_width.max(1.0)) as u16;
             columns.min(most.max(30))
         }
     };
+    let stacked =
+        layout.mode == LayoutMode::Stacked || layout.stack_when_small && width < STACK_COLUMNS;
+    // Kept together, the pieces stand as they were placed and do not move apart.
+    if !stacked && layout.anchor != Anchor::Spread {
+        width = width.min(SizeClass::of(columns).design_columns());
+    }
     Area {
-        left: (columns - width) / 2,
+        left: match layout.anchor {
+            Anchor::Left => 0,
+            Anchor::Spread | Anchor::Center => (columns - width) / 2,
+        },
         width,
-        stacked: layout.mode == LayoutMode::Stacked
-            || layout.stack_when_small && width < STACK_COLUMNS,
+        stacked,
     }
 }
 
@@ -89,10 +97,10 @@ fn scaled(v: u16, to: u16, from: u16) -> u16 {
 /// The `x` that `layout::place` draws at column `col` for art `cols` wide, in a size whose
 /// `design` columns are drawn in `width`. Art is not scaled, and art that is centred in the design
 /// stays centred, so there the scaled column is not always the answer.
-fn art_x(col: u16, cols: u16, design: u16, width: u16) -> u16 {
+fn art_x(col: u16, cols: u16, design: u16, width: u16, anchor: Anchor) -> u16 {
     let drawn = |x: u16| {
         let at = scaled(x, width, design);
-        if (x + cols / 2).abs_diff(design / 2) <= 2 {
+        if anchor != Anchor::Left && (x + cols / 2).abs_diff(design / 2) <= 2 {
             (at + scaled(cols, width, design) / 2).saturating_sub(cols / 2)
         } else {
             at
@@ -132,7 +140,10 @@ pub fn settled(template: &Template, size: SizeClass) -> Arrangement {
                 let cols = at.rect.size.cols;
                 piece.y = at.rect.origin.row;
                 (piece.x, piece.width) = match piece.kind {
-                    PieceKind::Art { .. } => (art_x(col, cols, columns, width), cols),
+                    PieceKind::Art { .. } => (
+                        art_x(col, cols, columns, width, template.layout.anchor),
+                        cols,
+                    ),
                     PieceKind::Text(_) => {
                         (scaled(col, columns, width), scaled(cols, columns, width))
                     }
@@ -151,6 +162,25 @@ pub fn settled(template: &Template, size: SizeClass) -> Arrangement {
     own
 }
 
+/// Moves `pieces` together, so that they start at the left edge of their `design` columns or stand
+/// in the middle of them: for a user who picks another [`Anchor`].
+pub fn anchor(pieces: &mut [Piece], design: u16, anchor: Anchor) {
+    let shown = || pieces.iter().filter(|p| p.visible);
+    let Some(left) = shown().map(|p| p.x).min() else {
+        return;
+    };
+    let right = shown().map(|p| p.x.saturating_add(p.width)).max();
+    let across = right.unwrap_or(left).saturating_sub(left);
+    let to = match anchor {
+        Anchor::Spread => return,
+        Anchor::Left => 0,
+        Anchor::Center => design.saturating_sub(across) / 2,
+    };
+    for piece in pieces {
+        piece.x = piece.x.saturating_sub(left).saturating_add(to);
+    }
+}
+
 /// Like [`arrange`], for pieces whose size depends on the room they get. `size` is asked how large
 /// a piece is when `width` columns are offered to it; a piece it gives no size is left out. Nothing
 /// overlaps and nothing is wider than the window.
@@ -166,6 +196,9 @@ pub fn place(
     let wide = area.width;
     let mut pieces: Vec<&Piece> = arranged.pieces.iter().filter(|p| p.visible).collect();
     let mut placed: Vec<(&Piece, CellRect)> = Vec::new();
+    let anchor = arranged.layout.anchor;
+    // For each piece of art: the row the template ends it at, and how many rows earlier it ends.
+    let mut spared: Vec<(u16, u16)> = Vec::new();
     let is_art = |p: &Piece| matches!(p.kind, PieceKind::Art { .. });
 
     if area.stacked {
@@ -197,18 +230,34 @@ pub fn place(
             let mut col = scale(piece.x);
             let mut row = piece.y;
             let size = if is_art(piece) {
-                let Some(size) = size(piece, wide) else {
+                // At the left edge there is nothing beside it to keep free: the window is its room.
+                let room = if anchor == Anchor::Left {
+                    columns
+                } else {
+                    wide
+                };
+                let end = piece.y.saturating_add(piece.height);
+                let Some(size) = size(piece, room) else {
+                    spared.push((end, piece.height.saturating_add(1)));
                     continue;
                 };
+                spared.push((end, piece.height.saturating_sub(size.rows)));
                 // Art that the template centres stays centred at its own width.
-                if piece.x.saturating_add(piece.width / 2).abs_diff(design / 2) <= 2 {
+                if anchor != Anchor::Left
+                    && piece.x.saturating_add(piece.width / 2).abs_diff(design / 2) <= 2
+                {
                     col = col
                         .saturating_add(scale(piece.width) / 2)
                         .saturating_sub(size.cols / 2);
                 }
-                col = col.min(wide.saturating_sub(size.cols));
+                col = col.min(room.saturating_sub(size.cols));
                 size
             } else {
+                // Under art that gave way to a smaller version, a box moves up with its end.
+                if anchor != Anchor::Spread {
+                    let above = spared.iter().filter(|(end, _)| *end <= piece.y);
+                    row -= above.map(|(_, rows)| *rows).max().unwrap_or(0).min(row);
+                }
                 col = col.min(wide.saturating_sub(NARROWEST_BOX));
                 let mut width = scale(piece.width).max(NARROWEST_BOX).min(wide - col);
                 // With all the art left out, the boxes take its side too.

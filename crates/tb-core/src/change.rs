@@ -79,6 +79,8 @@ pub enum Change {
     SetFontSize(u16),
     SetCursor(CursorSettings),
     SetStartScreen(bool),
+    /// Moving art on the start screen.
+    SetStartMotion(bool),
     SetWindow(WindowSettings),
     SetPaneStyle(PaneStyle),
     SetShell(ShellChoice),

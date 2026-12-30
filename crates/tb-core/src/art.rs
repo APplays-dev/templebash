@@ -4,7 +4,9 @@ use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::geom::GridSize;
 use crate::id::ArtId;
+use crate::template::Crop;
 
 /// The narrowest and the widest picture that is made from an image, in cells. The widest is that of
 /// the library's full pieces.
@@ -70,6 +72,58 @@ pub struct TextArt {
     pub lines: Vec<String>,
     /// One role code per cell, see [`crate::color::ColorRole::from_art_code`].
     pub roles: Vec<String>,
+    /// How long each frame of a moving piece shows, in milliseconds. 0 for one that stands still.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub frame_ms: u16,
+    /// The frames after the first, which `lines` and `roles` hold. They repeat without end.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub frames: Vec<ArtFrame>,
+}
+
+/// One more picture of a moving piece, of the piece's own size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArtFrame {
+    pub lines: Vec<String>,
+    pub roles: Vec<String>,
+}
+
+fn is_zero(value: &u16) -> bool {
+    *value == 0
+}
+
+impl TextArt {
+    pub fn cells(&self) -> GridSize {
+        GridSize::new(self.columns, self.rows)
+    }
+
+    /// `crop` of this piece, for `other`, which may be a smaller version. Another picture that
+    /// stands in for this one is shown whole: the same part of it would mean nothing.
+    pub fn crop_in(&self, crop: Crop, other: &Self) -> Crop {
+        if self.name == other.name {
+            crop.scaled(self.cells(), other.cells())
+        } else {
+            Crop::default()
+        }
+    }
+
+    pub fn moves(&self) -> bool {
+        self.frame_ms > 0 && !self.frames.is_empty()
+    }
+
+    /// The lines and roles that show `ms` milliseconds after the start.
+    pub fn at(&self, ms: u64) -> (&[String], &[String]) {
+        let count = self.frames.len() as u64 + 1;
+        let index = if self.moves() {
+            ms / u64::from(self.frame_ms) % count
+        } else {
+            0
+        };
+        match (index as usize).checked_sub(1).map(|i| &self.frames[i]) {
+            Some(frame) => (&frame.lines, &frame.roles),
+            None => (&self.lines, &self.roles),
+        }
+    }
 }
 
 /// The pieces built into the program.

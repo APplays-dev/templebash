@@ -3,7 +3,8 @@
 use tb_core::id::{PieceId, TemplateId};
 use tb_core::settings::Settings;
 use tb_core::template::{
-    ArtColor, ArtSource, BoxLine, Charset, Layout, LineValue, Piece, PieceKind, Template, TextBox,
+    ArtColor, ArtSource, BoxLine, Charset, Crop, Layout, LineValue, Piece, PieceKind, Template,
+    TextBox,
 };
 use tb_settings::egui::{
     self, Event, PointerButton, Pos2, RawInput, Rect, Shape, epaint::ClippedShape, vec2,
@@ -40,6 +41,7 @@ fn art() -> Piece {
             source: ArtSource::Theme,
             charset: Charset::Ascii,
             color: ArtColor::Theme,
+            crop: Crop::default(),
         },
         ..words("art", 0)
     }

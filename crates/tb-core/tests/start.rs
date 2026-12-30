@@ -7,7 +7,9 @@ use tb_core::builtin;
 use tb_core::id::ArtId;
 use tb_core::layout::{self, Placed};
 use tb_core::start::{Canvas, Screen, compose};
-use tb_core::template::{Field, LayoutMode, LineValue, PieceKind, StackAlign, Template};
+use tb_core::template::{
+    Anchor, ArtSource, Field, LayoutMode, LineValue, PieceKind, StackAlign, Template,
+};
 
 fn piece(id: &str) -> &'static TextArt {
     art::library().iter().find(|a| a.id.as_str() == id).unwrap()
@@ -70,6 +72,7 @@ fn draw(template: &Template, art: &ArtId, columns: u16, rows: u16) -> String {
         theme_art: art,
         own_art: &[],
         values: &values(),
+        time_ms: 0,
     });
     let rows = canvas.rows().iter().map(|row| {
         assert_eq!(row.len(), usize::from(columns));
@@ -101,12 +104,24 @@ fn nothing_is_cut_or_covered_at_any_width() {
                     for title in ["Hardware", "Software", "Session"] {
                         assert!(screen.contains(title), "{title} {at}");
                     }
-                } else if columns >= 34 {
+                } else if columns >= 34 && shows_theme_art(template) {
                     assert!(whole(&screen, piece(theme.art.as_str())), "{at}");
                 }
             }
         }
     }
+}
+
+fn shows_theme_art(template: &Template) -> bool {
+    template.pieces.iter().any(|p| {
+        matches!(
+            p.kind,
+            PieceKind::Art {
+                source: ArtSource::Theme,
+                ..
+            }
+        )
+    })
 }
 
 /// Bug: a large picture in a narrow or low window is clipped instead of giving way (BR-start-09).
@@ -127,6 +142,7 @@ fn art_that_does_not_fit_gives_way_to_its_smaller_version() {
 fn the_layout_settings_of_a_template_are_followed() {
     let mut template = builtin::templates()[4].clone();
     template.layout.mode = LayoutMode::MaxWidth;
+    template.layout.anchor = Anchor::Center;
     let columns: Vec<_> = layout::arrange(&template, 200)
         .into_iter()
         .map(|Placed { rect, .. }| (rect.origin.col, rect.origin.col + rect.size.cols))
@@ -136,6 +152,10 @@ fn the_layout_settings_of_a_template_are_followed() {
         columns.iter().all(|&(a, b)| a >= 57 && b <= 142),
         "{columns:?}"
     );
+
+    template.layout.anchor = Anchor::Left;
+    let left = layout::arrange(&template, 200);
+    assert!(left.iter().any(|p| p.rect.origin.col == 0), "{left:?}");
 
     template.layout.stack_align = StackAlign::Left;
     let stacked = layout::arrange(&template, 40);

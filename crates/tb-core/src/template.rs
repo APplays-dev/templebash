@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::color::ColorRole;
+use crate::geom::GridSize;
 use crate::id::{ArtId, PieceId, TemplateId};
 
 /// Columns of the wide window that the wide size's piece positions are designed for.
@@ -39,7 +40,7 @@ pub enum LayoutMode {
     /// Fills the window.
     #[default]
     Responsive,
-    /// Stops at `max_width_px` and centres.
+    /// Stops at `max_width_px`.
     MaxWidth,
     /// Always one column.
     Stacked,
@@ -58,9 +59,33 @@ pub enum TextAlign {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StackAlign {
-    #[default]
     Center,
+    #[default]
     Left,
+}
+
+/// Where the start screen stands in a window that is wider than its size is designed for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Anchor {
+    /// The pieces move apart with the window, and a maximum width is centred: the only way until
+    /// 0.6.0, and that of every template saved by it.
+    Spread,
+    /// Together at the left edge.
+    #[default]
+    Left,
+    /// Together in the middle.
+    Center,
+}
+
+impl Anchor {
+    fn of_old_files() -> Self {
+        Self::Spread
+    }
+
+    fn is_spread(&self) -> bool {
+        *self == Self::Spread
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +94,11 @@ pub struct Layout {
     pub max_width_px: u16,
     pub stack_when_small: bool,
     pub stack_align: StackAlign,
+    #[serde(
+        default = "Anchor::of_old_files",
+        skip_serializing_if = "Anchor::is_spread"
+    )]
+    pub anchor: Anchor,
 }
 
 impl Default for Layout {
@@ -77,7 +107,8 @@ impl Default for Layout {
             mode: LayoutMode::Responsive,
             max_width_px: 720,
             stack_when_small: true,
-            stack_align: StackAlign::Center,
+            stack_align: StackAlign::Left,
+            anchor: Anchor::Left,
         }
     }
 }
@@ -189,6 +220,61 @@ impl Default for TextBox {
     }
 }
 
+/// The rows and columns that are cut off each side of a piece of art.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Crop {
+    pub left: u16,
+    pub top: u16,
+    pub right: u16,
+    pub bottom: u16,
+}
+
+impl Crop {
+    pub fn is_none(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The crop that leaves at least one cell of art of `size`. The left and top sides win.
+    pub fn within(self, size: GridSize) -> Self {
+        let left = self.left.min(size.cols.saturating_sub(1));
+        let top = self.top.min(size.rows.saturating_sub(1));
+        Self {
+            left,
+            top,
+            right: self.right.min(size.cols.saturating_sub(left + 1)),
+            bottom: self.bottom.min(size.rows.saturating_sub(top + 1)),
+        }
+    }
+
+    /// What is left of art of `size`.
+    pub fn of(self, size: GridSize) -> GridSize {
+        let crop = self.within(size);
+        GridSize::new(
+            size.cols.saturating_sub(crop.left + crop.right),
+            size.rows.saturating_sub(crop.top + crop.bottom),
+        )
+    }
+
+    /// The same part of the picture in another size of it.
+    pub fn scaled(self, from: GridSize, to: GridSize) -> Self {
+        if from == to {
+            return self.within(to);
+        }
+        let part = |v: u16, to: u16, from: u16| {
+            let v = (u32::from(v) * u32::from(to) + u32::from(from) / 2) / u32::from(from.max(1));
+            u16::try_from(v).unwrap_or(u16::MAX)
+        };
+        Self {
+            left: part(self.left, to.cols, from.cols),
+            top: part(self.top, to.rows, from.rows),
+            right: part(self.right, to.cols, from.cols),
+            bottom: part(self.bottom, to.rows, from.rows),
+        }
+        .within(to)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PieceKind {
@@ -196,6 +282,9 @@ pub enum PieceKind {
         source: ArtSource,
         charset: Charset,
         color: ArtColor,
+        /// In cells of the piece that `source` names; a smaller version shows the same part.
+        #[serde(default, skip_serializing_if = "Crop::is_none")]
+        crop: Crop,
     },
     Text(TextBox),
 }
@@ -314,7 +403,7 @@ impl Template {
 
 /// A template as the settings file holds it. With every size automatic this is the 0.5.0 form. With
 /// an own size the mode is one that 0.4.0 to 0.5.0 do not know, so that they leave the whole
-/// template alone and write it back as it was.
+/// template alone and write it back as it was. An anchor or a crop does the same for 0.6.0.
 #[derive(Serialize, Deserialize)]
 struct TemplateFile {
     id: TemplateId,
@@ -330,12 +419,17 @@ struct TemplateFile {
 #[derive(Serialize, Deserialize)]
 struct FileLayout {
     mode: FileMode,
-    /// The real mode when `mode` is [`FileMode::BySize`].
+    /// The real mode when `mode` is [`FileMode::BySize`] or [`FileMode::Anchored`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     wide_mode: Option<LayoutMode>,
     max_width_px: u16,
     stack_when_small: bool,
     stack_align: StackAlign,
+    #[serde(
+        default = "Anchor::of_old_files",
+        skip_serializing_if = "Anchor::is_spread"
+    )]
+    anchor: Anchor,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -345,6 +439,8 @@ enum FileMode {
     MaxWidth,
     Stacked,
     BySize,
+    /// Some size has an [`Anchor`] or a [`Crop`].
+    Anchored,
 }
 
 impl From<TemplateFile> for Template {
@@ -353,7 +449,7 @@ impl From<TemplateFile> for Template {
             FileMode::Responsive => LayoutMode::Responsive,
             FileMode::MaxWidth => LayoutMode::MaxWidth,
             FileMode::Stacked => LayoutMode::Stacked,
-            FileMode::BySize => file.layout.wide_mode.unwrap_or_default(),
+            FileMode::BySize | FileMode::Anchored => file.layout.wide_mode.unwrap_or_default(),
         };
         Self {
             id: file.id,
@@ -363,6 +459,7 @@ impl From<TemplateFile> for Template {
                 max_width_px: file.layout.max_width_px,
                 stack_when_small: file.layout.stack_when_small,
                 stack_align: file.layout.stack_align,
+                anchor: file.layout.anchor,
             },
             pieces: file.pieces,
             medium: file.medium,
@@ -374,7 +471,17 @@ impl From<TemplateFile> for Template {
 impl From<Template> for TemplateFile {
     fn from(template: Template) -> Self {
         let real = template.layout.mode;
-        let (mode, wide_mode) = if template.medium.is_some() || template.small.is_some() {
+        let cropped = |p: &Piece| matches!(&p.kind, PieceKind::Art { crop, .. } if !crop.is_none());
+        let own = [&template.medium, &template.small];
+        let anchored = own
+            .into_iter()
+            .flatten()
+            .map(|own| (&own.layout, &own.pieces))
+            .chain([(&template.layout, &template.pieces)])
+            .any(|(layout, pieces)| !layout.anchor.is_spread() || pieces.iter().any(cropped));
+        let (mode, wide_mode) = if anchored {
+            (FileMode::Anchored, Some(real))
+        } else if template.medium.is_some() || template.small.is_some() {
             (FileMode::BySize, Some(real))
         } else {
             let mode = match real {
@@ -393,6 +500,7 @@ impl From<Template> for TemplateFile {
                 max_width_px: template.layout.max_width_px,
                 stack_when_small: template.layout.stack_when_small,
                 stack_align: template.layout.stack_align,
+                anchor: template.layout.anchor,
             },
             pieces: template.pieces,
             medium: template.medium,

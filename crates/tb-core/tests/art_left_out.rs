@@ -14,5 +14,6 @@ fn boxes_take_the_side_of_art_that_is_left_out() {
         PieceKind::Text(_) => Some(GridSize::new(width, 5)),
     });
     let across = (placed[0].rect.origin.col, placed[0].rect.size.cols);
-    assert_eq!(across, (0, 80));
+    // All the columns that the medium size is designed for.
+    assert_eq!(across, (0, 76));
 }

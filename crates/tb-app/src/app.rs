@@ -142,6 +142,8 @@ impl App {
             window.terminal.set_shortcuts(settings.shortcuts.clone());
             window.terminal.set_pane_style(settings.panes);
             window.terminal.set_theme(settings.theme.clone());
+            let motion = window::start_motion(&settings, self.reduced_motion);
+            window.terminal.set_start_motion(motion);
             window.terminal.menu.set_own_themes(&settings.own_themes);
             window.terminal.retheme_start_screen(&settings);
             window.settings.sync(Arc::clone(&settings), history);
@@ -285,6 +287,7 @@ impl ApplicationHandler<Wake> for App {
             let wake = [
                 next,
                 window.redraw_at,
+                window.play_at,
                 window.press_at(),
                 window.look_at(now),
             ];
