@@ -309,6 +309,7 @@ fn pieces(
             charset: Charset::Ascii,
             color: ArtColor::Theme,
             crop: Crop::default(),
+            size: None,
         };
         for (label, kind, width) in [("Add a text box", new_box(), 46), ("Add art", art, 36)] {
             if kit::button_if(ui, room, label).clicked() {
