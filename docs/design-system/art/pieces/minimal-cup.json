@@ -1,0 +1,29 @@
+{
+ "id": "minimal-cup",
+ "name": "Cup of tea",
+ "theme": "neutral",
+ "size": "small",
+ "technique": "line-drawing",
+ "techniques": ["line-drawing"],
+ "bg": "any",
+ "columns": 11,
+ "rows": 6,
+ "fallback": null,
+ "note": "Minimal. A warm cup.",
+ "lines": [
+  "   ) ) )   ",
+  "  ( ( (    ",
+  " ┌───────┐ ",
+  " │       ├╮",
+  " │       ├╯",
+  " ╰───────╯ "
+ ],
+ "roles": [
+  "...d.d.d...",
+  "..d.d.d....",
+  ".ttttttttt.",
+  ".t.......tt",
+  ".t.......tt",
+  ".ttttttttt."
+ ]
+}

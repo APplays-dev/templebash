@@ -18,7 +18,8 @@ def piece(id, name, theme, size, technique, techniques=None, fallback=None, bg="
     return deco
 
 
-MODS = ["scenes_midnight", "scenes_daylight", "scenes_organic", "scenes_mars", "scenes_forest", "scenes_neutral"]
+MODS = ["scenes_midnight", "scenes_daylight", "scenes_organic", "scenes_mars", "scenes_forest", "scenes_neutral",
+        "scenes_minimal"]
 
 
 def main(only=None):
