@@ -2930,6 +2930,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tb-suggest"
+version = "1.0.0-beta.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "tb-term"
 version = "1.0.0-beta.1"
 dependencies = [
