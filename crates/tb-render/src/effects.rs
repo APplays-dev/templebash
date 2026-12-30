@@ -482,3 +482,59 @@ fn ramp(stops: &[Rgb], t: f32) -> Rgb {
     let i = (at as usize).min(last - 1);
     mix(stops[i], stops[i + 1], at - i as f32)
 }
+
+#[cfg(test)]
+mod tests {
+    //! In the crate, because the redraw time and the particle count do not show in a picture.
+
+    use tb_core::geom::{CellPos, GridSize};
+    use tb_core::id::ViewId;
+    use tb_core::settings::MIN_CURSOR_SPEED;
+
+    use super::*;
+    use crate::cursor::{Animator, Motion, Target};
+
+    #[test]
+    fn a_burst_of_moves_stays_under_the_cap_and_comes_to_rest_within_the_time_of_br_term_19() {
+        let motion = Motion {
+            blink: false,
+            glide: true,
+            trail: true,
+            // The slowest, so the longest.
+            speed: MIN_CURSOR_SPEED,
+        };
+        for effect in [
+            CursorEffect::Sweep,
+            CursorEffect::Fire,
+            CursorEffect::Ice,
+            CursorEffect::Forest,
+        ] {
+            let mut cursors = Animator::default();
+            let mut pose = |col, row, at| {
+                cursors.begin(effect);
+                let target = Target {
+                    pos: CellPos::new(col, row),
+                    grid: GridSize::new(120, 40),
+                    scroll: 0,
+                };
+                let at = Duration::from_millis(at);
+                cursors.pose((Some(ViewId(1)), 0), target, Some(motion), at)
+            };
+            let mut most = 0;
+            for i in 0..300u16 {
+                let col = if i % 2 == 0 { 3 } else { 110 };
+                let shown = pose(col, i % 40, u64::from(i) * 5);
+                most = most.max(shown.particles.len());
+            }
+            assert!(most <= CAP, "{effect:?}: {most} particles");
+            if effect != CursorEffect::Sweep {
+                assert!(most > CAP / 2, "{effect:?}: only {most} particles");
+            }
+            let last = 299 * 5;
+            assert!(pose(110, 19, last + 100).next.is_some(), "{effect:?}");
+            let rest = pose(110, 19, last + 1500);
+            assert_eq!(rest.next, None, "{effect:?} still asks for frames");
+            assert!(rest.particles.is_empty(), "{effect:?}");
+        }
+    }
+}
