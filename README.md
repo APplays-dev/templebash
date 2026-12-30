@@ -23,6 +23,8 @@ Two of the filled start screens, in Midnight, the black theme, and in Organic, t
 | **Control room**, with the Mars station | <img src="docs/images/start-mars-midnight.png" width="400" alt="Control room in Midnight, on black: a Mars base with two domes and an antenna sending radio waves, beside boxes for system, load and chips"> | <img src="docs/images/start-mars-organic.png" width="400" alt="Control room in Organic, on cream: the same Mars base and boxes in dark, olive and clay colors"> |
 | **Magazine**, with the train | <img src="docs/images/start-train-midnight.png" width="400" alt="Magazine in Midnight, on black: a train crossing a bridge under the moon and a ringed planet, among boxes for commands, keys, system and load"> | <img src="docs/images/start-train-organic.png" width="400" alt="Magazine in Organic, on cream: the same train, planet and boxes in dark, olive and clay colors"> |
 
+##### AND MUCH MORE!
+
 ## Install
 
 Download a file from the [releases page](https://github.com/imhasnainizhar/templebash/releases).
