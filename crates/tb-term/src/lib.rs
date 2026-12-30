@@ -29,6 +29,7 @@ mod opening;
 mod pty;
 mod shell;
 mod snapshot;
+mod typed;
 
 use std::ffi::OsString;
 use std::io;
@@ -54,6 +55,7 @@ use crate::opening::Opening;
 pub use crate::opening::Space;
 use crate::pty::Pty;
 pub use crate::shell::ShellKind;
+pub use crate::typed::TypedLine;
 
 /// The longest one `poll_events` draws output, so that input stays quick in a flood (NF-scope-05).
 const POLL_BUDGET: Duration = Duration::from_millis(8);
@@ -299,7 +301,9 @@ impl View {
         }
         let timeout = self.parser.sync_timeout().sync_timeout();
         if timeout.is_some_and(|at| at <= Instant::now()) {
-            self.parser.stop_sync(&mut Limited(&mut self.term));
+            let parser = &mut self.parser;
+            self.prompt
+                .follow(&mut self.term, |term| parser.stop_sync(&mut Limited(term)));
             self.handle_events();
             drew = true;
         }
@@ -357,7 +361,10 @@ impl View {
             let (read, mark) = self.scanner.next(bytes);
             let read = if read == 0 { bytes.len() } else { read };
             let (now, rest) = bytes.split_at(read);
-            self.parser.advance(&mut Limited(&mut self.term), now);
+            let parser = &mut self.parser;
+            self.prompt.follow(&mut self.term, |term| {
+                parser.advance(&mut Limited(term), now)
+            });
             bytes = rest;
             match mark {
                 Some(Mark::Cwd(dir)) if self.cwd.as_ref() != Some(&dir) => {
