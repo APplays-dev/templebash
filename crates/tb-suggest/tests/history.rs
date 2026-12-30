@@ -144,7 +144,7 @@ fn whole_lines_holding_the_typed_words_are_listed_with_their_use() {
         - 60;
     let content = format!(
         "#{two_days_ago}\nsudo git push\n#{two_days_ago}\nGit push --tags\n\
-         #{two_days_ago}\nsudo git push\n#{two_days_ago}\ngit pull\n"
+         #{two_days_ago}\nsudo git push\n#{two_days_ago}\ngit pull -r\n"
     );
     let (_folder, s) = with(HistoryKind::Bash, content.as_bytes());
     let items = s.ask("git pu", None).items;
@@ -156,7 +156,7 @@ fn whole_lines_holding_the_typed_words_are_listed_with_their_use() {
     assert_eq!(
         lines,
         [
-            ("git pull", 6, "used once, 2 days ago"),
+            ("git pull -r", 6, "used once, 2 days ago"),
             ("Git push --tags", 6, "used once, 2 days ago"),
             ("sudo git push", 6, "used 2 times, 2 days ago"),
         ]

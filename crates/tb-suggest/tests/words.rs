@@ -74,7 +74,7 @@ fn cd_offers_folders_only_and_the_tilde_stays_bare() {
 fn a_name_that_looks_like_an_option_is_guarded() {
     let cwd = folder(&["-rf"]);
     let s = session(cwd.path());
-    let answer = s.ask("rm ", Some(cwd.path()));
+    let answer = s.ask("shred ", Some(cwd.path()));
     assert_eq!(inserts(&answer), [("./-rf", 0, ItemKind::File)]);
 }
 
@@ -180,4 +180,73 @@ fn the_first_word_offers_aliases_builtins_and_programs_the_used_ones_first() {
     let echo = s.ask("ech", None);
     assert_eq!(inserts(&echo), [("echo", 3, ItemKind::Command)]);
     assert_eq!(echo.items[0].detail, "shell builtin");
+}
+
+fn words(answer: &Answer) -> Vec<(&str, ItemKind)> {
+    answer
+        .items
+        .iter()
+        .filter(|item| item.kind != ItemKind::History)
+        .map(|item| (item.insert.as_str(), item.kind))
+        .collect()
+}
+
+#[test]
+fn subcommands_and_options_follow_the_command_they_belong_to() {
+    let cwd = folder(&["stale"]);
+    let s = session(cwd.path());
+    let answer = s.ask("sudo git -C repo sta", Some(cwd.path()));
+    assert_eq!(
+        words(&answer),
+        [
+            ("stash", ItemKind::Subcommand),
+            ("status", ItemKind::Subcommand),
+            ("stale", ItemKind::File),
+        ]
+    );
+    assert_eq!(answer.items[1].detail, "show what changed");
+    let answer = s.ask("echo x | docker compose up --bu", None);
+    assert_eq!(words(&answer), [("--build", ItemKind::Option)]);
+    // After an argument no subcommand follows.
+    let answer = s.ask("git add x sta", Some(cwd.path()));
+    assert_eq!(words(&answer), [("stale", ItemKind::File)]);
+}
+
+#[test]
+fn every_listed_command_has_something_to_say() {
+    let s = session(folder(&[]).path());
+    for command in [
+        "git",
+        "cargo",
+        "npm",
+        "pnpm",
+        "yarn",
+        "docker",
+        "docker compose",
+        "kubectl",
+        "gh",
+        "systemctl",
+        "journalctl",
+        "apt",
+        "pacman",
+        "dnf",
+        "brew",
+        "pip",
+        "python3",
+        "ssh",
+        "tar",
+        "curl",
+        "grep",
+        "find",
+        "ls",
+        "cp",
+        "mv",
+        "rm",
+        "chmod",
+        "make",
+        "claude",
+    ] {
+        let answer = s.ask(&format!("{command} "), None);
+        assert!(!words(&answer).is_empty(), "{command}");
+    }
 }

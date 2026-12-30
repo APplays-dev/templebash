@@ -10,6 +10,7 @@ use crate::programs::{Program, Scanner, builtins};
 use crate::quote::quote;
 use crate::reader::{Loaded, Reader};
 use crate::session::now;
+use crate::table;
 use crate::tokens::{self, Context, Dialect, Place};
 use crate::{Answer, Item, ItemKind, Question, Shared, Sources, lock, printable};
 
@@ -187,7 +188,9 @@ impl Answerer {
             Place::Redirect => self.paths(typed, context, cwd, false),
             Place::Argument => {
                 let folders_only = matches!(context.before[0].as_str(), "cd" | "pushd" | "rmdir");
-                self.paths(typed, context, cwd, folders_only)
+                let mut words = self.known_words(typed, context);
+                words.extend(self.paths(typed, context, cwd, folders_only));
+                words
             }
         }
     }
@@ -241,7 +244,8 @@ impl Answerer {
                 if self.dialect == Dialect::PowerShell && insert.starts_with(['\'', '"']) {
                     insert.insert_str(0, "& ");
                 }
-                let mut detail = match (about, path) {
+                let described = table::command(name).map(|node| node.about.as_str());
+                let mut detail = match (about.or(described), path) {
                     (Some(about), _) => about.to_owned(),
                     (None, Some(path)) => self.shown(path),
                     (None, None) => String::new(),
@@ -258,6 +262,47 @@ impl Answerer {
             })
             .take(ITEMS + 1)
             .collect()
+    }
+
+    /// Subcommands and options from the shipped table.
+    fn known_words(&self, typed: &str, context: &Context) -> Vec<Candidate> {
+        let word = &context.word;
+        let Some(next) = table::next(&context.before).filter(|_| !word.expands) else {
+            return Vec::new();
+        };
+        let option = word.value.starts_with('-') || word.value.starts_with('+');
+        let subcommands = (next.subcommand && !option)
+            .then(|| next.node.commands.iter())
+            .into_iter()
+            .flatten()
+            .map(|(name, node)| (name, &node.about, ItemKind::Subcommand));
+        let options = (option || word.value.is_empty())
+            .then(|| next.node.options.iter())
+            .into_iter()
+            .flatten()
+            .map(|(name, about)| (name, about, ItemKind::Option));
+        let wanted = word.value.to_lowercase();
+        let replace = typed[word.start..].chars().count();
+        let mut found: Vec<Candidate> = subcommands
+            .chain(options)
+            .filter_map(|(name, about, kind)| {
+                let lower = name.to_lowercase();
+                if !lower.contains(&wanted) {
+                    return None;
+                }
+                let item = Item {
+                    label: name.clone(),
+                    replace,
+                    insert: quote(name, self.dialect, word.quote)?,
+                    kind,
+                    detail: about.clone(),
+                };
+                Some((!lower.starts_with(&wanted), item))
+            })
+            .collect();
+        // `-r` and `-R` differ, so the typed case comes first.
+        found.sort_by_key(|(_, item)| !item.label.starts_with(&word.value));
+        found
     }
 
     fn paths(

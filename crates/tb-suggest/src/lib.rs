@@ -7,6 +7,7 @@ mod programs;
 mod quote;
 mod reader;
 mod session;
+mod table;
 mod tokens;
 
 use std::ffi::OsString;
