@@ -43,7 +43,22 @@ impl Session {
             cursor,
             cwd: cwd.map(Path::to_path_buf),
         });
-        self.woken.recv_timeout(Duration::from_secs(30)).unwrap();
-        self.engine.poll().unwrap()
+        self.settled(self.id.get())
+    }
+
+    /// The last answer to question `id`, once no other follows for a while.
+    fn settled(&self, id: u64) -> Answer {
+        let mut answer = None;
+        loop {
+            let patience = if answer.is_some() {
+                Duration::from_millis(150)
+            } else {
+                Duration::from_secs(30)
+            };
+            match self.woken.recv_timeout(patience) {
+                Ok(()) => answer = self.engine.poll().filter(|a| a.id == id).or(answer),
+                Err(_) => return answer.unwrap(),
+            }
+        }
     }
 }

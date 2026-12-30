@@ -117,3 +117,18 @@ fn names_with_control_characters_are_not_offered() {
     let answer = s.ask("cat o", Some(cwd.path()));
     assert_eq!(inserts(&answer), [("ok", 1, ItemKind::File)]);
 }
+
+#[test]
+fn a_file_made_after_a_folder_was_listed_is_offered() {
+    let cwd = folder(&["first"]);
+    let s = session(cwd.path());
+    let before = s.ask("cat ", Some(cwd.path()));
+    assert_eq!(inserts(&before), [("first", 0, ItemKind::File)]);
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    fs::write(cwd.path().join("second"), "").unwrap();
+    let after = s.ask("cat ", Some(cwd.path()));
+    assert_eq!(
+        inserts(&after),
+        [("first", 0, ItemKind::File), ("second", 0, ItemKind::File)]
+    );
+}

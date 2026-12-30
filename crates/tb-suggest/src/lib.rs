@@ -4,6 +4,7 @@ mod answer;
 mod files;
 mod history;
 mod quote;
+mod reader;
 mod session;
 mod tokens;
 
@@ -13,6 +14,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use answer::Answerer;
+use reader::Loaded;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HistoryKind {
@@ -89,6 +91,7 @@ struct Shared {
 #[derive(Default)]
 struct Inbox {
     question: Option<Question>,
+    loaded: Vec<Loaded>,
     closed: bool,
 }
 
@@ -97,14 +100,15 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Engine {
-    /// `wake` is called from the worker thread when an answer is ready.
+    /// `wake` is called from the worker thread when an answer is ready. An
+    /// answer may come again under the same id once a slow read is done.
     pub fn new(sources: Sources, wake: Box<dyn Fn() + Send>) -> Engine {
         let shared = Arc::new(Shared::default());
         let worker = Arc::clone(&shared);
         // Without a thread there are no suggestions, which is all that is lost.
         let _ = thread::Builder::new()
             .name("tb-suggest".into())
-            .spawn(move || work(&worker, sources, &*wake));
+            .spawn(move || work(worker, sources, &*wake));
         Engine { shared }
     }
 
@@ -137,12 +141,14 @@ fn printable(text: &str) -> bool {
     !text.chars().any(char::is_control)
 }
 
-fn work(shared: &Shared, sources: Sources, wake: &dyn Fn()) {
-    let mut answerer = Answerer::new(sources);
+fn work(shared: Arc<Shared>, sources: Sources, wake: &dyn Fn()) {
+    let mut answerer = Answerer::new(Arc::clone(&shared), sources);
+    let mut asked: Option<Question> = None;
+    let mut sent = Answer::default();
     loop {
-        let question = {
+        let (question, loaded) = {
             let mut inbox = lock(&shared.inbox);
-            while !inbox.closed && inbox.question.is_none() {
+            while !inbox.closed && inbox.question.is_none() && inbox.loaded.is_empty() {
                 inbox = shared
                     .arrived
                     .wait(inbox)
@@ -151,10 +157,18 @@ fn work(shared: &Shared, sources: Sources, wake: &dyn Fn()) {
             if inbox.closed {
                 return;
             }
-            inbox.question.take()
+            (inbox.question.take(), std::mem::take(&mut inbox.loaded))
         };
-        let Some(question) = question else { continue };
-        *lock(&shared.answer) = Some(answerer.answer(&question));
-        wake();
+        answerer.take_in(loaded);
+        let new = question.is_some();
+        asked = question.or(asked);
+        let Some(question) = &asked else { continue };
+        let answer = answerer.answer(question);
+        // What was read late is only news if it changes the answer.
+        if new || answer != sent {
+            sent = answer.clone();
+            *lock(&shared.answer) = Some(answer);
+            wake();
+        }
     }
 }

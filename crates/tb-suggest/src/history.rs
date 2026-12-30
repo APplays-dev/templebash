@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::SystemTime;
 
 use crate::session::{self, Here};
 use crate::{HistoryKind, printable};
@@ -15,7 +15,6 @@ use crate::{HistoryKind, printable};
 /// Only the end of a longer file is read.
 const READ_LIMIT: u64 = 8 * 1024 * 1024;
 const LINE_LIMIT: usize = 4096;
-const RECHECK: Duration = Duration::from_secs(3);
 
 pub(crate) struct Line {
     pub text: String,
@@ -59,12 +58,15 @@ pub(crate) fn offered(line: &str) -> Option<&str> {
 
 type Stamp = (u64, Option<SystemTime>);
 
-pub(crate) struct History {
+/// The history file, and how it looked when it was last read.
+pub(crate) struct Source {
     file: Option<PathBuf>,
     kind: HistoryKind,
-    recheck: Duration,
-    checked: Instant,
     stamp: Option<Stamp>,
+}
+
+#[derive(Default)]
+pub(crate) struct History {
     lines: Vec<Line>,
     index: HashMap<String, usize>,
     in_file: u64,
@@ -105,51 +107,40 @@ fn tail(file: &Path) -> io::Result<(Vec<u8>, bool)> {
     Ok((bytes, start > 0))
 }
 
-impl History {
-    pub(crate) fn new(kind: HistoryKind, file: Option<PathBuf>, home: Option<&Path>) -> History {
-        let file = file.or_else(|| default_file(kind, home?));
-        let mut history = History {
-            file,
+impl Source {
+    pub(crate) fn new(kind: HistoryKind, file: Option<PathBuf>, home: Option<&Path>) -> Source {
+        Source {
+            file: file.or_else(|| default_file(kind, home?)),
             kind,
-            recheck: RECHECK,
-            checked: Instant::now(),
             stamp: None,
-            lines: Vec::new(),
-            index: HashMap::new(),
-            in_file: 0,
-            seen: 0,
-        };
-        history.load(history.file.as_deref().and_then(stamp));
+        }
+    }
+
+    pub(crate) fn load(&mut self) -> History {
+        self.stamp = self.file.as_deref().and_then(stamp);
+        let mut history = History::default();
+        let read = self
+            .file
+            .as_deref()
+            .filter(|_| self.stamp.is_some())
+            .map(tail);
+        if let Some(Ok((bytes, cut))) = read {
+            for used in parse::parse(self.kind, &bytes, cut) {
+                history.add(&used.line, used.time);
+            }
+        }
+        history.sync();
         history
     }
 
-    /// Reads the file again if it changed, looking at most every few seconds.
-    pub(crate) fn refresh(&mut self) {
-        if self.checked.elapsed() < self.recheck {
-            return;
-        }
-        self.checked = Instant::now();
+    /// The history again, if the file changed since it was last read.
+    pub(crate) fn changed(&mut self) -> Option<History> {
         let now = self.file.as_deref().and_then(stamp);
-        if now != self.stamp {
-            self.load(now);
-        }
+        (now != self.stamp).then(|| self.load())
     }
+}
 
-    fn load(&mut self, stamp: Option<Stamp>) {
-        self.stamp = stamp;
-        self.lines.clear();
-        self.index.clear();
-        self.in_file = 0;
-        let read = self.file.as_deref().filter(|_| stamp.is_some()).map(tail);
-        if let Some(Ok((bytes, cut))) = read {
-            for used in parse::parse(self.kind, &bytes, cut) {
-                self.add(&used.line, used.time);
-            }
-        }
-        self.seen = 0;
-        self.sync();
-    }
-
+impl History {
     /// Takes in what was run since the last look, in any engine.
     pub(crate) fn sync(&mut self) {
         let (ran, newest) = session::since(self.seen);
@@ -234,21 +225,22 @@ impl History {
 mod tests {
     use super::*;
 
-    fn history(kind: HistoryKind, content: &[u8]) -> (tempfile::TempDir, History) {
+    fn history(kind: HistoryKind, content: &[u8]) -> (tempfile::TempDir, Source, History) {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("history");
         fs::write(&file, content).unwrap();
-        let history = History::new(kind, Some(file), None);
-        (folder, history)
+        let mut source = Source::new(kind, Some(file), None);
+        let history = source.load();
+        (folder, source, history)
     }
 
     #[test]
     fn a_changed_file_is_read_again() {
-        let (folder, mut history) = history(HistoryKind::Bash, b"make old\n");
-        history.recheck = Duration::ZERO;
+        let (folder, mut source, _) = history(HistoryKind::Bash, b"make old\n");
+        assert!(source.changed().is_none());
         fs::write(folder.path().join("history"), "make newer\n").unwrap();
-        history.refresh();
-        assert_eq!(history.ghost("make ", None), Some("newer".into()));
+        let again = source.changed().unwrap();
+        assert_eq!(again.ghost("make ", None), Some("newer".into()));
     }
 
     #[test]
@@ -261,7 +253,7 @@ mod tests {
         content.resize(content.len() + kept - last.len() - 1, b'#');
         content.push(b'\n');
         content.extend_from_slice(last.as_bytes());
-        let (_folder, history) = history(HistoryKind::Bash, &content);
+        let (_folder, _, history) = history(HistoryKind::Bash, &content);
         assert_eq!(history.ghost("early", None), None);
         assert_eq!(history.ghost("cut", None), None);
         assert_eq!(history.ghost("her", None), None);

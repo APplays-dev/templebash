@@ -1,41 +1,120 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, PoisonError};
+use std::time::{Duration, Instant};
 
-use crate::history::History;
+use crate::files::{self, Listing};
+use crate::history::{History, Source};
 use crate::quote::quote;
+use crate::reader::{Loaded, Reader};
 use crate::session::now;
 use crate::tokens::{self, Context, Dialect, Place};
-use crate::{Answer, Item, ItemKind, Question, Sources, files, printable};
+use crate::{Answer, Item, ItemKind, Question, Shared, Sources, lock, printable};
 
 const ITEMS: usize = 50;
 /// Places the list keeps for history when the words would fill it.
 const HISTORY_ITEMS: usize = 10;
+/// How long an answer waits for a first read before it goes out without it.
+const PATIENCE: Duration = Duration::from_millis(8);
+const RECHECK: Duration = Duration::from_secs(2);
+const FOLDERS_HELD: usize = 32;
 
 /// A suggestion for the word at the cursor, and whether it only holds the
 /// typed text without starting with it.
 type Candidate = (bool, Item);
 
 pub(crate) struct Answerer {
+    shared: Arc<Shared>,
+    reader: Reader,
     history: History,
+    history_checked: Instant,
+    folders: HashMap<PathBuf, Listing>,
+    /// Until when the answer being made waits for reads.
+    deadline: Instant,
     dialect: Dialect,
     home: Option<PathBuf>,
 }
 
 impl Answerer {
-    pub(crate) fn new(sources: Sources) -> Answerer {
+    pub(crate) fn new(shared: Arc<Shared>, sources: Sources) -> Answerer {
+        let mut source = Source::new(
+            sources.history_kind,
+            sources.history_file,
+            sources.home.as_deref(),
+        );
+        let history = source.load();
+        let theirs = Arc::clone(&shared);
+        let reader = Reader::new(
+            source,
+            Box::new(move |loaded| {
+                lock(&theirs.inbox).loaded.push(loaded);
+                theirs.arrived.notify_one();
+            }),
+        );
         Answerer {
-            history: History::new(
-                sources.history_kind,
-                sources.history_file,
-                sources.home.as_deref(),
-            ),
+            shared,
+            reader,
+            history,
+            history_checked: Instant::now(),
+            folders: HashMap::new(),
+            deadline: Instant::now(),
             dialect: Dialect::of(sources.history_kind),
             home: sources.home,
         }
     }
 
+    pub(crate) fn take_in(&mut self, loaded: Vec<Loaded>) {
+        for loaded in loaded {
+            match loaded {
+                Loaded::History(history) => self.history = history,
+                Loaded::Folder(folder, listing) => {
+                    if self.folders.len() >= FOLDERS_HELD {
+                        self.folders.clear();
+                    }
+                    self.folders.insert(folder, listing);
+                }
+            }
+        }
+    }
+
+    /// Waits for the reader until the answer's deadline. `false` once that has
+    /// passed.
+    fn receive(&mut self) -> bool {
+        let loaded = {
+            let mut inbox = lock(&self.shared.inbox);
+            while inbox.loaded.is_empty() {
+                let left = self.deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() || inbox.closed {
+                    return false;
+                }
+                inbox = self
+                    .shared
+                    .arrived
+                    .wait_timeout(inbox, left)
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0;
+            }
+            std::mem::take(&mut inbox.loaded)
+        };
+        self.take_in(loaded);
+        true
+    }
+
+    /// The folder's listing as it is held, which the reader is asked to check.
+    /// A folder seen for the first time is waited for.
+    fn listing(&mut self, folder: &Path) -> Option<&Listing> {
+        let held = self.folders.get(folder).map(|listing| listing.changed);
+        self.reader.folder(folder, held);
+        while !self.folders.contains_key(folder) && self.receive() {}
+        self.folders.get(folder)
+    }
+
     pub(crate) fn answer(&mut self, question: &Question) -> Answer {
-        self.history.refresh();
+        self.deadline = Instant::now() + PATIENCE;
+        if self.history_checked.elapsed() >= RECHECK {
+            self.history_checked = Instant::now();
+            self.reader.history();
+        }
         self.history.sync();
         let cursor = question.line.floor_char_boundary(question.cursor);
         let typed = &question.line[..cursor];
@@ -56,7 +135,7 @@ impl Answerer {
     }
 
     /// The words that can come next, then lines from history, none twice.
-    fn items(&self, typed: &str, at_end: bool, cwd: Option<&Path>) -> Vec<Item> {
+    fn items(&mut self, typed: &str, at_end: bool, cwd: Option<&Path>) -> Vec<Item> {
         let context = tokens::context(typed, self.dialect);
         let replaced = typed.len() - context.word.start;
         let mut words = self.words(typed, &context, cwd);
@@ -88,7 +167,7 @@ impl Answerer {
         items
     }
 
-    fn words(&self, typed: &str, context: &Context, cwd: Option<&Path>) -> Vec<Candidate> {
+    fn words(&mut self, typed: &str, context: &Context, cwd: Option<&Path>) -> Vec<Candidate> {
         let word = &context.word;
         let pathlike = word.value.starts_with(['.', '~']) || word.value.contains(['/', '\\']);
         match context.place {
@@ -104,7 +183,7 @@ impl Answerer {
     }
 
     fn paths(
-        &self,
+        &mut self,
         typed: &str,
         context: &Context,
         cwd: Option<&Path>,
@@ -113,8 +192,15 @@ impl Answerer {
         let word = &context.word;
         let raw = &typed[word.start..];
         let tilde = raw.starts_with('~');
-        let home = self.home.as_deref();
-        files::matching(word, tilde, self.dialect, cwd, home)
+        let aim = files::aim(word, tilde, self.dialect, cwd, self.home.as_deref());
+        let Some(aim) = aim else {
+            return Vec::new();
+        };
+        let found = match self.listing(&aim.folder) {
+            Some(listing) => files::matching(&aim, listing),
+            None => Vec::new(),
+        };
+        found
             .into_iter()
             .filter(|found| found.folder || !folders_only)
             .filter_map(|found| {
