@@ -66,6 +66,12 @@ To close a tab, click its close mark or middle-click it. To rename one, right-cl
 
 The menu works in bash, zsh, Command Prompt and PowerShell. It never opens while a program such as `vim` runs, and a path such as `/usr/bin/ls` goes to your shell unchanged.
 
+## Suggestions while you type
+
+At a prompt, templebash shows the rest of a command from your history in gray after the cursor, and lists what can come next: commands, subcommands, options, files and folders, and earlier lines. Right takes the gray text. Down enters the list, where Enter or Tab puts a line on the command line. Nothing is run until you press Enter again.
+
+The list is a box at the cursor or a table below the line, and you can turn each off in **Settings**, **Suggestions**. It takes a shell that marks its prompt: bash, zsh, fish, PowerShell or Command Prompt. templebash only reads your history file. It writes no history and sends none anywhere.
+
 ## Plugins, MCP servers and skills of your agents
 
 `/plugins`, `/mcp` and `/skills` turn the view you typed them in into a screen for the coding agents on your computer. Add an agent to the command, such as `/mcp gemini`, to go straight to it. Esc goes back a step and then gives you your shell back, as you left it. Other views keep working meanwhile.
