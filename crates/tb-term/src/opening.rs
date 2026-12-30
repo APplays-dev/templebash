@@ -69,6 +69,8 @@ pub(crate) struct Opening {
     owed: bool,
     /// When to compose it once more.
     due: Option<Instant>,
+    /// Something has written into the block or cut it: it is left as it is, until a clear.
+    lost: bool,
 }
 
 impl Opening {
@@ -105,6 +107,7 @@ impl View {
             marks_commands: false,
             owed: false,
             due: None,
+            lost: false,
         });
     }
 
@@ -149,7 +152,7 @@ impl View {
     ///
     /// `None` when there is no whole block in sight to play. Else whether anything changed.
     pub fn play_opening(&mut self) -> Option<bool> {
-        let opening = self.opening.as_mut()?;
+        let opening = self.opening.as_mut().filter(|o| !o.lost)?;
         if self.term.mode().contains(TermMode::ALT_SCREEN) {
             return None;
         }
@@ -193,9 +196,10 @@ impl View {
         Some(changed)
     }
 
-    /// True while no command has run since the view opened with its block, and the block is whole.
+    /// True while no command has run since the view opened with its block or put it back after a
+    /// clear, and the block is whole.
     pub fn has_opening(&self) -> bool {
-        self.opening.as_ref().is_some_and(|o| !o.ran)
+        self.opening.as_ref().is_some_and(|o| !o.ran && !o.lost)
     }
 
     /// Draws another block in place of the one the view opened with, at once. Does nothing once a
@@ -229,7 +233,7 @@ impl View {
         }
         let history = self.term.grid().history_size();
         self.term.resize(size);
-        if cfg!(windows) || self.opening.is_none() {
+        if cfg!(windows) || self.opening.as_ref().is_none_or(|o| o.lost) {
             return;
         }
         self.undo_scroll(history);
@@ -316,12 +320,12 @@ impl View {
         if cfg!(windows) || self.term.mode().contains(TermMode::ALT_SCREEN) {
             return None;
         }
-        let opening = self.opening.as_ref()?;
+        let opening = self.opening.as_mut().filter(|o| !o.lost)?;
         let grid = self.term.grid();
         let rows = block_rows(grid);
         // With no rows there is no telling whether a command has cleared the screen since.
         if block_text(grid, rows) != opening.drawn || (opening.ran && rows == 0) {
-            self.opening = None;
+            opening.lost = true;
             return None;
         }
         let history = grid.history_size();
@@ -454,7 +458,7 @@ fn render(bytes: &[u8], size: GridSize) -> Vec<Row<Cell>> {
         ..Config::default()
     };
     let mut term = Term::new(config, &Size::new(size), VoidListener);
-    Processor::<vte::ansi::StdSyncHandler>::new().advance(&mut Limited(&mut term), bytes);
+    Processor::<vte::ansi::StdSyncHandler>::new().advance(&mut Limited::new(&mut term), bytes);
     let grid = term.grid();
     (-(grid.history_size() as i32)..grid.cursor.point.line.0)
         .map(|line| grid[Line(line)].clone())

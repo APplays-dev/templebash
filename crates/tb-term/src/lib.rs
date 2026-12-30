@@ -291,7 +291,7 @@ impl View {
         }
         let timeout = self.parser.sync_timeout().sync_timeout();
         if timeout.is_some_and(|at| at <= Instant::now()) {
-            self.parser.stop_sync(&mut Limited(&mut self.term));
+            self.parser.stop_sync(&mut Limited::new(&mut self.term));
             self.handle_events();
             drew = true;
         }
@@ -349,7 +349,7 @@ impl View {
             let (read, mark) = self.scanner.next(bytes);
             let read = if read == 0 { bytes.len() } else { read };
             let (now, rest) = bytes.split_at(read);
-            self.parser.advance(&mut Limited(&mut self.term), now);
+            self.parser.advance(&mut Limited::new(&mut self.term), now);
             bytes = rest;
             match mark {
                 Some(Mark::Cwd(dir)) if self.cwd.as_ref() != Some(&dir) => {
@@ -362,7 +362,7 @@ impl View {
                     let owner_unknowable = cfg!(windows) || self.enter_runs;
                     if matches!(mark, Mark::Prompt) && owner_unknowable {
                         self.local_parser
-                            .advance(&mut Limited(&mut self.term), b"\x1b[?2004l");
+                            .advance(&mut Limited::new(&mut self.term), b"\x1b[?2004l");
                     }
                     if matches!(mark, Mark::Running)
                         && let Some(opening) = &mut self.opening
@@ -636,7 +636,7 @@ impl View {
     /// Draws `bytes` on the screen as if the program had written them. The shell does not see them.
     pub fn feed_output(&mut self, bytes: &[u8]) {
         self.local_parser
-            .advance(&mut Limited(&mut self.term), bytes);
+            .advance(&mut Limited::new(&mut self.term), bytes);
         // Questions in `bytes` get no answer: it would reach the shell as typed input.
         while self.events.try_recv().is_ok() {}
     }
