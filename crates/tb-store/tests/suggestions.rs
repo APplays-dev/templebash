@@ -1,0 +1,50 @@
+//! Settings for suggestions, clearing and shell banners.
+
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+
+use tb_core::clock::ManualClock;
+use tb_core::settings::{ListStyle, Settings, Suggestions};
+use tb_core::template::PerSize;
+use tb_store::{LoadProblem, Store};
+
+fn open(path: &Path) -> (Store, Option<LoadProblem>) {
+    Store::open(path.to_owned(), Arc::new(ManualClock::default()))
+}
+
+fn loaded(json: &str) -> Arc<Settings> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    fs::write(&path, json).unwrap();
+    let (store, problem) = open(&path);
+    assert!(problem.is_none(), "{problem:?}");
+    store.snapshot()
+}
+
+/// Bug: a file of 1.0.0-beta.1 is called damaged, or gets the new features off.
+#[test]
+fn a_file_without_the_new_settings_gets_the_defaults() {
+    let settings = loaded(r#"{"version": 1, "font_size": 18, "start_motion": false}"#);
+    assert_eq!(settings.font_size, 18);
+    assert_eq!(
+        settings.suggestions,
+        Suggestions {
+            ghost: true,
+            list: PerSize {
+                wide: ListStyle::Popover,
+                medium: ListStyle::Popover,
+                small: ListStyle::Strip,
+            },
+        }
+    );
+    assert!(settings.clear_keeps_start_screen && settings.hide_startup_output);
+}
+
+/// Bug: a size that the file leaves out gets the popover, not its own default.
+#[test]
+fn a_size_left_out_keeps_its_own_default() {
+    let settings = loaded(r#"{"suggestions": {"list": {"wide": "off"}}}"#);
+    assert_eq!(settings.suggestions.list.wide, ListStyle::Off);
+    assert_eq!(settings.suggestions.list.small, ListStyle::Strip);
+}

@@ -74,6 +74,9 @@ impl State {
             window,
             panes,
             shell,
+            suggestions,
+            clear_keeps_start_screen,
+            hide_startup_output,
             shortcuts,
             setup_done,
             own_themes,
@@ -82,6 +85,7 @@ impl State {
         } = &*to.settings;
         values!(version, theme, template, font_size, cursor, start_screen);
         values!(start_motion, window, panes, shell, setup_done);
+        values!(suggestions, clear_keeps_start_screen, hide_startup_output);
         carry_list(&mut s.shortcuts, &was.shortcuts, shortcuts, |k| k.action);
         carry_list(&mut s.own_themes, &was.own_themes, own_themes, |t| {
             t.id.clone()
