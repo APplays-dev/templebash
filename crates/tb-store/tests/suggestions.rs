@@ -4,6 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
+use tb_core::change::Change;
 use tb_core::clock::ManualClock;
 use tb_core::settings::{ListStyle, Settings, Suggestions};
 use tb_core::template::PerSize;
@@ -47,4 +48,25 @@ fn a_size_left_out_keeps_its_own_default() {
     let settings = loaded(r#"{"suggestions": {"list": {"wide": "off"}}}"#);
     assert_eq!(settings.suggestions.list.wide, ListStyle::Off);
     assert_eq!(settings.suggestions.list.small, ListStyle::Strip);
+}
+
+/// Bug: one list style from a later version makes the whole file damaged, or is lost on save.
+#[test]
+fn an_unknown_list_style_is_skipped_and_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    fs::write(
+        &path,
+        r#"{"font_size": 18, "suggestions": {"list": {"small": "sidebar"}}}"#,
+    )
+    .unwrap();
+    let (mut store, problem) = open(&path);
+    assert!(problem.is_none(), "{problem:?}");
+    assert_eq!(store.snapshot().font_size, 18);
+    assert_eq!(store.snapshot().suggestions.list.small, ListStyle::Strip);
+
+    store.apply(Change::SetFontSize(16)).unwrap();
+    let saved: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["suggestions"]["list"]["small"], "sidebar");
 }
