@@ -1,4 +1,4 @@
-//! The twelve built-in templates, each placed by hand for the wide, medium and small sizes.
+//! The fifteen built-in templates, each placed by hand for the wide, medium and small sizes.
 //! `x` and `width` count in the columns of their size: 112, 76 and 44. All of them start at the left
 //! edge of the window and stay there, however wide it is.
 
@@ -27,6 +27,9 @@ pub(super) fn build() -> Vec<Template> {
         twin_cards(),
         art_below(),
         dashboard(),
+        big_temple(),
+        moon_valley(),
+        big_wordmark(),
     ]
 }
 
@@ -383,6 +386,126 @@ fn dashboard() -> Template {
             hardware((0, 19), 44),
             session((0, 25), 44),
             today((0, 31), 44),
+        ]),
+    )
+}
+
+/// A box about the computer and one about this session, for the big pictures.
+fn system_box(at: (u16, u16), width: u16) -> Piece {
+    let lines = vec![
+        line("OS", Field::Os),
+        line("Shell", Field::Shell),
+        line("Memory", Field::Memory),
+    ];
+    text_at("system", at, width, card("System", LineStyle::Thin, lines))
+}
+
+fn session_box(at: (u16, u16), width: u16) -> Piece {
+    let lines = vec![
+        line("Uptime", Field::Uptime),
+        line("Window", Field::TerminalSize),
+        line("Theme", Field::ThemeName),
+    ];
+    let text = card("Session", LineStyle::Thin, lines);
+    text_at("session", at, width, text)
+}
+
+/// A library picture at `(0, 0)`, `size` large.
+fn library_art(id: &str, size: (u16, u16)) -> Piece {
+    let source = ArtSource::Piece(ArtId::new(id));
+    art_piece(source, ArtColor::Theme, (0, 0), size)
+}
+
+/// The largest temple, as wide as the window, over two boxes. A lower window takes a smaller one and
+/// the boxes move up with it.
+fn big_temple() -> Template {
+    sized(
+        "big-temple",
+        "Big temple",
+        vec![
+            library_art("temple-full", (104, 30)),
+            system_box((0, 31), 51),
+            session_box((53, 31), 51),
+        ],
+        placed(vec![
+            library_art("temple-large", (72, 22)),
+            system_box((0, 23), 37),
+            session_box((39, 23), 37),
+        ]),
+        placed(vec![
+            library_art("temple-small", ART),
+            system_box((0, 13), 44),
+            session_box((0, 18), 44),
+        ]),
+    )
+}
+
+/// The large moon over mountains with the boxes beside it, so that it also fits a low window.
+fn moon_valley() -> Template {
+    let hello = |at, width| {
+        let lines = vec![line("", Field::Greeting), line("", Field::Date)];
+        text_at("hello", at, width, card("", LineStyle::Rounded, lines))
+    };
+    sized(
+        "moon-valley",
+        "Moon valley",
+        vec![
+            library_art("midnight-moon-mountains-large", (72, 22)),
+            // Wide enough for the longest date on one line.
+            hello((73, 0), 39),
+            system_box((73, 5), 39),
+            session_box((73, 11), 39),
+        ],
+        placed(vec![
+            library_art("midnight-moon-mountains-large", (72, 22)),
+            system_box((0, 23), 37),
+            session_box((39, 23), 37),
+        ]),
+        placed(vec![
+            library_art("midnight-moon", ART),
+            system_box((0, 13), 44),
+            session_box((0, 18), 44),
+        ]),
+    )
+}
+
+/// The program's name in large letters, cropped to the letters, over the facts.
+fn big_wordmark() -> Template {
+    let word = |id: &str, size: (u16, u16), crop: Crop| {
+        let mut piece = library_art(id, size);
+        if let PieceKind::Art { crop: cut, .. } = &mut piece.kind {
+            *cut = crop;
+        }
+        piece
+    };
+    let facts = |at, width| {
+        let lines = vec![
+            line("OS", Field::Os),
+            line("Shell", Field::Shell),
+            line("Window", Field::TerminalSize),
+        ];
+        text_at("info", at, width, card("", LineStyle::Rounded, lines))
+    };
+    let letters = Crop {
+        left: 14,
+        top: 3,
+        right: 19,
+        bottom: 9,
+    };
+    sized(
+        "big-wordmark",
+        "Big wordmark",
+        vec![
+            word("templebash-wordmark-banner", (71, 18), letters),
+            facts((74, 0), 38),
+        ],
+        placed(vec![
+            library_art("templebash-wordmark-panel", (64, 18)),
+            facts((0, 19), 64),
+        ]),
+        placed(vec![
+            library_art("templebash-mark", ART),
+            facts((0, 13), 44),
         ]),
     )
 }
