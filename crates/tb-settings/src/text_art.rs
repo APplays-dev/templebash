@@ -474,12 +474,14 @@ fn placed(template: &Template, size: SizeClass, source: ArtSource, art: &TextArt
                 source: shown,
                 color,
                 crop,
+                size,
                 ..
             } = &mut piece.kind
             {
                 *shown = source;
                 *color = ArtColor::Theme;
                 *crop = Crop::default();
+                *size = None;
             }
             piece.visible = true;
             // A wider picture widens the piece around its middle.
