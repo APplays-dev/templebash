@@ -706,3 +706,91 @@ def ridge_master(W, H):
     for x, b, h in [(3, 45, 20), (10, 46, 13), (152, 45, 21), (144, 46, 12), (157, 46, 15)]:
         pine(L, x, b - 1, h, "t", fill=":;", trunk=1)
     return L
+
+
+# ---------- canyon ----------
+ROVER = spr(r"""
+   _|_
+  [o_o]--.
+ __|_|___|__
+(o)=(o)=(o)=
+""")
+
+
+@master("mars-canyon")
+def canyon_master(W, H):
+    rng = rngs(157)
+    L = Layer(W, H)
+    hz = 28
+    stars(L, rng, 110, 0, 13, roles="dd", chars="...'`+")
+    sky_gradient(L, 3, hz, "a", ".", p0=18, p1=4)
+    L.over(sun_disc(W, H, 96, 33, 9, "y", ramp=" .:-=+*#"))
+    rays(L, 96, 33, 11, 18, 20, "a", 0, 2 * math.pi)
+    L.over(moon_face(50, 11, 5.5, CRATERS[:3], ramp=" .:-=+*#"))
+    L.over(moon_face(66, 18, 2.6, CRATERS[:1], ramp=" .:-=+*#", role="d"))
+    for y, x0, n in [(10, 104, 30), (13, 116, 26), (16, 28, 20), (8, 72, 16)]:
+        for x in range(x0, x0 + n):
+            L.put(x, y, "~" if x % 6 < 2 else "-", "a" if y % 2 else "f")
+    far = mesa_pts(rng, W, 17, 22, hz, 8, 20, (3, 9), 2)
+    mountains(L, far, hz, edge="f", fill="f", fade=6, gap=4, strata=2)
+    mid = mesa_pts(rng, W, 21, 27, hz + 3, 14, 30, (5, 13), 2.5)
+    mountains(L, mid, hz + 5, edge="d", fill="a", fade=10, gap=3, strata=3, light="right")
+    # an arch of rock left by the river
+    solid(L, 104, 25, spr(r"""
+      _.--""--._
+   .-' -- --  - '-.
+  / - .-''''-.  -- \
+ | --/        \ -  |
+ |- |          | --|
+ | -|          |-  |
+_|__|          |___|_
+"""))
+    left = [(-6, H + 3), (-4, 8), (6, 7), (10, 12), (17, 11), (22, 20), (27, 21), (31, 30), (37, 33), (44, H + 5)]
+    right = [(120, H + 5), (127, 33), (130, 24), (136, 23), (139, 14), (152, 13), (155, 17), (W + 3, 16), (W + 5, H + 5)]
+    mountains(L, left, H - 4, edge="t", fill="a", fade=30, gap=2, strata=3, light="right")
+    mountains(L, right, H - 4, edge="t", fill="a", fade=30, gap=2, strata=3, light="right")
+    for pts, x0, x1 in [(left, 0, 40), (right, 124, W)]:
+        f = crest(pts)
+        for x in range(x0, x1):
+            y = int(f(x)) + 12 + int(round(math.sin(x * .45)))
+            if y < H and x % 9:
+                L.put(x, y, "=", "r")
+    # the floor: dry bed, cracks, boulders, tracks, the outpost and its rover
+    for y in range(hz + 6, H):
+        k = (y - hz) / (H - hz)
+        for x in range(34, 128):
+            if not L.cover[y, x] and (x * 7 + y * 13) % int(13 - 8 * k) == 0:
+                L.put(x, y, "." if k < .55 else ":", "a", opaque=False)
+    for y in range(hz + 8, H):
+        k = y - hz - 8
+        xc = 72 + 14 * math.sin(k * .55) - k * 1.4
+        w = 1 + k * .7
+        L.put(int(xc - w), y, "\\" if math.cos(k * .55) > .25 else "/", "d")
+        L.put(int(xc + w), y, "\\" if math.cos(k * .55) > .25 else "/", "d")
+        for x in range(int(xc - w) + 1, int(xc + w)):
+            L.put(x, y, "~" if (x + y * 3) % 11 == 0 else " ", "r", opaque=True)
+    solid(L, 46, 33, spr(r"""
+          _|_
+       .-'-|-'-.        __
+     .'  |  |  '.    .-'  '-.
+    /____|__|____\==/___|____\
+    |  [] [] [] |    |  [ ]  |
+    |___________|____|__|_|__|
+"""))
+    for x in (52, 55, 58, 70):
+        L.put(x, 37, "▪", "y")
+    L.sprite(92, 37, ROVER, "t")
+    for k in range(10):
+        L.text(105 + k * 3, 41 + k // 3, "::", "d")
+    for x, y, w in [(36, 44, 8), (48, 41, 4), (112, 39, 6), (100, 45, 9), (58, 45, 3), (118, 44, 4), (40, 37, 3), (86, 34, 3)]:
+        rock(L, x, y, w, "t" if w > 5 else "d")
+    for x, y in [(86, 30), (30, 36)]:
+        for k in range(7):
+            L.text(x - k // 2 + (k % 2), y - k, "(" + " " * (k // 2) + ")", "f")
+    for x0 in (14, 146):
+        for y in range(H - 3, H):
+            for x in range(x0 - 12, x0 + 12):
+                if (x + y) % 3 == 0:
+                    L.put(x, y, ".", "d", opaque=False)
+        rock(L, x0, H - 1, 9, "t")
+    return L
