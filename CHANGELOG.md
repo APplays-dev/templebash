@@ -9,6 +9,8 @@
 - Suggestions while you type, in bash, zsh, fish, PowerShell and Command Prompt. The rest of a command from your history shows in gray after the cursor, with a list of what can come next. Settings, Suggestions sets the list as a popover, a strip below the line or off, for wide, medium and small views.
 - Cursor effects: Sweep, Fire, Ice and Forest. They are off when your system asks for reduced motion.
 - Four filled start screen templates: Panorama, Control room, Magazine and Gallery. There are nineteen templates now.
+- Resize and crop pictures freely. In Settings, Layout, drag an edge or a corner of a picture and see it change as you drag. A corner keeps the proportions unless you hold Shift.
+- Ten detailed scenes, among them the temple, an ocean wave and a night city. A larger size of one is drawn from a detailed master.
 
 ### Changed
 
