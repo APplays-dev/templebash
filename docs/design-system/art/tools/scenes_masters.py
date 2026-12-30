@@ -401,3 +401,77 @@ def night_master(W, H):
     L.sprite(14, 41, ["      _|_", "  ___|▪▪▪|__", "  \\ o o o o /", "~~~\\_______/~~~"], "t")
     L.sprite(128, 43, ["    |\\", "  __|_\\__", "~~\\_____/~~"], "d")
     return L
+
+
+# ---------- city by day ----------
+def shop(L, x, w, y, sign):
+    """a ground floor with a sign, a striped awning, a window and a door"""
+    for yy in range(y, y + 4):
+        L.text(x + 1, yy, " " * (w - 2), "t") if False else None
+        for xx in range(x + 1, x + w - 1):
+            L.put(xx, yy, " ", opaque=True)
+    L.text(x + (w - len(sign)) // 2, y, sign, "t")
+    for xx in range(x + 1, x + w - 1):
+        L.put(xx, y + 1, "▼" if xx % 2 else "▽", "r" if xx % 2 else "y")
+    L.text(x + 1, y + 2, "[" + "_" * (w - 8) + "]", "b")
+    L.text(x + w - 5, y + 2, "┌─┐", "t"); L.text(x + w - 5, y + 3, "│·│", "t")
+
+
+CAR = ["  __/¯¯|__", " |_(o)__(o)|"]
+BUS = [" ________________", "|[] [] [] [] [] |", "'-(o)--------(o)'"]
+
+
+@master("daylight-city-skyline")
+def day_master(W, H):
+    rng = rngs(153)
+    L = Layer(W, H)
+    sky_gradient(L, 0, 30, "f", ".", p0=16, p1=6)
+    L.over(sun_disc(W, H, 22, 15, 10, "y", ramp=" .:-=+*#"))
+    rays(L, 22, 15, 12, 19, 18, "y", 0, 2 * math.pi)
+    for x, y, a, role in [(44, 3, CLOUD_L, "d"), (92, 7, CLOUD_M, "d"), (128, 2, CLOUD_L, "d"), (66, 10, CLOUD_S, "f"), (112, 13, CLOUD_S, "f"), (6, 14, CLOUD_S, "f")]:
+        L.sprite(x, y, a, role)
+    L.sprite(73, 1, spr(r"""
+   _.--._
+ .'/ || \'.
+ | | || | |
+ '.\ || /.'
+   '\||/'
+    |  |
+    [##]
+"""), "r")
+    L.text(100, 3, "--==>>-", "d"); L.text(86, 3, "- - - - - - ", "f")
+    base = 36
+    skyline(L, rng, base, (15, 25), (6, 12), "f", .05, ["flat", "antenna", "step", "flat"], (0, 1), lit="b")
+    skyline(L, rng, base, (20, 29), (7, 13), "d", .2, ["spire", "flat", "dome", "tank", "step"], (1, 4), lit="b")
+    x, k = 1, 0
+    signs = ["BOOKS", "BAKERY", "CAFE", "PLANTS", "TOYS", "MAPS", "TEA", "BIKES"]
+    gaps = []
+    while x < W - 10:
+        w = int(rng.integers(13, 19)) | 1
+        top = int(rng.integers(23, 29))
+        tower(L, rng, x, w, top, base, "t", ["flat", "tank", "step", "antenna"][k % 4], .0)
+        for yy in range(top + 2, base - 4, 2):
+            for xx in range(x + 2, x + w - 3, 3 + k % 2):
+                L.text(xx, yy, ["[]", "▤▤", "::", "||"][k % 4], "b" if (xx + yy + k) % 5 else "d")
+        shop(L, x, w, base - 3, signs[k % len(signs)])
+        x += w + int(rng.integers(3, 6))
+        gaps.append(x - 2)
+        k += 1
+    # pavement, trees, lamps and people, then the road
+    L.hline(0, W - 1, base + 1, "▔", "t")
+    for x in range(8, W - 4, 19):
+        L.sprite(x - 2, base - 1, [" (@@)", "(@@@@)"], "g")
+        L.put(x, base + 1, "|", "d")
+    for x in gaps[::2]:
+        for y in range(base - 4, base + 1):
+            L.put(x, y, "│", "t")
+        L.text(x - 1, base - 5, "╭o╮", "y")
+    for x, k in [(12, 0), (33, 1), (52, 2), (69, 0), (101, 2), (118, 1), (147, 0)]:
+        figure(L, x, base + 3, k, "t")
+    L.hline(0, W - 1, base + 4, "─", "d")
+    L.sprite(24, base + 5, CAR, "r"); L.sprite(63, base + 5, BUS, "b"); L.sprite(108, base + 5, CAR, "g"); L.sprite(139, base + 5, CAR, "t")
+    for x in range(0, W, 8):
+        L.text(x, H - 1, "----", "y")
+    for x, y, i in [(56, 12, 0), (60, 14, 1), (108, 9, 0), (50, 17, 3), (146, 12, 1), (151, 10, 0)]:
+        L.text(x, y, GULL[i], "t")
+    return L
