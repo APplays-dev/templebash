@@ -141,6 +141,19 @@ impl Window {
 
     /// Clicks near the left edge of what is called `label`.
     fn click(&mut self, label: &str) {
+        // It may stand below the part of the page that shows.
+        let scroll = Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0.0, -100.0),
+            modifiers: Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+        };
+        let over = self.find("Art on the canvas").center();
+        self.frame(vec![Event::PointerMoved(over), scroll], Modifiers::NONE);
+        for _ in 0..10 {
+            self.frame(Vec::new(), Modifiers::NONE);
+        }
         let at = self.find(label).left_center() + vec2(10.0, 0.0);
         self.press(at);
     }
