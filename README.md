@@ -29,7 +29,7 @@ Windows and macOS warn you the first time, because the files are not signed. [In
 
 ## What you can do
 
-- **Design the start screen.** Twelve templates, each with a wide, a medium and a small size, a drag-and-drop editor, and your own images turned into characters.
+- **Design the start screen.** Fifteen templates, each with a wide, a medium and a small size, a drag-and-drop editor, text art that moves, and your own images turned into characters.
 - **Pick a theme.** Midnight, Daylight, Organic, Mars and Forest, or a copy with your own colors.
 - **Split a tab** into views, each with its own shell.
 - **Type `/` on an empty prompt** for the command menu, or right-click.
