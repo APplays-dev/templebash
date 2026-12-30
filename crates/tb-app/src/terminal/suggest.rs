@@ -541,9 +541,10 @@ impl Terminal {
         self.list_at(&session.view()?.snapshot())
     }
 
-    /// The ghost of the view in front, when it is on screen.
+    /// The ghost of the view in front, when it is on screen and may be taken: one for the line as
+    /// it was before the last keys would be typed in after them.
     fn ghost_now(&self) -> Option<String> {
-        let session = self.suggesting()?;
+        let session = self.suggesting().filter(|s| s.suggest.current())?;
         let ghost = session.suggest.ghost().filter(|_| self.suggestions.ghost)?;
         let cursor = session.view()?.snapshot().cursor;
         cursor.visible.then_some(ghost)
@@ -588,7 +589,8 @@ impl Terminal {
             Key::Up | Key::Down | Key::Enter | Key::Tab | Key::Escape
         );
         let placed = (bare && acts_on_list).then(|| self.list_now()).flatten();
-        let takes_ghost = matches!(event.key, Key::Right | Key::End);
+        // A held key never takes it.
+        let takes_ghost = matches!(event.key, Key::Right | Key::End) && !event.repeat;
         let ghost = takes_ghost.then(|| self.ghost_now()).flatten();
         let state = &mut self.tabs.active_mut()?.suggest;
         let held = event.repeat && std::mem::replace(&mut state.picked, false);

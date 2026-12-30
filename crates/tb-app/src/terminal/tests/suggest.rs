@@ -209,6 +209,31 @@ fn ctrl_right_takes_the_next_word_of_the_ghost() {
     shell.offers(": bravo one", " two");
 }
 
+// Bug: the ghost of the line before the last letter is typed in after it, or a held Right sends the
+// ghost again.
+#[test]
+fn right_before_the_echo_or_held_down_is_a_plain_right() {
+    let mut shell = bash(&[": mike one two"]);
+    shell.type_text(": mi");
+    shell.offers(": mi", "ke one two");
+
+    shell.type_text("k");
+    shell.key(Key::Right);
+    shell.settle();
+    shell.typed(": mik");
+
+    shell.type_text("e");
+    shell.offers(": mike", " one two");
+    shell.window.terminal.key(&KeyEvent {
+        key: Key::Right,
+        mods: Modifiers::empty(),
+        text: None,
+        repeat: true,
+    });
+    shell.settle();
+    shell.typed(": mike");
+}
+
 // Bugs: Enter or Tab on a chosen line runs it, or goes to the shell; the arrows move the wrong way.
 #[test]
 fn enter_and_tab_put_the_chosen_line_in_without_running_it() {
