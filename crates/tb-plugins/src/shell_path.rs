@@ -62,8 +62,8 @@ pub fn shell_path(
     limit: Duration,
 ) -> Option<Vec<PathBuf>> {
     let mark = format!("__templebash_path_{}__", std::process::id());
-    // `env` and not `$PATH`, which fish holds as a list.
-    let print = format!("echo {mark}; /usr/bin/env -0; echo {mark}");
+    // `printenv` and not `$PATH`, which fish holds as a list.
+    let print = format!("echo {mark}; /usr/bin/env printenv PATH; echo {mark}");
     let mut command = in_own_session(shell)?;
     match shell.file_name()?.to_str()? {
         // A login bash does not read `.bashrc`, so a second one is started from it.
@@ -122,15 +122,13 @@ fn in_own_session(program: &Path) -> Option<Command> {
     Some(command)
 }
 
-/// The `PATH` that `env -0` wrote between the two marks. What is outside them is the shell's own.
+/// The `PATH` that `printenv` wrote between the two marks. What is outside them is the shell's own.
 #[cfg(unix)]
 fn between(output: &[u8], mark: &[u8]) -> Option<Vec<PathBuf>> {
     let find = |text: &[u8]| text.windows(mark.len()).position(|part| part == mark);
     let rest = &output[find(output)? + mark.len()..];
     let inside = &rest[..find(rest)?];
-    let path = inside
-        .split(|&byte| byte == 0)
-        .find_map(|variable| variable.strip_prefix(b"PATH="))?;
+    let path = inside.strip_suffix(b"\n")?;
     let dirs: Vec<PathBuf> = env::split_paths(OsStr::from_bytes(path))
         .filter(|dir| dir.is_absolute())
         .collect();
