@@ -17,6 +17,7 @@ mod mcp_toml;
 mod plugin_cli;
 mod process;
 mod saved_file;
+mod shell_path;
 pub mod skills;
 
 use std::io;
@@ -43,6 +44,9 @@ pub use mcp::{
 pub use mcp_claude::ClaudeMcp;
 pub use mcp_json::{JsonProblem, PastedServer, parse_servers};
 pub use mcp_toml::CodexMcp;
+pub use shell_path::learn_shell_path;
+#[cfg(unix)]
+pub use shell_path::shell_path;
 
 /// Where account plugins are changed (BH-plug-04).
 pub const ACCOUNT_PLUGINS_URL: &str = "https://claude.ai/customize/plugins/yours";

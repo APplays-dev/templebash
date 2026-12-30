@@ -4,11 +4,22 @@ use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-/// The folders searched for the agents' programs: `PATH`, then the usual install places.
+use crate::shell_path;
+
+/// The folders searched for the agents' programs: the user's, then the usual install places.
 pub fn search_dirs() -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = env::var_os("PATH")
-        .map(|path| env::split_paths(&path).collect())
-        .unwrap_or_default();
+    unique(users_dirs().into_iter().chain(usual_dirs()))
+}
+
+/// The `PATH` of the user's shell, when it has been asked, then the app's own.
+fn users_dirs() -> Vec<PathBuf> {
+    let path = env::var_os("PATH").unwrap_or_default();
+    let shell = shell_path::learned().iter().cloned();
+    unique(shell.chain(env::split_paths(&path)))
+}
+
+fn usual_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
     if let Some(home) = env::home_dir() {
         for place in [".local/bin", ".claude/local", ".npm-global/bin"] {
             dirs.push(home.join(place));
@@ -23,18 +34,32 @@ pub fn search_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// The `PATH` to start `program` with: its own folder is put in front when it is not on it. An
-/// npm launcher looks there for `node`, which lies beside it. The folder is the one `program` was
-/// found in, also when it is a link. `None` when there is none to give, as for a folder with a `:`.
+/// The absolute folders of `dirs`, each once: a relative one would run whatever sits in the
+/// current folder.
+fn unique(dirs: impl Iterator<Item = PathBuf>) -> Vec<PathBuf> {
+    let mut all: Vec<PathBuf> = Vec::new();
+    for dir in dirs {
+        if dir.is_absolute() && !all.contains(&dir) {
+            all.push(dir);
+        }
+    }
+    all
+}
+
+/// The `PATH` to start `program` with: the user's folders and the usual ones, as searched. The
+/// program's own folder is put in front when the user's do not have it: an npm launcher looks
+/// there for `node`, which lies beside it. The folder is the one `program` was found in, also when
+/// it is a link. `None` when there is none to give, as for a folder with a `:`.
 pub fn path_for(program: &Path) -> Option<OsString> {
-    let path = env::var_os("PATH").unwrap_or_default();
-    let mut dirs: Vec<PathBuf> = env::split_paths(&path)
-        .filter(|dir| dir.is_absolute())
-        .collect();
+    let mut dirs = users_dirs();
     if let Some(own) = program.parent().filter(|own| own.is_absolute())
         && !dirs.iter().any(|dir| dir == own)
     {
         dirs.insert(0, own.to_owned());
+    }
+    // Windows keeps the `PATH` it has: it gives every app the user's own.
+    if !cfg!(windows) {
+        dirs = unique(dirs.into_iter().chain(usual_dirs()));
     }
     env::join_paths(dirs).ok()
 }

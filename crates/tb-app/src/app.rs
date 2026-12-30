@@ -340,6 +340,12 @@ pub fn run() -> ExitCode {
         }
         None => (Store::unsaved(clock), Some(NO_HOME.to_owned())),
     };
+    // The shell's startup files can take seconds.
+    let shell = match &store.snapshot().shell {
+        ShellChoice::Program(program) => Some(program.clone()),
+        ShellChoice::Default | ShellChoice::Wsl(_) => None,
+    };
+    thread::spawn(move || tb_plugins::learn_shell_path(shell.as_deref()));
     let proxy = event_loop.create_proxy();
     let ask = proxy.clone();
     thread::spawn(move || {
