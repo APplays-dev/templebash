@@ -333,6 +333,45 @@ impl View {
         (on_screen && self.cursor_in_history().0 >= rows).then_some(rows)
     }
 
+    /// Composes the block afresh and puts it in place of the first `over` rows of the scrollback
+    /// and screen, to stand above a prompt of `prompt` rows. False when nothing changed: on
+    /// Windows, without a block, or, with `must_fit`, when the view is too low for both.
+    pub(crate) fn lay_again(&mut self, over: usize, prompt: usize, must_fit: bool) -> bool {
+        if cfg!(windows) || self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return false;
+        }
+        let size = self.size();
+        let Some(opening) = &mut self.opening else {
+            return false;
+        };
+        let mut space = Space::from(size);
+        let below = u16::try_from(prompt).unwrap_or(u16::MAX);
+        space.rows = space.rows.min(size.rows.saturating_sub(below));
+        let mut block = render(&(opening.compose)(space), size);
+        if block.is_empty() || (must_fit && block.len() + prompt > usize::from(size.rows)) {
+            return false;
+        }
+        for row in &mut block {
+            for col in (0..usize::from(size.cols)).map(Column) {
+                recolor(&mut row[col], &opening.recolored);
+            }
+            tag(row);
+        }
+        self.replace_top(over, block, false);
+        let grid = self.term.grid();
+        let drawn = block_text(grid, block_rows(grid));
+        if let Some(opening) = &mut self.opening {
+            opening.drawn = drawn;
+            opening.space = space;
+            opening.ran = false;
+            opening.lost = false;
+            opening.owed = false;
+            opening.due = None;
+        }
+        self.term.selection = None;
+        true
+    }
+
     /// Composes the block again in place of its `rows` rows. True when that changed the screen.
     fn lay_opening(&mut self, rows: usize, reason: Reason) -> bool {
         let busy = self.pty.other_program_in_front();

@@ -20,6 +20,7 @@ mod bundle;
 mod children;
 mod input;
 mod integration;
+mod keep;
 mod limit;
 mod marks;
 mod opening;
@@ -44,6 +45,7 @@ use tb_core::grid::GridSnapshot;
 use tb_core::id::ViewId;
 use tb_core::input::{CellSide, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseKind};
 
+use crate::keep::Keep;
 use crate::limit::Limited;
 use crate::marks::{Mark, OscLimit, Phase, Prompt, Scanner};
 use crate::opening::Opening;
@@ -214,6 +216,7 @@ pub struct View {
     exit_sent: bool,
     /// Set until something other than templebash changes it.
     opening: Option<Opening>,
+    keep: Keep,
     _integration: Option<tempfile::TempDir>,
 }
 
@@ -263,6 +266,7 @@ impl View {
             last_motion: None,
             exit_sent: false,
             opening: None,
+            keep: Keep::new(),
             _integration: integration,
         })
     }
@@ -349,7 +353,10 @@ impl View {
             let (read, mark) = self.scanner.next(bytes);
             let read = if read == 0 { bytes.len() } else { read };
             let (now, rest) = bytes.split_at(read);
-            self.parser.advance(&mut Limited::new(&mut self.term), now);
+            let mut grid = Limited::new(&mut self.term);
+            self.parser.advance(&mut grid, now);
+            let cleared = grid.cleared;
+            self.screen_cleared(cleared);
             bytes = rest;
             match mark {
                 Some(Mark::Cwd(dir)) if self.cwd.as_ref() != Some(&dir) => {
@@ -371,6 +378,7 @@ impl View {
                     }
                     let cursor = self.cursor_in_history();
                     self.prompt.mark(&mark, cursor);
+                    self.keep_marked(&mark);
                     if matches!(mark, Mark::Input) {
                         self.prompt_marked();
                     }
@@ -441,6 +449,9 @@ impl View {
         }
         self.pty.write(bytes)?;
         self.prompt.sent();
+        if enter {
+            self.keep.entered(self.prompt.phase == Phase::Input);
+        }
         if enter && self.enter_runs {
             self.prompt.entered();
         }

@@ -1,0 +1,293 @@
+//! What real shells leave on screen after `clear` and Ctrl+L (BH-term-16).
+
+// On Windows rows never move.
+#![cfg(unix)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use tb_core::geom::GridSize;
+use tb_core::id::ViewId;
+use tb_core::input::{Key, KeyEvent, Modifiers};
+use tb_term::{ShellCommand, Space, View, ViewOptions};
+
+const DEADLINE: Duration = Duration::from_secs(30);
+/// The start screen with the blank line under it, as it is followed by a prompt.
+const TOP: &str = "[start 80]\n[1]\n[2]\n\n";
+
+fn block(space: Space) -> Vec<u8> {
+    if space.rows < 6 {
+        return Vec::new();
+    }
+    format!("[start {}]\r\n[1]\r\n[2]\r\n\r\n", space.size.cols).into_bytes()
+}
+
+/// Each shell of this machine that marks its prompts by itself or through templebash.
+fn shells() -> Vec<(&'static str, PathBuf)> {
+    let found = ["bash", "zsh", "fish"].into_iter().filter_map(|name| {
+        let dirs = ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"];
+        let mut paths = dirs.iter().map(|dir| Path::new(dir).join(name));
+        let program = paths.find(|p| p.is_file())?;
+        // The bash of macOS cannot say when a command starts, and before version 4 fish marks
+        // nothing.
+        let oldest = match name {
+            "bash" => 5,
+            "fish" => 4,
+            _ => 0,
+        };
+        (version(&program) >= oldest).then_some((name, program))
+    });
+    found.collect()
+}
+
+fn version(program: &Path) -> u32 {
+    let output = Command::new(program).arg("--version").output().unwrap();
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let digits = text.split(|c: char| !c.is_ascii_digit());
+    digits.filter_map(|n| n.parse().ok()).next().unwrap()
+}
+
+struct Shell {
+    name: &'static str,
+    view: View,
+    _home: tempfile::TempDir,
+}
+
+impl Shell {
+    /// Starts the shell with `files` as the end of its own startup file.
+    fn start(name: &'static str, program: &Path, files: &str, start_screen: bool) -> Self {
+        let home = tempfile::tempdir().unwrap();
+        let at = |path: &str| home.path().join(path);
+        fs::write(at(".bashrc"), format!("PS1='$ '\n{files}")).unwrap();
+        fs::write(at(".zshrc"), format!("PS1='$ '\n{files}")).unwrap();
+        fs::create_dir(at("fish")).unwrap();
+        let fish = "set -g fish_greeting\nset -g fish_autosuggestion_enabled 0\n\
+                    function fish_prompt; echo -n '$ '; end\n";
+        fs::write(at("fish/config.fish"), format!("{fish}{files}")).unwrap();
+        // Absolute positions, and the cursor left where the prompt is to come.
+        let draw = "printf '\\033[H\\033[2J\\033[3J\\033[3;1Hthird\\033[Htop'\n\
+                    read -r line; printf '\\033[5;1H'\n";
+        fs::write(at("draw"), draw).unwrap();
+        // The order of some `clear`s.
+        fs::write(at("wipe"), "printf '\\033[3J\\033[H\\033[2J'; echo after\n").unwrap();
+        fs::write(at("redraw"), "printf '\\033[H\\033[2J'; echo drawn\n").unwrap();
+
+        let dir = |key: &str| (key.into(), home.path().into());
+        let options = ViewOptions {
+            command: ShellCommand {
+                program: program.to_owned(),
+                args: Vec::new(),
+                env: vec![
+                    dir("HOME"),
+                    dir("ZDOTDIR"),
+                    dir("XDG_CONFIG_HOME"),
+                    dir("XDG_DATA_HOME"),
+                    dir("XDG_CACHE_HOME"),
+                ],
+                cwd: Some(home.path().into()),
+            },
+            size: GridSize::new(80, 20),
+            scrollback_lines: 1000,
+        };
+        let mut view = View::spawn(ViewId(1), options, Arc::new(|| {})).unwrap();
+        if start_screen {
+            view.open_with(block);
+        }
+        Self {
+            name,
+            view,
+            _home: home,
+        }
+    }
+
+    fn at_prompt(name: &'static str, program: &Path) -> Self {
+        let mut shell = Self::start(name, program, "", true);
+        shell.shows(&format!("{TOP}$"));
+        shell
+    }
+
+    /// Everything from the top of the scrollback, a line for each row, without the blank end.
+    fn text(&mut self) -> String {
+        let mut rows = Vec::new();
+        let mut above = self.view.snapshot().history_len;
+        loop {
+            self.view.scroll_to_bottom();
+            self.view.scroll(above as i32);
+            let grid = self.view.snapshot();
+            let screen = usize::from(grid.size().rows);
+            let take = if above == 0 {
+                screen
+            } else {
+                above.min(screen)
+            };
+            for row in grid.cells().chunks(grid.size().cols.into()).take(take) {
+                let row: String = row.iter().map(|c| c.ch).collect();
+                rows.push(row.trim_end().to_owned());
+            }
+            if above == 0 {
+                break;
+            }
+            above -= take;
+        }
+        rows.join("\n").trim_end().to_owned()
+    }
+
+    fn poll(&mut self) {
+        self.view.poll_events();
+    }
+
+    #[track_caller]
+    fn wait(&mut self, what: &str, done: impl Fn(&mut Self) -> bool) {
+        let end = Instant::now() + DEADLINE;
+        loop {
+            self.poll();
+            if done(self) {
+                return;
+            }
+            let (name, text) = (self.name, self.text());
+            assert!(Instant::now() < end, "{name}: no {what}:\n{text}");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Waits for an empty or half typed prompt with exactly `text` from the top of the scrollback.
+    #[track_caller]
+    fn shows(&mut self, text: &str) {
+        let end = Instant::now() + DEADLINE;
+        loop {
+            self.poll();
+            let seen = self.text();
+            if seen == text {
+                return;
+            }
+            let name = self.name;
+            assert!(
+                Instant::now() < end,
+                "{name}: expected\n{text}\nseen\n{seen}"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn key(&mut self, key: Key, mods: Modifiers, text: Option<&str>) {
+        let event = KeyEvent {
+            key,
+            mods,
+            text: text.map(Into::into),
+            repeat: false,
+        };
+        self.view.send_key(&event).unwrap();
+    }
+
+    fn type_text(&mut self, text: &str) {
+        for c in text.chars() {
+            self.key(Key::Char(c), Modifiers::empty(), Some(&c.to_string()));
+        }
+    }
+
+    fn run(&mut self, line: &str) {
+        self.type_text(line);
+        self.key(Key::Enter, Modifiers::empty(), None);
+    }
+
+    fn ctrl_l(&mut self) {
+        self.key(Key::Char('l'), Modifiers::CTRL, None);
+    }
+
+    /// Output that pushes the start screen into the scrollback.
+    #[track_caller]
+    fn fill(&mut self) {
+        self.run("seq 100");
+        self.wait("the numbers", |s| {
+            s.view.at_empty_prompt() && s.text().contains("\n100\n")
+        });
+    }
+}
+
+// Bugs: the start screen is wiped; old lines stay in the scrollback; each clear stacks another copy;
+// the half typed line is lost; after a clear a new width no longer lays the start screen out.
+#[test]
+fn clear_and_ctrl_l_leave_the_start_screen_and_the_prompt() {
+    for (name, program) in shells() {
+        let mut shell = Shell::at_prompt(name, &program);
+        shell.fill();
+        shell.type_text("echo ab");
+        let mut line = String::from("echo ab");
+        for _ in 0..3 {
+            shell.ctrl_l();
+            // What is typed after it shows that the shell has drawn its prompt again.
+            shell.type_text("c");
+            line.push('c');
+            shell.shows(&format!("{TOP}$ {line}"));
+        }
+        shell.key(Key::Enter, Modifiers::empty(), None);
+        shell.shows(&format!("{TOP}$ {line}\nabccc\n$"));
+
+        for _ in 0..3 {
+            shell.fill();
+            shell.run("clear");
+            shell.type_text("q");
+            shell.shows(&format!("{TOP}$ q"));
+            shell.key(Key::Backspace, Modifiers::empty(), None);
+            shell.shows(&format!("{TOP}$"));
+        }
+
+        shell.view.resize(GridSize::new(60, 20)).unwrap();
+        shell.shows(&format!("{}$", TOP.replace("80", "60")));
+    }
+}
+
+// Bugs: the start screen is put under a program that is drawing; an erase of the scrollback that
+// comes first leaves the old screen there; a program that only redraws gets a second start screen.
+#[test]
+fn a_program_that_clears_draws_from_the_top_left() {
+    for (name, program) in shells() {
+        let mut shell = Shell::at_prompt(name, &program);
+        shell.fill();
+        shell.run("sh ./draw");
+        shell.shows("top\n\nthird");
+        shell.key(Key::Enter, Modifiers::empty(), None);
+        shell.shows(&format!("{TOP}top\n\nthird\n\n$"));
+
+        shell.fill();
+        shell.run("sh ./wipe");
+        shell.shows(&format!("{TOP}after\n$"));
+
+        shell.fill();
+        shell.run("sh ./redraw");
+        shell.wait("the drawing", |s| {
+            s.view.at_empty_prompt() && s.text().contains("drawn")
+        });
+        let text = shell.text();
+        assert!(text.contains("\n100\n"), "{name}:\n{text}");
+        assert_eq!(text.matches("[start").count(), 1, "{name}:\n{text}");
+    }
+}
+
+// Bugs: the setting that asks for a blank screen is ignored; a view too low for the start screen
+// gets it all the same.
+#[test]
+fn a_blank_screen_when_asked_or_when_there_is_no_room() {
+    for (name, program) in shells() {
+        let mut shell = Shell::at_prompt(name, &program);
+        shell.view.set_clear_keeps_opening(false);
+        shell.fill();
+        shell.ctrl_l();
+        shell.type_text("x");
+        // The cleared screen is in the scrollback, as with any terminal.
+        shell.wait("the prompt again", |s| s.text().ends_with("100\n$\n$ x"));
+        shell.key(Key::Backspace, Modifiers::empty(), None);
+        shell.run("clear");
+        shell.shows("$");
+
+        shell.view.set_clear_keeps_opening(true);
+        shell.view.resize(GridSize::new(80, 5)).unwrap();
+        shell.run("clear");
+        shell.type_text("y");
+        shell.shows("$ y");
+    }
+}
