@@ -1,4 +1,4 @@
-//! The fifteen built-in templates, each placed by hand for the wide, medium and small sizes.
+//! The sixteen built-in templates, each placed by hand for the wide, medium and small sizes.
 //! `x` and `width` count in the columns of their size: 112, 76 and 44. All of them start at the left
 //! edge of the window and stay there, however wide it is.
 
@@ -12,7 +12,7 @@ use crate::template::{
 /// The size of the small library pieces that the themes use.
 const ART: (u16, u16) = (34, 12);
 
-/// The order is the order in Settings. The six of 0.5.0 come first, then the six of 0.6.0.
+/// The order is the order in Settings, oldest first.
 pub(super) fn build() -> Vec<Template> {
     vec![
         art_left(),
@@ -30,6 +30,7 @@ pub(super) fn build() -> Vec<Template> {
         big_temple(),
         moon_valley(),
         big_wordmark(),
+        panorama(),
     ]
 }
 
@@ -508,6 +509,143 @@ fn big_wordmark() -> Template {
             facts((0, 13), 44),
         ]),
     )
+}
+
+/// A picture across the window over a row of boxes and a strip with the day.
+fn panorama() -> Template {
+    // The cabin and its trees, without the sky above them.
+    let sky = Crop {
+        left: 2,
+        top: 12,
+        right: 2,
+        bottom: 0,
+    };
+    let roofs = Crop {
+        top: 7,
+        ..Crop::default()
+    };
+    sized(
+        "panorama",
+        "Panorama",
+        vec![
+            trimmed(picture("art", "forest-pines-cabin", (0, 0), (100, 18)), sky),
+            tile("system", "System", (0, 19), 36, 6, system_lines()),
+            tile("load", "Load", (38, 19), 31, 6, load_lines()),
+            tile("commands", "Commands", (71, 19), 29, 6, commands(4)),
+            tile("today", "Today", (0, 26), 74, 4, day_lines()),
+            tile("colours", "Colours", (76, 26), 24, 4, colour_lines()),
+        ],
+        placed(vec![
+            trimmed(
+                picture("art", "forest-pines-cabin-large", (0, 0), (72, 15)),
+                roofs,
+            ),
+            tile("system", "System", (0, 16), 37, 6, system_lines()),
+            tile("load", "Load", (39, 16), 33, 6, load_lines()),
+            tile("today", "Today", (0, 23), 49, 4, day_lines()),
+            tile("colours", "Colours", (51, 23), 21, 4, colour_lines()),
+            tile("commands", "Commands", (0, 28), 72, 4, commands(2)),
+        ]),
+        under_small(
+            "forest-pine",
+            [
+                ("system", "System", system_lines()),
+                ("load", "Load", load_lines()),
+                ("today", "Today", day_lines()),
+                ("colours", "Colours", colour_lines()),
+            ],
+        ),
+    )
+}
+
+/// One of the library's pictures at its own place. Every picture of a template needs its own id.
+fn picture(piece: &str, id: &str, at: (u16, u16), size: (u16, u16)) -> Piece {
+    Piece {
+        id: PieceId::new(piece),
+        x: at.0,
+        y: at.1,
+        ..library_art(id, size)
+    }
+}
+
+fn trimmed(mut piece: Piece, cut: Crop) -> Piece {
+    if let PieceKind::Art { crop, .. } = &mut piece.kind {
+        *crop = cut;
+    }
+    piece
+}
+
+/// A card of a set height, so that the boxes of a row stay level when a value is missing.
+fn tile(
+    id: &str,
+    title: &str,
+    at: (u16, u16),
+    width: u16,
+    height: u16,
+    lines: Vec<BoxLine>,
+) -> Piece {
+    Piece {
+        height,
+        ..text_at(id, at, width, card(title, LineStyle::Thin, lines))
+    }
+}
+
+/// The small size of a filled template: a small picture over its boxes, each on the next.
+fn under_small(art: &str, boxes: [(&str, &str, Vec<BoxLine>); 4]) -> Arrangement {
+    let mut pieces = vec![picture("art", art, (0, 0), ART)];
+    let mut row = ART.1 + 1;
+    for (id, title, lines) in boxes {
+        let height = lines.len() as u16 + 2;
+        pieces.push(tile(id, title, (0, row), 44, height, lines));
+        row += height;
+    }
+    placed(pieces)
+}
+
+fn system_lines() -> Vec<BoxLine> {
+    vec![
+        line("OS", Field::Os),
+        line("Kernel", Field::Kernel),
+        line("Shell", Field::Shell),
+        line("Window", Field::TerminalSize),
+    ]
+}
+
+fn load_lines() -> Vec<BoxLine> {
+    vec![
+        line("Memory", Field::Memory),
+        line("Disk", Field::Disk),
+        line("Load", Field::Load),
+        line("Uptime", Field::Uptime),
+    ]
+}
+
+fn day_lines() -> Vec<BoxLine> {
+    vec![line("", Field::Greeting), line("", Field::Date)]
+}
+
+fn colour_lines() -> Vec<BoxLine> {
+    vec![line("", Field::ThemeName), line("", Field::ColorDots)]
+}
+
+/// The first `count` of a few commands worth knowing.
+fn commands(count: usize) -> Vec<BoxLine> {
+    let mut lines = text_lines(&[
+        ("ls -la", "all files"),
+        ("cd -", "last folder"),
+        ("du -sh *", "folder sizes"),
+        ("grep -rn", "search in files"),
+    ]);
+    lines.truncate(count);
+    lines
+}
+
+fn text_lines(all: &[(&str, &str)]) -> Vec<BoxLine> {
+    let line = |&(label, text): &(&str, &str)| BoxLine {
+        label: label.into(),
+        value: LineValue::Text(text.into()),
+    };
+    all.iter().map(line).collect()
 }
 
 /// A template with its wide pieces and its own medium and small sizes.
