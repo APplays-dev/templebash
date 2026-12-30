@@ -1,11 +1,14 @@
-//! Cursor motion: blink, glide and trail. All time comes from the caller's clock.
+//! Cursor motion: blink, glide, trail, and the sweep and particles of the effects. All time comes
+//! from the caller's clock.
 
 use std::collections::HashMap;
 use std::time::Duration;
 
 use tb_core::geom::{CellPos, GridSize};
 use tb_core::id::ViewId;
-use tb_core::settings::{MAX_CURSOR_SPEED, MIN_CURSOR_SPEED};
+use tb_core::settings::{CursorEffect, MAX_CURSOR_SPEED, MIN_CURSOR_SPEED};
+
+use crate::effects::{self, Particle, Rng};
 
 /// `transition: transform calc(120ms / speed) cubic-bezier(.2,.9,.25,1)`
 const GLIDE: f32 = 0.120;
@@ -14,6 +17,13 @@ const GLIDE_CURVE: [f32; 4] = [0.2, 0.9, 0.25, 1.0];
 const TRAIL: f32 = 0.460;
 const TRAIL_OPACITY: f32 = 0.42;
 const TRAIL_CURVE: [f32; 4] = [0.0, 0.0, 0.58, 1.0];
+/// A sweep's front reaches the new cell in 80ms / speed and its far end in 180ms / speed.
+const HEAD: f32 = 0.080;
+const HEAD_CURVE: [f32; 4] = [0.16, 1.0, 0.3, 1.0];
+const SWEEP: f32 = 0.180;
+const SWEEP_CURVE: [f32; 4] = [0.25, 0.5, 0.35, 1.0];
+/// Moves closer together than this are a run: typing fast, a held key, output.
+const RUN: Duration = Duration::from_millis(60);
 /// Blink of 1.2s / speed: `0%,45%{opacity:1} 65%,90%{opacity:.05} 100%{opacity:1}`, `ease-in-out`.
 /// The fades are a few steps, because every change redraws the whole window.
 const BLINK: f32 = 1.2;
@@ -65,6 +75,10 @@ pub struct Pose {
     pub at: (f32, f32),
     pub opacity: f32,
     pub trails: Vec<Trail>,
+    /// The far end of a running sweep, which reaches to `at`.
+    pub tail: Option<(f32, f32)>,
+    /// The living particles and their age in seconds at speed 1.
+    pub particles: Vec<(Particle, f32)>,
     /// When the picture changes next. `None` when it stays as it is.
     pub next: Option<Duration>,
 }
@@ -77,18 +91,31 @@ struct State {
     /// The blink starts over here.
     moved: Duration,
     glide: Option<(f32, f32)>,
+    sweep: Option<Sweep>,
     trails: Vec<Trail>,
+    particles: Vec<Particle>,
     seen: bool,
+}
+
+/// Where both ends of a sweep were when the cursor last moved.
+#[derive(Debug, Clone, Copy)]
+struct Sweep {
+    head: (f32, f32),
+    tail: (f32, f32),
 }
 
 #[derive(Debug, Default)]
 pub struct Animator {
     states: HashMap<Id, State>,
+    effect: CursorEffect,
+    rng: Rng,
 }
 
 impl Animator {
-    /// Call before a frame.
-    pub fn begin(&mut self) {
+    /// Call before a frame, with the effect of the focused cursor. `CursorEffect::None` leaves
+    /// glide and trail as they are set; the others replace them.
+    pub fn begin(&mut self, effect: CursorEffect) {
+        self.effect = effect;
         for state in self.states.values_mut() {
             state.seen = false;
         }
@@ -107,7 +134,9 @@ impl Animator {
             scroll: target.scroll,
             moved: now,
             glide: None,
+            sweep: None,
             trails: Vec::new(),
+            particles: Vec::new(),
             seen: true,
         };
         let state = self.states.entry(id).or_insert_with(fresh);
@@ -120,20 +149,46 @@ impl Animator {
         let glide_time = Duration::from_secs_f32(GLIDE / speed);
         // Chrome has no identity between frames, so it does not travel.
         let travels = motion.filter(|_| id.0.is_some());
+        let effect = travels.map_or(CursorEffect::None, |_| self.effect);
+        let sweeps = effect != CursorEffect::None;
+        let head_time = Duration::from_secs_f32(HEAD / speed);
+        let sweep_time = Duration::from_secs_f32(SWEEP / speed);
+        if !sweeps {
+            state.sweep = None;
+            state.particles.clear();
+        }
         if state.pos != target.pos {
-            if travels.is_some_and(|m| m.glide) {
-                state.glide = Some(position(state, now, glide_time));
+            let shown = position(state, now, glide_time, head_time);
+            state.glide = None;
+            if sweeps {
+                // A move during a sweep goes on from where both ends are, so none stack.
+                let tail = state
+                    .sweep
+                    .map_or(shown, |sweep| far_end(state, sweep, now, sweep_time));
+                state.sweep = Some(Sweep { head: shown, tail });
+                state.trails.clear();
+                let middle = |(col, row): (f32, f32)| (col + 0.5, row + 0.5);
+                effects::emit(
+                    effect,
+                    &mut state.particles,
+                    &mut self.rng,
+                    (middle(shown), middle(cell_of(target.pos))),
+                    now,
+                    now.saturating_sub(state.moved) < RUN,
+                );
             } else {
-                state.glide = None;
-            }
-            if travels.is_some_and(|m| m.trail) && state.pos.row == target.pos.row {
-                state.trails.push(Trail {
-                    row: target.pos.row,
-                    from: state.pos.col.min(target.pos.col),
-                    to: state.pos.col.max(target.pos.col),
-                    opacity: TRAIL_OPACITY,
-                    start: now,
-                });
+                if travels.is_some_and(|m| m.glide) {
+                    state.glide = Some(shown);
+                }
+                if travels.is_some_and(|m| m.trail) && state.pos.row == target.pos.row {
+                    state.trails.push(Trail {
+                        row: target.pos.row,
+                        from: state.pos.col.min(target.pos.col),
+                        to: state.pos.col.max(target.pos.col),
+                        opacity: TRAIL_OPACITY,
+                        start: now,
+                    });
+                }
             }
             state.pos = target.pos;
             state.moved = now;
@@ -143,13 +198,22 @@ impl Animator {
             state.trails.clear();
         }
 
-        let at = position(state, now, glide_time);
+        let at = position(state, now, glide_time, head_time);
         let mut next = None;
         if state.glide.is_some() {
             if now.saturating_sub(state.moved) < glide_time {
                 next = Some(FRAME);
             } else {
                 state.glide = None;
+            }
+        }
+        let mut tail = None;
+        if let Some(sweep) = state.sweep {
+            if now.saturating_sub(state.moved) < sweep_time {
+                tail = Some(far_end(state, sweep, now, sweep_time));
+                next = Some(FRAME);
+            } else {
+                state.sweep = None;
             }
         }
 
@@ -172,6 +236,18 @@ impl Animator {
             next = Some(FRAME);
         }
 
+        let particles: Vec<(Particle, f32)> = state
+            .particles
+            .iter()
+            .filter_map(|p| effects::age(p, now, speed).map(|age| (*p, age)))
+            .collect();
+        state
+            .particles
+            .retain(|p| effects::age(p, now, speed).is_some());
+        if !particles.is_empty() {
+            next = Some(FRAME);
+        }
+
         let mut opacity = 1.0;
         if motion.is_some_and(|m| m.blink) {
             let (value, change) = blink(
@@ -185,6 +261,8 @@ impl Animator {
             at,
             opacity,
             trails,
+            tail,
+            particles,
             next,
         }
     }
@@ -199,16 +277,45 @@ fn clamp_speed(speed: f32) -> f32 {
 }
 
 /// Where the cursor is drawn now.
-fn position(state: &State, now: Duration, glide_time: Duration) -> (f32, f32) {
-    let to = (f32::from(state.pos.col), f32::from(state.pos.row));
-    match state.glide {
-        Some(from) => {
-            let done = now.saturating_sub(state.moved).as_secs_f32() / glide_time.as_secs_f32();
-            let k = bezier(GLIDE_CURVE, done);
-            (from.0 + (to.0 - from.0) * k, from.1 + (to.1 - from.1) * k)
-        }
-        None => to,
+fn position(state: &State, now: Duration, glide_time: Duration, head_time: Duration) -> (f32, f32) {
+    let to = cell_of(state.pos);
+    let since = now.saturating_sub(state.moved);
+    match (state.sweep, state.glide) {
+        (Some(sweep), _) => eased(sweep.head, to, HEAD_CURVE, since, head_time),
+        (None, Some(from)) => eased(from, to, GLIDE_CURVE, since, glide_time),
+        (None, None) => to,
     }
+}
+
+/// Where the far end of `sweep` is now.
+fn far_end(state: &State, sweep: Sweep, now: Duration, sweep_time: Duration) -> (f32, f32) {
+    let since = now.saturating_sub(state.moved);
+    eased(
+        sweep.tail,
+        cell_of(state.pos),
+        SWEEP_CURVE,
+        since,
+        sweep_time,
+    )
+}
+
+fn cell_of(pos: CellPos) -> (f32, f32) {
+    (f32::from(pos.col), f32::from(pos.row))
+}
+
+/// The point `since` into a move of length `time` from `from` to `to`.
+fn eased(
+    from: (f32, f32),
+    to: (f32, f32),
+    curve: [f32; 4],
+    since: Duration,
+    time: Duration,
+) -> (f32, f32) {
+    if since >= time {
+        return to;
+    }
+    let k = bezier(curve, since.as_secs_f32() / time.as_secs_f32());
+    (from.0 + (to.0 - from.0) * k, from.1 + (to.1 - from.1) * k)
 }
 
 /// Opacity `since` the blink started, and the time until it changes.

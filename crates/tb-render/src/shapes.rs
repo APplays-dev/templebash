@@ -4,7 +4,7 @@
 use std::f32::consts::{PI, TAU};
 
 /// `tan(16deg)`, the lean of the slanted cursor.
-const LEAN: f32 = 0.286_745;
+pub const LEAN: f32 = 0.286_745;
 
 /// Coverage, one byte per pixel.
 pub struct Mask {

@@ -15,17 +15,38 @@ pub const SOLID: u32 = 0;
 pub const MASK: u32 = 1;
 /// The atlas gives the colour.
 pub const PICTURE: u32 = 2;
+// The shapes below are computed by the shader. Their `uv` is the quad's own rectangle in pixels
+// from the shape's middle, and `params` describe the shape.
+/// A box carried along a line, fading towards where it started: half width, half height, and the
+/// line from the start to the end.
+pub const SWEEP: u32 = 3;
+/// The same for the slanted cursor, whose box leans.
+pub const SWEEP_SLANTED: u32 = 4;
+/// Added to a sweep's kind: it fades out entirely towards where it started.
+pub const CLEAR_TAIL: u32 = 0x100;
+/// A soft round light: radius.
+pub const GLOW: u32 = 5;
+/// A soft flame pointed upwards: half width, half height, how hot its core is.
+pub const FLAME: u32 = 6;
+/// A star of six arms: radius, angle, half the thickness of an arm.
+pub const CRYSTAL: u32 = 7;
+/// A leaf: half length, half width, angle.
+pub const LEAF: u32 = 8;
+/// A line with round ends: the way from its middle to one end, half its thickness.
+pub const LINE: u32 = 9;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 pub struct Quad {
     /// Left, top, width, height in pixels.
     pub rect: [f32; 4],
-    /// The same in atlas texels.
+    /// The same in atlas texels, or for a shape in pixels from its middle.
     pub uv: [f32; 4],
     /// Straight, not premultiplied.
     pub color: [u8; 4],
     pub kind: u32,
+    /// What the shape kinds mean by it; zero for the others.
+    pub params: [f32; 4],
 }
 
 struct Batch {
@@ -86,6 +107,8 @@ struct Out {
     @location(0) uv: vec2f,
     @location(1) color: vec4f,
     @location(2) @interpolate(flat) kind: u32,
+    @location(3) local: vec2f,
+    @location(4) @interpolate(flat) params: vec4f,
 }
 
 @vertex
@@ -95,12 +118,15 @@ fn vertex(
     @location(1) uv: vec4f,
     @location(2) color: vec4f,
     @location(3) kind: u32,
+    @location(4) params: vec4f,
 ) -> Out {
     let corner = vec2f(f32(index & 1u), f32(index >> 1u));
     let at = (rect.xy + corner * rect.zw) / globals.screen;
     var out: Out;
     out.position = vec4f(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0);
-    out.uv = (uv.xy + corner * uv.zw) / vec2f(textureDimensions(atlas));
+    out.local = uv.xy + corner * uv.zw;
+    out.uv = out.local / vec2f(textureDimensions(atlas));
+    out.params = params;
     out.color = color;
     out.kind = kind;
     return out;
@@ -108,6 +134,76 @@ fn vertex(
 
 fn to_linear(c: vec3f) -> vec3f {
     return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
+}
+
+// How much of the pixel a distance from an edge covers, negative inside.
+fn edge(distance: f32) -> f32 {
+    return clamp(0.5 - distance, 0.0, 1.0);
+}
+
+fn sweep(at: vec2f, params: vec4f, fades: f32) -> f32 {
+    let half = params.xy;
+    let way = params.zw;
+    let box = abs(at) - (abs(way) * 0.5 + half);
+    var distance = max(box.x, box.y);
+    let length = length(way);
+    var fade = 1.0;
+    if length > 0.001 {
+        let across = vec2f(-way.y, way.x) / length;
+        distance = max(distance, abs(dot(at, across)) - dot(half, abs(across)));
+        let along = clamp(dot(at, way) / (length * length) + 0.5, 0.0, 1.0);
+        // One that fades out entirely does so over a far shorter line, or it would end in a step.
+        let over = select(4.0 * max(half.x, half.y), half.x, fades == 1.0);
+        let stretched = clamp(length / over, 0.0, 1.0);
+        fade = 1.0 - fades * stretched * (1.0 - along);
+    }
+    return edge(distance) * fade;
+}
+
+// Its cover, and how much of its core the pixel is in.
+fn flame(at: vec2f, half: vec2f) -> vec2f {
+    let p = at / half;
+    // Narrow at the top.
+    let width = mix(0.2, 1.0, smoothstep(-1.0, 0.45, p.y));
+    let outer = length(vec2f(p.x / width, p.y));
+    let core = length(vec2f(p.x / width, p.y - 0.3));
+    return vec2f(1.0 - smoothstep(0.4, 1.0, outer), 1.0 - smoothstep(0.1, 0.65, core));
+}
+
+fn crystal(at: vec2f, params: vec4f) -> f32 {
+    let radius = params.x;
+    let sector = 1.0471976;
+    var angle = atan2(at.y, at.x + 0.0001) - params.y;
+    angle = abs(angle - sector * round(angle / sector));
+    let p = length(at) * vec2f(cos(angle), sin(angle));
+    let arm = length(vec2f(max(p.x - radius, 0.0), p.y));
+    let root = p - vec2f(radius * 0.5, 0.0);
+    let way = vec2f(0.6, 0.8);
+    let barb = length(root - way * clamp(dot(root, way), 0.0, radius * 0.38));
+    return edge(min(arm, barb) - params.z);
+}
+
+fn turned(at: vec2f, angle: f32) -> vec2f {
+    let c = cos(angle);
+    let s = sin(angle);
+    return vec2f(c * at.x + s * at.y, c * at.y - s * at.x);
+}
+
+fn leaf(at: vec2f, params: vec4f) -> vec2f {
+    let p = turned(at, params.z);
+    let u = p.x / max(params.x, 0.001);
+    // Blunt at the stem, pointed at the tip.
+    let width = params.y * max(1.0 - u * u, 0.0) * (1.0 - 0.25 * u);
+    let cover = edge(abs(p.y) - width) * edge((abs(u) - 1.0) * params.x);
+    // The rib down its middle.
+    let rib = edge(abs(p.y) - 0.45) * (1.0 - smoothstep(0.3, 0.8, u));
+    return vec2f(cover, rib);
+}
+
+fn line(at: vec2f, params: vec4f) -> f32 {
+    let way = params.xy;
+    let along = clamp(dot(at, way) / max(dot(way, way), 0.001), -1.0, 1.0);
+    return edge(length(at - way * along) - params.z);
 }
 
 @fragment
@@ -118,6 +214,28 @@ fn fragment(in: Out) -> @location(0) vec4f {
         color.a *= texel.a;
     } else if in.kind == 2u {
         color = vec4f(texel.rgb, texel.a * color.a);
+    } else if in.kind >= 3u {
+        let fades = select(0.75, 1.0, (in.kind & 0x100u) != 0u);
+        switch in.kind & 0xffu {
+            case 3u: { color.a *= sweep(in.local, in.params, fades); }
+            case 4u: {
+                // tan(16deg), the lean of the slanted cursor.
+                let upright = in.local + vec2f(0.286745 * in.local.y, 0.0);
+                color.a *= sweep(upright, in.params, fades);
+            }
+            case 5u: { color.a *= 1.0 - smoothstep(0.25, 1.0, length(in.local) / in.params.x); }
+            case 6u: {
+                let found = flame(in.local, in.params.xy);
+                let hot = mix(color.rgb, vec3f(1.0, 0.9, 0.45), found.y * in.params.z);
+                color = vec4f(hot, color.a * found.x);
+            }
+            case 7u: { color.a *= crystal(in.local, in.params); }
+            case 8u: {
+                let found = leaf(in.local, in.params);
+                color = vec4f(color.rgb * (1.0 - 0.3 * found.y), color.a * found.x);
+            }
+            default: { color.a *= line(in.local, in.params); }
+        }
     }
     if globals.linear == 1u {
         color = vec4f(to_linear(color.rgb), color.a);
@@ -244,7 +362,7 @@ impl Gpu {
             immediate_size: 0,
         });
         let attributes = wgpu::vertex_attr_array![
-            0 => Float32x4, 1 => Float32x4, 2 => Unorm8x4, 3 => Uint32
+            0 => Float32x4, 1 => Float32x4, 2 => Unorm8x4, 3 => Uint32, 4 => Float32x4
         ];
         let pipeline = |blend: Option<wgpu::BlendState>| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
