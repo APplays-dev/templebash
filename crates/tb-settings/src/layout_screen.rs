@@ -163,6 +163,16 @@ pub fn art_of<'a>(settings: &'a Settings, source: &ArtSource) -> Option<&'a Text
 /// The room a piece takes when `width` columns are offered to it, as `compose` sizes it.
 fn size(piece: &Piece, settings: &Settings, width: u16) -> Option<GridSize> {
     match &piece.kind {
+        PieceKind::Art {
+            crop,
+            size: Some(size),
+            source,
+            ..
+        } => {
+            art_of(settings, source)?;
+            let (size, crop) = start::fit(*size, *crop, width, u16::MAX)?;
+            Some(crop.of(size.cells()))
+        }
         PieceKind::Art { source, crop, .. } => {
             let whole = art_of(settings, source)?;
             let mut art = whole;
