@@ -272,7 +272,7 @@ fn put_above(table: &mut Table, position: isize, text: &str) -> bool {
         };
         if t.position() == Some(position) && !t.is_implicit() {
             let prefix = t.decor().prefix().and_then(|p| p.as_str()).unwrap_or("\n");
-            let prefix = format!("{text}{}", prefix.trim_start_matches('\n'));
+            let prefix = format!("{text}{}", prefix.trim_start_matches(['\r', '\n']));
             t.decor_mut().set_prefix(prefix);
             return true;
         }
@@ -281,6 +281,20 @@ fn put_above(table: &mut Table, position: isize, text: &str) -> bool {
         }
     }
     false
+}
+
+/// The length of `text` up to the end of its last blank line, one that holds at most spaces and
+/// tabs before its line ending. 0 without one.
+fn through_last_blank(text: &str) -> usize {
+    let mut end = 0;
+    let mut kept = 0;
+    for line in text.split_inclusive('\n') {
+        end += line.len();
+        if line.ends_with('\n') && line.trim().is_empty() {
+            kept = end;
+        }
+    }
+    kept
 }
 
 /// Takes a server out. A comment that a blank line sets apart from its section is not about it,
@@ -295,19 +309,22 @@ fn remove(document: &mut DocumentMut, name: &str) -> Result<(), &'static str> {
         return Ok(());
     };
     let prefix = removed.decor().prefix().and_then(|p| p.as_str());
-    let Some((above, _)) = prefix.and_then(|p| p.rsplit_once("\n\n")) else {
-        return Ok(());
-    };
+    let prefix = prefix.unwrap_or_default();
+    let above = &prefix[..through_last_blank(prefix)];
     if !above.contains('#') {
         return Ok(());
     }
-    let above = format!("{above}\n\n");
     let next = removed
         .position()
         .and_then(|p| next_after(document.as_table(), p));
-    if !next.is_some_and(|next| put_above(document.as_table_mut(), next, &above)) {
+    if !next.is_some_and(|next| put_above(document.as_table_mut(), next, above)) {
         let rest = document.trailing().as_str().unwrap_or_default();
-        let rest = format!("\n{above}{rest}");
+        let line_end = if above.ends_with("\r\n") {
+            "\r\n"
+        } else {
+            "\n"
+        };
+        let rest = format!("{line_end}{above}{rest}");
         document.set_trailing(rest);
     }
     Ok(())

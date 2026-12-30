@@ -40,9 +40,9 @@ The **Text art** page has a library of pieces, and turns your own SVG, PNG, JPEG
 
 Aquarium, Rainy city and Lighthouse move. They stand still when your system asks for less motion, and **Let moving text art move** in **Layout** turns the movement off.
 
-## Five themes
+## Eight themes
 
-Midnight (the default), Daylight, Organic, Mars and Forest, each with its own art. In **Themes** you can copy one, change its colors, and import or export it as a file.
+Midnight (the default), Daylight, Organic, Mars, Forest, Ocean, Dusk and Blossom, each with its own art. In **Themes** you can copy one, change its colors, and import or export it as a file.
 
 <p align="center">
   <img src="images/start-organic.png" width="800" alt="The Organic theme, warm and light, with leaves drawn in dots and a rounded information box">

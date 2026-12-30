@@ -369,6 +369,10 @@ Options { width, style: Style::{Symbols, Blocks, Braille}, light_background, inv
 trait PluginAdapter: Send { fn tool(), fn canceller() -> Cancel, fn list() -> Result<Listing, PluginError>, fn run(&PluginAction) -> Result<(), PluginError> }
 Claude { program, limits }, Codex { program, config, limits }, installed() -> Vec<Box<dyn PluginAdapter>>
 installed_in(dirs, codex_config), search_dirs(), codex_config(), claude_program(), ACCOUNT_PLUGINS_URL
+path_for(program) -> Option<OsString>   // the PATH to start it with: search_dirs(), and its own folder for npm's `node`
+learn_shell_path(chosen)                // asks the user's shell for its PATH once; blocks, 6 s at most; nothing on Windows.
+                                        // tb-app opens no screen or setup until it has returned
+shell_path(shell, variables, limit) -> Option<Vec<PathBuf>>   // one question, unix only
 PluginAdapter also: fn available() -> Result<Catalog, PluginError>, fn marketplaces() -> Result<Marketplaces, PluginError>, fn run_marketplace(&MarketplaceAction) -> Result<(), PluginError>,
   fn add_from(&str) -> Result<(), PluginError>   // only after the user has seen the source and said yes
 ```
@@ -621,6 +625,8 @@ them the new defaults of the five themes. Each has a medium and a small size mad
 new one of Midnight. A template the user has selected stays selected.
 0.7.0 has 15: `big-temple`, `moon-valley` and `big-wordmark` are new, every one is anchored at the left,
 and Forest starts with `side-left` (BR-start-19).
+1.0 adds the themes Ocean, Dusk and Blossom after Forest (BH-start-11). They start with `columns` and `minimal-boat`,
+`twin-cards` and `minimal-peaks`, and `card` and `minimal-cup`: neutral pieces, so the art theme filter has no entry for them.
 
 The preview names drawn shapes as theme art; the app uses the small library piece of each:
 `daylight-sun`, `midnight-moon`, `organic-leaf`, `mars-planet`, `forest-pine`, and `temple-small`

@@ -51,17 +51,35 @@ const WINGET_GIT: [&str; 7] = [
     "winget", "install", "--id", "Git.Git", "-e", "--source", "winget",
 ];
 
-/// True when nobody has used templebash here: there is no settings file. One that cannot be looked
-/// at is taken to be there, so that an existing user is never interrupted.
+/// True when setup has still to show by itself: nobody has used templebash here, as there is no
+/// settings file, or setup has not opened since. A file that cannot be looked at is taken to be
+/// there, so that an existing user is never interrupted.
 pub fn is_first_start(settings_file: &Path) -> bool {
-    matches!(settings_file.try_exists(), Ok(false))
+    let owed = owed_mark(settings_file);
+    if matches!(owed.try_exists(), Ok(true)) {
+        return true;
+    }
+    let first = matches!(settings_file.try_exists(), Ok(false));
+    if first {
+        // Other settings can be saved before setup opens, and make the file. Where this cannot
+        // be written, neither can they.
+        let _ = settings_file.parent().map(fs::create_dir_all);
+        let _ = fs::write(owed, "");
+    }
+    first
 }
 
-/// Shows setup by itself, once: saving that it was shown makes the settings file.
-pub fn first_start(store: &mut Store, window: &mut Window) {
+/// The file beside the settings that says setup has not opened yet.
+fn owed_mark(settings_file: &Path) -> PathBuf {
+    settings_file.with_file_name("setup-owed")
+}
+
+/// Saves that setup has opened: it does not show by itself again.
+pub fn shown(store: &mut Store) {
     // Where nothing can be saved, setup shows again next time.
-    let _ = store.apply(Change::SetSetupDone(true));
-    window.open_setup();
+    if store.apply(Change::SetSetupDone(true)).is_ok() {
+        let _ = fs::remove_file(owed_mark(store.path()));
+    }
 }
 
 /// The full path of the program `name`, looked for where the plugin screen looks too.
@@ -269,4 +287,31 @@ pub fn rows() -> Vec<InstallRow> {
 /// Runs a program of the system with nothing shown. True when it succeeded.
 fn quietly(program: &str, argument: &str) -> bool {
     succeeds(program, &[argument])
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use tb_core::clock::SystemClock;
+
+    use super::*;
+
+    // Bug: closed while setup waits for the shell's PATH, a new user never sees setup: what was
+    // saved meanwhile made the settings file.
+    #[test]
+    fn setup_that_never_opened_is_still_owed_at_the_next_start() {
+        let dir = std::env::temp_dir().join(format!("tb-app-{}-owed", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let file = dir.join("templebash/settings.toml");
+        let open = || Store::open(file.clone(), Arc::new(SystemClock::default())).0;
+        assert!(is_first_start(&file));
+        open().apply(Change::SetFontSize(20)).unwrap();
+        assert!(
+            is_first_start(&file),
+            "owed after another setting was saved"
+        );
+        shown(&mut open());
+        assert!(!is_first_start(&file), "owed after setup opened");
+    }
 }
