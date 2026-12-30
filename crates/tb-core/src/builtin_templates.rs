@@ -1,4 +1,4 @@
-//! The seventeen built-in templates, each placed by hand for the wide, medium and small sizes.
+//! The eighteen built-in templates, each placed by hand for the wide, medium and small sizes.
 //! `x` and `width` count in the columns of their size: 112, 76 and 44. All of them start at the left
 //! edge of the window and stay there, however wide it is.
 
@@ -32,6 +32,7 @@ pub(super) fn build() -> Vec<Template> {
         big_wordmark(),
         panorama(),
         control_room(),
+        magazine(),
     ]
 }
 
@@ -615,6 +616,78 @@ fn control_room() -> Template {
                 ("load", "Load", gauges()),
                 ("chips", "Chips", chips()),
                 ("session", "Session", session()),
+            ],
+        ),
+    )
+}
+
+/// Pictures and boxes change sides half way down.
+fn magazine() -> Template {
+    let about = || {
+        let mut lines = system_lines();
+        lines.extend([line("Theme", Field::ThemeName), line("", Field::ColorDots)]);
+        lines
+    };
+    let session = || {
+        let mut lines = load_lines();
+        lines.extend([
+            line("Processes", Field::Processes),
+            line("Host", Field::Host),
+        ]);
+        lines
+    };
+    // The train and the moon with little of the ground, narrow enough to stand beside the boxes in
+    // any wide window.
+    let train = |sides, bottom| Crop {
+        left: sides,
+        right: sides,
+        top: 1,
+        bottom,
+    };
+    let keys = || {
+        text_lines(&[
+            ("Tab", "finish a name"),
+            ("Ctrl+R", "find in history"),
+            ("Ctrl+A", "start of line"),
+            ("Ctrl+C", "stop a program"),
+        ])
+    };
+    sized(
+        "magazine",
+        "Magazine",
+        vec![
+            picture("art", "ringed-planet-small", (0, 0), ART),
+            tile("today", "Today", (38, 0), 68, 5, today_lines()),
+            tile("commands", "Commands", (38, 6), 33, 6, commands(4)),
+            tile("keys", "Keys", (73, 6), 33, 6, keys()),
+            tile("system", "System", (0, 13), 36, 8, about()),
+            tile("load", "Load", (0, 22), 36, 8, session()),
+            trimmed(
+                picture("art-2", "night-train", (38, 13), (68, 17)),
+                train(2, 4),
+            ),
+        ],
+        placed(vec![
+            trimmed(picture("art", "night-train", (0, 0), (72, 14)), train(0, 7)),
+            picture("art-2", "ringed-planet-small", (0, 15), ART),
+            tile("system", "System", (36, 15), 36, 6, system_lines()),
+            tile("load", "Load", (36, 21), 36, 7, {
+                let mut lines = load_lines();
+                lines.push(line("Processes", Field::Processes));
+                lines
+            }),
+            tile("today", "Today", (0, 29), 49, 4, {
+                vec![line("", Field::Date), line("Host", Field::Host)]
+            }),
+            tile("colours", "Colours", (51, 29), 21, 4, colour_lines()),
+        ]),
+        under_small(
+            "night-train-small",
+            [
+                ("system", "System", about()),
+                ("load", "Load", session()),
+                ("today", "Today", today_lines()),
+                ("keys", "Keys", keys()),
             ],
         ),
     )
