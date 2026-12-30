@@ -8,7 +8,7 @@
 - For Grok and Cursor, only listing, adding and removing MCP servers was tried with the real programs. Gemini CLI, Antigravity, Copilot CLI and Devin follow their documents and were never tried.
 - Servers with headers can be added to Claude Code, Codex and Grok only.
 - A skill cannot come from a private `https` git address. An `ssh` address works. A source with one broken skill is refused whole.
-- In fish, a `read` in `config.fish` marks a prompt of its own, so four or more lines printed before it are hidden as soon as it asks, also a question printed there with `echo`. The question of `read` itself, such as the one of `read -P`, stays.
+- In newer versions of fish (not in 4.2), a `read` in `config.fish` marks a prompt of its own, so four or more lines printed before it are hidden as soon as it asks, also a question printed there with `echo`. The question of `read` itself, such as the one of `read -P`, stays.
 - On Windows `clear` and Ctrl+L leave a blank screen, and what shell files print at the start is not hidden.
 - With a shell that sends no prompt marks, `clear` and Ctrl+L leave a blank screen, and what its files print stays.
 - On Linux, `clear -x`, or a `clear` that keeps the scrollback, does not bring the start screen back when a copy of it is in the scrollback.
