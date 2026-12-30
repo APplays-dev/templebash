@@ -369,6 +369,7 @@ Options { width, style: Style::{Symbols, Blocks, Braille}, light_background, inv
 trait PluginAdapter: Send { fn tool(), fn canceller() -> Cancel, fn list() -> Result<Listing, PluginError>, fn run(&PluginAction) -> Result<(), PluginError> }
 Claude { program, limits }, Codex { program, config, limits }, installed() -> Vec<Box<dyn PluginAdapter>>
 installed_in(dirs, codex_config), search_dirs(), codex_config(), claude_program(), ACCOUNT_PLUGINS_URL
+path_for(program) -> Option<OsString>   // the PATH to start it with: its own folder added, for npm's `node`
 PluginAdapter also: fn available() -> Result<Catalog, PluginError>, fn marketplaces() -> Result<Marketplaces, PluginError>, fn run_marketplace(&MarketplaceAction) -> Result<(), PluginError>,
   fn add_from(&str) -> Result<(), PluginError>   // only after the user has seen the source and said yes
 ```

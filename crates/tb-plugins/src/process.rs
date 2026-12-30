@@ -13,7 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::catalog::without_credentials;
-use crate::{Limits, PluginError, Tool};
+use crate::{Limits, PluginError, Tool, path_for};
 
 const POLL: Duration = Duration::from_millis(20);
 /// How long the pipes may stay open once the tool has ended, before what holds them is stopped.
@@ -65,6 +65,9 @@ pub(crate) fn run_with(
     }
     let mut command = Command::new(program);
     command.args(args).envs(call.env.iter().copied());
+    if let Some(path) = path_for(program) {
+        command.env("PATH", path);
+    }
     command.stdin(if call.input.is_some() {
         Stdio::piped()
     } else {

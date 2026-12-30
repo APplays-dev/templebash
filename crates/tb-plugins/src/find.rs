@@ -1,6 +1,7 @@
 //! Where the tools are installed.
 
 use std::env;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// The folders searched for the agents' programs: `PATH`, then the usual install places.
@@ -20,6 +21,22 @@ pub fn search_dirs() -> Vec<PathBuf> {
         dirs.extend(["/usr/local/bin", "/opt/homebrew/bin"].map(PathBuf::from));
     }
     dirs
+}
+
+/// The `PATH` to start `program` with: its own folder is put in front when it is not on it. An
+/// npm launcher looks there for `node`, which lies beside it. The folder is the one `program` was
+/// found in, also when it is a link. `None` when there is none to give, as for a folder with a `:`.
+pub fn path_for(program: &Path) -> Option<OsString> {
+    let path = env::var_os("PATH").unwrap_or_default();
+    let mut dirs: Vec<PathBuf> = env::split_paths(&path)
+        .filter(|dir| dir.is_absolute())
+        .collect();
+    if let Some(own) = program.parent().filter(|own| own.is_absolute())
+        && !dirs.iter().any(|dir| dir == own)
+    {
+        dirs.insert(0, own.to_owned());
+    }
+    env::join_paths(dirs).ok()
 }
 
 /// Claude Code's program, for running its own sign-in.

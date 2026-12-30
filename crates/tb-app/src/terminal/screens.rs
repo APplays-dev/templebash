@@ -249,12 +249,22 @@ impl Terminal {
             Job::SignIn => match tb_plugins::claude_program() {
                 Some(claude) => {
                     let args = ["auth", "login"].map(str::to_owned);
-                    sign_in_command(claude, &args, platform::home(), cfg!(windows))
+                    let path = tb_plugins::path_for(&claude);
+                    with_path(
+                        sign_in_command(claude, &args, platform::home(), cfg!(windows)),
+                        path,
+                    )
                 }
                 None => return panel.say("Claude Code is not installed.".into()),
             },
             Job::McpSignIn(tool, name) => match mcp_login(tool, &name) {
-                Some((program, args)) => mcp_sign_in_command(program, &args, folder, cfg!(windows)),
+                Some((program, args)) => {
+                    let path = tb_plugins::path_for(&program);
+                    with_path(
+                        mcp_sign_in_command(program, &args, folder, cfg!(windows)),
+                        path,
+                    )
+                }
                 None => {
                     let line = "Cannot sign in: the tool is gone, or the name has other signs.";
                     return panel.say(line.into());
@@ -380,6 +390,14 @@ pub(super) fn sign_in_command(
         env: Vec::new(),
         cwd,
     }
+}
+
+/// The `PATH` the tool gets for its other calls, for a sign-in that runs in a view.
+fn with_path(mut command: ShellCommand, path: Option<OsString>) -> ShellCommand {
+    command
+        .env
+        .extend(path.map(|path| (OsString::from("PATH"), path)));
+    command
 }
 
 /// The sign-in to a server, run in the view's folder: a server saved for a project or a folder is
