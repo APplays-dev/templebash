@@ -53,6 +53,8 @@ pub struct Window {
     window: Arc<winit::window::Window>,
     pub terminal: Terminal,
     pub settings: SettingsWindow,
+    /// Setup was asked for while the shell's `PATH` was: it opens with what is then found.
+    setup_waits: bool,
     modifiers: Modifiers,
     pointer: Pointer,
     menu: MenuWindow,
@@ -183,6 +185,7 @@ impl Window {
             window,
             terminal,
             settings,
+            setup_waits: false,
             modifiers: Modifiers::empty(),
             pointer: Pointer::default(),
             menu: MenuWindow::default(),
@@ -334,9 +337,26 @@ impl Window {
 
     /// Opens first-run setup, which stands where Settings does.
     pub fn open_setup(&mut self) {
+        if self.terminal.looking {
+            self.setup_waits = true;
+            return;
+        }
         self.settings.ui.open_setup(crate::setup::found());
         self.cover();
         self.request_redraw();
+    }
+
+    /// Until [`Window::path_known`], what looks for programs waits: they may not be found yet.
+    pub fn wait_for_path(&mut self) {
+        self.terminal.looking = true;
+    }
+
+    /// Opens what waited.
+    pub fn path_known(&mut self) {
+        self.terminal.path_known();
+        if std::mem::take(&mut self.setup_waits) {
+            self.open_setup();
+        }
     }
 
     /// Settings covers the terminal: nothing of the menu stays behind it.

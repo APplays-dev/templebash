@@ -32,6 +32,8 @@ const NO_HOME: &str = "No home folder: running on defaults, nothing is saved.";
 enum Wake {
     View(ViewId),
     ReducedMotion,
+    /// The user's shell has said its `PATH`, or will not.
+    ShellPath,
 }
 
 struct App {
@@ -49,8 +51,10 @@ struct App {
     woken: BTreeSet<ViewId>,
     ids: Arc<AtomicU64>,
     reduced_motion: bool,
-    /// Nobody has used templebash here: the first window shows setup.
+    /// Setup has still to show by itself, to a new user.
     first_start: bool,
+    /// The shell's `PATH` is still asked for: what looks for programs waits.
+    looking: bool,
     failed: bool,
 }
 
@@ -81,8 +85,8 @@ impl App {
                 if let Some(problem) = self.problem.take() {
                     window.terminal.set_notice(problem);
                 }
-                if std::mem::take(&mut self.first_start) {
-                    setup::first_start(&mut self.store, &mut window);
+                if self.looking {
+                    window.wait_for_path();
                 }
                 self.windows.insert(window.id(), window);
             }
@@ -97,6 +101,23 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Shows setup to a new user once the shell's `PATH` is known, and only then saves that it
+    /// has: closed while waiting, templebash shows it at the next start.
+    fn show_first_setup(&mut self) {
+        if !self.first_start || self.looking {
+            return;
+        }
+        // Setup run by hand while waiting may be open already.
+        if !self.windows.values().any(|w| w.settings.ui.in_setup()) {
+            let Some(window) = self.windows.values_mut().next() else {
+                return;
+            };
+            window.open_setup();
+        }
+        self.first_start = false;
+        setup::shown(&mut self.store);
     }
 
     /// Takes a window away without making the others wait for its shells.
@@ -234,6 +255,12 @@ impl ApplicationHandler<Wake> for App {
                 self.reduced_motion = true;
                 self.restyle();
             }
+            Wake::ShellPath => {
+                self.looking = false;
+                for window in self.windows.values_mut() {
+                    window.path_known();
+                }
+            }
         }
     }
 
@@ -264,6 +291,7 @@ impl ApplicationHandler<Wake> for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.show_first_setup();
         for view in std::mem::take(&mut self.woken) {
             let owner = self.windows.values_mut().find(|w| w.terminal.owns(view));
             let Some(window) = owner else {
@@ -340,7 +368,17 @@ pub fn run() -> ExitCode {
         }
         None => (Store::unsaved(clock), Some(NO_HOME.to_owned())),
     };
+    // The shell's startup files can take seconds.
+    let shell = match &store.snapshot().shell {
+        ShellChoice::Program(program) => Some(program.clone()),
+        ShellChoice::Default | ShellChoice::Wsl(_) => None,
+    };
     let proxy = event_loop.create_proxy();
+    let found = proxy.clone();
+    thread::spawn(move || {
+        tb_plugins::learn_shell_path(shell.as_deref());
+        let _ = found.send_event(Wake::ShellPath);
+    });
     let ask = proxy.clone();
     thread::spawn(move || {
         if platform::reduced_motion() {
@@ -358,6 +396,7 @@ pub fn run() -> ExitCode {
         ids: Arc::new(AtomicU64::new(1)),
         reduced_motion: false,
         first_start,
+        looking: true,
         failed: false,
     };
     match event_loop.run_app(&mut app) {

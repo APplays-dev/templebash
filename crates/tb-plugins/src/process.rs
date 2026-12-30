@@ -13,7 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::catalog::without_credentials;
-use crate::{Limits, PluginError, Tool};
+use crate::{Limits, PluginError, Tool, path_for};
 
 const POLL: Duration = Duration::from_millis(20);
 /// How long the pipes may stay open once the tool has ended, before what holds them is stopped.
@@ -65,6 +65,9 @@ pub(crate) fn run_with(
     }
     let mut command = Command::new(program);
     command.args(args).envs(call.env.iter().copied());
+    if let Some(path) = path_for(program) {
+        command.env("PATH", path);
+    }
     command.stdin(if call.input.is_some() {
         Stdio::piped()
     } else {
@@ -204,26 +207,30 @@ impl Saved {
 
 /// What a pipe has given so far. Its thread hangs up `end` when the pipe closes.
 #[cfg(unix)]
-struct Pipe {
+pub(crate) struct Pipe {
     bytes: Arc<Mutex<Vec<u8>>>,
     end: Receiver<()>,
 }
 
 #[cfg(unix)]
 impl Pipe {
-    fn closed(&self) -> bool {
+    pub(crate) fn closed(&self) -> bool {
         self.end.try_recv() == Err(TryRecvError::Disconnected)
+    }
+
+    pub(crate) fn bytes(&self) -> Vec<u8> {
+        let bytes = self.bytes.lock().unwrap_or_else(PoisonError::into_inner);
+        bytes.clone()
     }
 
     /// Never fails: what was read before an error is kept.
     fn text(&self) -> std::io::Result<String> {
-        let bytes = self.bytes.lock().unwrap_or_else(PoisonError::into_inner);
-        Ok(String::from_utf8_lossy(&bytes).into_owned())
+        Ok(String::from_utf8_lossy(&self.bytes()).into_owned())
     }
 }
 
 #[cfg(unix)]
-fn read_in_background(pipe: Option<impl Read + Send + 'static>) -> Pipe {
+pub(crate) fn read_in_background(pipe: Option<impl Read + Send + 'static>) -> Pipe {
     let (open, end) = channel();
     let bytes = Arc::new(Mutex::new(Vec::new()));
     let theirs = Arc::clone(&bytes);
@@ -257,7 +264,7 @@ fn read_saved(path: &Path) -> std::io::Result<String> {
 
 /// Stops the tool and everything it started: the npm and Windows launchers run the real
 /// program as a child, which would otherwise carry on with the change. Returns how the tool ended.
-fn kill_tree(child: &mut Child) -> Option<ExitStatus> {
+pub(crate) fn kill_tree(child: &mut Child) -> Option<ExitStatus> {
     // Windows finds a tree from a living process. Once the tool has ended there is none, and its
     // id is nobody's to stop.
     #[cfg(windows)]
