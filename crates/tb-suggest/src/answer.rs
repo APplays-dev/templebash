@@ -37,6 +37,8 @@ pub(crate) struct Answerer {
     folders: HashMap<PathBuf, Listing>,
     /// Until when the answer being made waits for reads.
     deadline: Instant,
+    /// The answer being made is the first to its question.
+    first: bool,
     dialect: Dialect,
     home: Option<PathBuf>,
 }
@@ -67,6 +69,7 @@ impl Answerer {
             aliases: sources.aliases,
             folders: HashMap::new(),
             deadline: Instant::now(),
+            first: true,
             dialect: Dialect::of(sources.history_kind),
             home: sources.home,
         }
@@ -112,13 +115,20 @@ impl Answerer {
 
     /// Asks the reader to check the folder's listing. A folder that none is
     /// held for yet is waited for.
+    ///
+    /// An answer made again does not ask for a check: in a folder that keeps
+    /// changing, each check would bring the next answer.
     fn look_at(&mut self, folder: &Path) {
         let held = self.folders.get(folder).map(|listing| listing.changed);
-        self.reader.folder(folder, held);
+        if self.first || held.is_none() {
+            self.reader.folder(folder, held);
+        }
         while !self.folders.contains_key(folder) && self.receive() {}
     }
 
-    pub(crate) fn answer(&mut self, question: &Question) -> Answer {
+    /// `first` is false when the same question is answered again.
+    pub(crate) fn answer(&mut self, question: &Question, first: bool) -> Answer {
+        self.first = first;
         self.deadline = Instant::now() + PATIENCE;
         if self.checked.elapsed() >= RECHECK {
             self.checked = Instant::now();
@@ -129,14 +139,15 @@ impl Answerer {
         let cursor = question.line.floor_char_boundary(question.cursor);
         let typed = &question.line[..cursor];
         let at_end = cursor == question.line.len();
-        let ghost = (at_end && !typed.trim().is_empty())
-            .then(|| self.history.ghost(typed, question.cwd.as_deref()))
-            .flatten();
         let items = if typed.trim().is_empty() {
             Vec::new()
         } else {
             self.items(typed, at_end, question.cwd.as_deref())
         };
+        // After the list, so that history read while it waited is in both.
+        let ghost = (at_end && !typed.trim().is_empty())
+            .then(|| self.history.ghost(typed, question.cwd.as_deref()))
+            .flatten();
         Answer {
             id: question.id,
             ghost,
@@ -368,7 +379,7 @@ impl Answerer {
             Some(rest) => format!("~/{}", rest.display()),
             None => path.display().to_string(),
         };
-        shown.retain(|c| printable(c.encode_utf8(&mut [0; 4])));
+        shown.retain(|c| !c.is_control());
         shown
     }
 

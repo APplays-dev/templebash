@@ -2,9 +2,11 @@ mod common;
 
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use common::Session;
-use tb_suggest::{Answer, HistoryKind, ItemKind, Sources};
+use tb_suggest::{Answer, Engine, HistoryKind, ItemKind, Question, Sources};
 
 fn session(home: &Path) -> Session {
     Session::new(Sources {
@@ -124,7 +126,7 @@ fn a_file_made_after_a_folder_was_listed_is_offered() {
     let s = session(cwd.path());
     let before = s.ask("cat ", Some(cwd.path()));
     assert_eq!(inserts(&before), [("first", 0, ItemKind::File)]);
-    std::thread::sleep(std::time::Duration::from_millis(50));
+    std::thread::sleep(Duration::from_millis(50));
     fs::write(cwd.path().join("second"), "").unwrap();
     let after = s.ask("cat ", Some(cwd.path()));
     assert_eq!(
@@ -249,4 +251,48 @@ fn every_listed_command_has_something_to_say() {
         let answer = s.ask(&format!("{command} "), None);
         assert!(!words(&answer).is_empty(), "{command}");
     }
+}
+
+#[test]
+fn a_folder_that_keeps_changing_does_not_keep_the_answer_coming() {
+    let cwd = folder(&[]);
+    // Big enough that reading it takes longer than a change to it.
+    for n in 0..4000 {
+        fs::write(cwd.path().join(format!("old{n}")), "").unwrap();
+    }
+    let (wake, woken) = std::sync::mpsc::channel();
+    let engine = Engine::new(
+        Sources::default(),
+        Box::new(move || {
+            let _ = wake.send(());
+        }),
+    );
+    let stop = AtomicBool::new(false);
+    let answers = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for n in 0.. {
+                if stop.load(Ordering::Relaxed) {
+                    break;
+                }
+                // Each new name sorts before the last one, so the list changes.
+                let name = format!("a{:06}", 900_000 - n);
+                fs::write(cwd.path().join(name), "").unwrap();
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        });
+        engine.ask(Question {
+            id: 1,
+            line: "cat ".into(),
+            cursor: 4,
+            cwd: Some(cwd.path().to_path_buf()),
+        });
+        let asked = Instant::now();
+        let mut answers = 0;
+        while let Some(left) = Duration::from_millis(500).checked_sub(asked.elapsed()) {
+            answers += usize::from(woken.recv_timeout(left).is_ok());
+        }
+        stop.store(true, Ordering::Relaxed);
+        answers
+    });
+    assert!(answers <= 3, "{answers} answers to one question");
 }

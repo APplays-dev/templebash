@@ -267,10 +267,11 @@ impl History {
                 if starts.len() == limit {
                     break;
                 }
+                continue;
+            }
             // The last word typed is the likeliest to be missing.
-            } else if holds.len() < limit
-                && words.iter().rev().all(|word| line.lower.contains(word))
-            {
+            let has = |word: &&str| line.lower.contains(word);
+            if holds.len() < limit && words.iter().rev().all(has) {
                 holds.push(line);
             }
         }

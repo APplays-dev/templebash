@@ -165,7 +165,7 @@ fn work(shared: Arc<Shared>, sources: Sources, wake: &dyn Fn()) {
         let new = question.is_some();
         asked = question.or(asked);
         let Some(question) = &asked else { continue };
-        let answer = answerer.answer(question);
+        let answer = answerer.answer(question, new);
         // What was read late is only news if it changes the answer.
         if new || answer != sent {
             sent = answer.clone();
