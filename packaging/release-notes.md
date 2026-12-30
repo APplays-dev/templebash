@@ -9,11 +9,12 @@ templebash @LABEL@ is a beta of 1.0. It adds suggestions while you type, four cu
 - **New:** cursor effects, Sweep, Fire, Ice and Forest. If you had glide or trail on, you get Sweep until you set Effect to None in Settings.
 - **New:** four filled start screens, Panorama, Control room, Magazine and Gallery.
 - **New:** resize and crop pictures freely by dragging an edge or a corner in Layout, and see them change as you drag.
+- **New:** the Mars base sends radio waves and the ringed planet turns.
 - **New:** ten detailed scenes. A larger size of one is drawn from a detailed master.
 - **Fixed:** `clear` and Ctrl+L keep the start screen. A setting turns this off.
 - **Fixed:** Ctrl+Backspace deletes the previous word in bash, zsh and fish.
 - **Fixed:** what your shell files print at the start is hidden with a gray notice, and a warning tells you when a program they start takes over a view.
-- There are eight themes and seven pieces of text art that move.
+- There are eight themes and nine pieces of text art that move.
 - The built-in start screens stay at the left edge in a window of any width. You can search and filter the text art.
 - `/plugins` and `/mcp` turn a view into a screen for the plugins and MCP servers of Claude Code and Codex, for MCP servers of Grok, Gemini CLI, Antigravity, Copilot CLI, Devin and Cursor, and for plugins of Gemini CLI, Antigravity and Copilot CLI.
 - `/skills` lists, installs and removes skills.
