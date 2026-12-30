@@ -33,6 +33,7 @@ impl Terminal {
             }
         }
         let _ = panes.select_tab(front);
+        self.refresh_all_suggestions();
         self.dirty = true;
     }
 
@@ -111,6 +112,7 @@ impl Terminal {
             ended: None,
             report: None,
             running: None,
+            suggest: Default::default(),
         };
         self.tabs.sessions.insert(id, session);
         self.switched();

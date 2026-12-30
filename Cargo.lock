@@ -2855,6 +2855,7 @@ dependencies = [
  "tb-render",
  "tb-settings",
  "tb-store",
+ "tb-suggest",
  "tb-term",
  "wgpu",
  "winit",

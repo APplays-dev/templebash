@@ -9,6 +9,7 @@ mod screens;
 mod slash;
 mod splits;
 mod start;
+mod suggest;
 mod views;
 
 use std::collections::HashMap;
@@ -23,7 +24,7 @@ use tb_core::geom::{CellPos, GridSize};
 use tb_core::grid::GridSnapshot;
 use tb_core::id::{ThemeId, ViewId};
 use tb_core::input::{Key, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseKind};
-use tb_core::settings::PaneStyle;
+use tb_core::settings::{PaneStyle, Suggestions};
 use tb_core::template::Field;
 use tb_core::theme::Theme;
 use tb_panes::{DividerId, SplitDirection, TabId, Workspace};
@@ -98,6 +99,7 @@ struct Session {
     report: Option<Report>,
     /// Held while the program of a tab that runs one program runs, for whoever waits for its end.
     running: Option<Arc<()>>,
+    suggest: suggest::State,
 }
 
 impl Session {
@@ -191,6 +193,7 @@ pub struct Terminal {
     /// The divider under a held button, its split, and how far off its first cell it was taken.
     drag: Option<(DividerId, SplitDirection, u16)>,
     style: PaneStyle,
+    suggestions: Suggestions,
     preedit: String,
     /// The theme in use, for the menus to mark.
     theme: ThemeId,
@@ -242,6 +245,7 @@ impl Terminal {
             grab: None,
             drag: None,
             style: PaneStyle::default(),
+            suggestions: Suggestions::default(),
             preedit: String::new(),
             theme: tb_core::builtin::default_theme().id.clone(),
             start_theme: None,
@@ -364,6 +368,9 @@ impl Terminal {
         } else {
             self.watch_for_slash(event);
         }
+        if let Some(effects) = self.suggest_key(event) {
+            return effects;
+        }
         let Some(session) = self.tabs.active_mut() else {
             return Vec::new();
         };
@@ -482,11 +489,15 @@ impl Terminal {
             return;
         };
         self.dirty = true;
-        if view.paste_needs_confirmation(text) {
-            self.ask = Some(Ask::Paste(id, text.to_owned()));
-        } else {
-            let _ = view.paste(text);
+        let asks = view.paste_needs_confirmation(text);
+        if !asks {
             session.typed = true;
+        }
+        self.note_paste(text);
+        if asks {
+            self.ask = Some(Ask::Paste(id, text.to_owned()));
+        } else if let Some(view) = self.view_mut() {
+            let _ = view.paste(text);
         }
     }
 
@@ -537,6 +548,9 @@ impl Terminal {
         if let Some(effects) = self.command_menu_mouse(&event) {
             return effects;
         }
+        if let Some(effects) = self.suggest_mouse(&event) {
+            return effects;
+        }
         let on_status = event.pos.row + 1 == self.size.rows;
         if on_status
             && pressed == Some(MouseButton::Left)
@@ -576,6 +590,13 @@ impl Terminal {
         let shown = self.tabs.views(self.tabs.panes.active_tab()).contains(&id);
         let session = self.tabs.sessions.get_mut(&id);
         let events = session.and_then(Session::view_mut).map(View::poll_events);
+        if events
+            .as_ref()
+            .is_some_and(|e| e.contains(&ViewEvent::OutputReady))
+        {
+            self.echoed(id);
+        }
+        self.refresh_suggestions(id);
         self.take_answers();
         // A program took the terminal: the line is no longer the prompt's.
         if self.slash.is_some() && self.view().is_some_and(View::is_busy) {

@@ -199,6 +199,7 @@ impl Terminal {
         };
         let typed_here = self.ask.is_none() && !self.menu.is_open() && self.renaming.is_none();
         let mut panes = self.view_panes(focused && typed_here);
+        let suggested = self.overlay_suggestions(&mut panes);
         if self.top() == 1 {
             let active = self.tabs.active_index();
             let tabs = self.tabs.panes.tabs();
@@ -220,6 +221,7 @@ impl Terminal {
         let status = chrome::status_bar(self.size.cols, &folder, notice);
         let last = self.size.rows.saturating_sub(1);
         panes.push(Pane::chrome(CellPos::new(0, last), status));
+        panes.extend(suggested);
         if let Some((origin, grid)) = self.command_menu() {
             panes.push(Pane::chrome(origin, grid));
         }
