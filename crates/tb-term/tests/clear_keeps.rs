@@ -11,7 +11,9 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use tb_core::color::Rgb;
 use tb_core::geom::GridSize;
+use tb_core::grid::CellColor;
 use tb_core::id::ViewId;
 use tb_core::input::{Key, KeyEvent, Modifiers};
 use tb_term::{ShellCommand, Space, View, ViewEvent, ViewOptions};
@@ -392,5 +394,25 @@ fn a_full_screen_program_of_the_files_is_named_once() {
         shell.wait("the prompt", |s| s.view.at_empty_prompt());
         let program = cfg!(target_os = "linux").then(|| "sh".to_owned());
         assert_eq!(takeovers(&shell), [program], "{name}");
+    }
+}
+
+// Bug: the start screen that a clear puts back has the colours of a theme changed since.
+#[test]
+fn a_theme_changed_after_a_command_colours_the_start_screen_that_comes_back() {
+    let was = Rgb { r: 1, g: 2, b: 3 };
+    let now = Rgb { r: 4, g: 5, b: 6 };
+    for (name, program) in shells() {
+        let mut shell = Shell::start(name, &program, "", false);
+        shell
+            .view
+            .open_with(|_| b"\x1b[38;2;1;2;3m[start]\x1b[m\r\n\r\n".to_vec());
+        shell.shows("[start]\n\n$");
+        shell.fill();
+        shell.view.recolor_opening(&[(was, now)]);
+        shell.run("clear");
+        shell.shows("[start]\n\n$");
+        let shown = shell.view.snapshot();
+        assert_eq!(shown.cells()[0].fg, CellColor::Rgb(now), "{name}");
     }
 }

@@ -111,25 +111,11 @@ impl View {
         });
     }
 
-    /// Gives the fixed colours of the opening block others, where it stands: each `(from, to)`.
-    /// Does nothing once a command has run.
+    /// Gives the fixed colours of the opening block others: each `(from, to)`. Where it stands,
+    /// until a command has run; a block composed again, such as after a clear, has them too.
     pub fn recolor_opening(&mut self, colors: &[(Rgb, Rgb)]) {
-        if !self.has_opening() {
-            return;
-        }
-        let grid = self.term.grid_mut();
-        let mut inside = false;
-        let mut wrapped = false;
-        for line in -(grid.history_size() as i32)..grid.screen_lines() as i32 {
-            let row = &mut grid[Line(line)];
-            inside = tagged(row) || (inside && wrapped);
-            wrapped = wraps(row);
-            if !inside {
-                continue;
-            }
-            for col in 0..grid.columns() {
-                recolor(&mut grid[Line(line)][Column(col)], colors);
-            }
+        if self.has_opening() {
+            self.paint_opening(colors);
         }
         if let Some(opening) = &mut self.opening {
             // The block's own colours stay the ones it is composed in.
@@ -142,6 +128,23 @@ impl View {
                 if !opening.recolored.iter().any(|(own, _)| *own == from) {
                     opening.recolored.push((from, to));
                 }
+            }
+        }
+    }
+
+    fn paint_opening(&mut self, colors: &[(Rgb, Rgb)]) {
+        let grid = self.term.grid_mut();
+        let mut inside = false;
+        let mut wrapped = false;
+        for line in -(grid.history_size() as i32)..grid.screen_lines() as i32 {
+            let row = &mut grid[Line(line)];
+            inside = tagged(row) || (inside && wrapped);
+            wrapped = wraps(row);
+            if !inside {
+                continue;
+            }
+            for col in 0..grid.columns() {
+                recolor(&mut grid[Line(line)][Column(col)], colors);
             }
         }
     }
@@ -375,12 +378,8 @@ impl View {
         if block.is_empty() || (must_fit && block.len() + prompt > usize::from(size.rows)) {
             return false;
         }
-        for row in &mut block {
-            for col in (0..usize::from(size.cols)).map(Column) {
-                recolor(&mut row[col], &opening.recolored);
-            }
-            tag(row);
-        }
+        recolor_rows(&mut block, &opening.recolored);
+        block.iter_mut().for_each(tag);
         self.replace_top(over, block, false);
         let grid = self.term.grid();
         let drawn = block_text(grid, block_rows(grid));
@@ -417,6 +416,7 @@ impl View {
         if !free {
             block.resize_with(rows, || Row::new(usize::from(size.cols)));
         }
+        recolor_rows(&mut block, &opening.recolored);
         block.iter_mut().for_each(tag);
         let text: Vec<String> = block.iter().map(row_text).collect();
         if free && opening.ran {
@@ -526,6 +526,12 @@ fn render(bytes: &[u8], size: GridSize) -> Vec<Row<Cell>> {
     (-(grid.history_size() as i32)..grid.cursor.point.line.0)
         .map(|line| grid[Line(line)].clone())
         .collect()
+}
+
+fn recolor_rows(rows: &mut [Row<Cell>], colors: &[(Rgb, Rgb)]) {
+    for cell in rows.iter_mut().flat_map(|row| row.into_iter()) {
+        recolor(cell, colors);
+    }
 }
 
 /// Gives a cell in a fixed colour another one: each `(from, to)`.
