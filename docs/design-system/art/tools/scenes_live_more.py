@@ -1,0 +1,126 @@
+"""More moving scenes, drawn like those of scenes_live.py: fn(W, H, f), a loop of FRAMES frames
+with no seam, so everything moves a whole number of times, or a whole number of periods, per loop."""
+import math
+from build import live
+from kit import rngs
+from lib import Layer
+from scenes_live import FRAMES, MS, wave
+
+
+def register(id, name, note, fn):
+    """the large piece and its small one, which is its fallback"""
+    for size, end in (("large", ""), ("small", "-small")):
+        live(id + end, name, "neutral", size, "line-drawing", fallback=id + "-small" if not end else None,
+             bg="any", note=note, frames=FRAMES, ms=MS)(fn)
+
+
+def twinkle(L, f, seed, count, rows, keep=lambda x, y: True):
+    """still stars that brighten and dim, each once a loop"""
+    rng = rngs(seed)
+    for _ in range(count):
+        x, y, start = int(rng.integers(0, L.W)), int(rng.integers(0, rows)), int(rng.integers(0, FRAMES))
+        glow = wave((f + start) / FRAMES)
+        if keep(x, y) and L.ch[y, x] == " ":
+            L.put(x, y, "+" if glow > .9 else "." if glow > -.3 else "·", "t" if glow > .9 else "d")
+
+
+# ---------- campfire ----------
+def pine(L, x, base, tiers, role):
+    """a fir standing on row `base`, its middle between columns x and x + 1"""
+    y = base - tiers * 2 - 1
+    for t in range(tiers):
+        for half, row in ((t, "/" + " " * (t * 2) + "\\"), (t + 1, None)):
+            if row is None:
+                row = "/" + "_" * t + "  " + "_" * t + "\\"
+            L.clear(x - half, y, x + half + 1, y)
+            L.text(x - half, y, row, role)
+            y += 1
+    L.text(x, y, "||", role)
+
+
+def flames(L, f, cx, base, tongues, role):
+    """tongues of fire that stand on row `base`: (offset, half width, height, flickers a loop, phase)"""
+    cells = set()
+    for off, half, tall, turns, phase in tongues:
+        h = tall * (1 + .22 * wave(turns * f / FRAMES + phase))
+        lean = tall * .2 * wave((turns - 4) * f / FRAMES + phase * 2)
+        for k in range(math.ceil(h)):
+            t = k / h
+            wide = half * (1 - t) ** .75 * (.8 if k == 0 else 1)
+            mid = cx + off + lean * t * t
+            for x in range(math.ceil(mid - wide), math.floor(mid + wide) + 1):
+                cells.add((x, k))
+    for x, k in cells:
+        left, right = (x - 1, k) not in cells, (x + 1, k) not in cells
+        above = (x, k + 1) not in cells
+        if left and right:
+            ch = "^" if above else ("(" if (x + k + f) % 2 else ")")
+        elif left:
+            ch = "/" if above else "("
+        elif right:
+            ch = "\\" if above else ")"
+        else:
+            ch = " "
+        L.put(x, base - k, ch, role)
+
+
+def campfire(W, H, f):
+    """a fire that flickers and throws sparks, by a tent under the firs"""
+    L = Layer(W, H)
+    small = W < 50
+    cx = 14 if small else 33
+    ground = H - (2 if small else 3)
+    twinkle(L, f, 7, 14 if small else 46, ground - (6 if small else 11))
+    if small:
+        L.sprite(27, 0, [" _", "( (", " `'"], "y")
+        for x, tiers in ((2, 3), (7, 2), (31, 2)):
+            pine(L, x, ground - 1, tiers, "g")
+    else:
+        L.sprite(56, 1, ["   _.._", " .' .-'", "/  /", "|  |", "\\  '.__.'", " '.__.'"], "y")
+        for x, tiers in ((15, 3), (21, 2), (44, 2), (69, 3)):
+            pine(L, x, ground - 2, tiers, "f")
+        for x, tiers in ((5, 5), (11, 3), (65, 4)):
+            pine(L, x, ground - 1, tiers, "g")
+    # the ground
+    for x in range(W):
+        L.put(x, ground, "_..__,_._.__"[(x * 5 + x // 11) % 12], "d")
+    # the tent, its door open
+    if small:
+        tent = ["    /\\", "   /  \\", "  / /\\ \\", " /_/__\\_\\"]
+        L.sprite(20, ground - 3, tent, "t", opaque_space=False)
+    else:
+        tent = ["        /\\", "       /  \\", "      / /\\ \\", "     / /  \\ \\", "    / /    \\ \\",
+                "   / /      \\ \\", "  /_/________\\_\\"]
+        L.clear(49, ground - 1, 60, ground - 1)
+        L.sprite(46, ground - 6, tent, "t")
+    # the fire on its logs
+    if small:
+        outer = [(-2, 1.6, 3.4, 9, .1), (0, 2.6, 5.2, 7, .55), (2, 1.5, 3.2, 11, .8)]
+        inner = [(0, 1.2, 2.6, 13, .3)]
+    else:
+        outer = [(-4, 2.6, 5.6, 9, .1), (0, 4.6, 9.2, 7, .55), (4, 2.6, 5.2, 11, .8)]
+        inner = [(-1, 2.4, 4.8, 13, .3), (2, 1.4, 3.2, 17, .7)]
+    base = ground - (2 if small else 3)
+    flames(L, f, cx, base, outer, "r")
+    flames(L, f, cx, base, inner, "y")
+    if small:
+        L.text(cx - 5, ground - 1, "(@)==><==(@)", "y")
+        L.text(cx - 6, ground, "oOo_oOOo_oOo_o", "d")
+    else:
+        L.text(cx - 8, ground - 2, "(@)==._      _.==(@)", "y")
+        L.text(cx - 8, ground - 1, "(@)=='  `==='  `==(@)", "y")
+        L.text(cx - 11, ground, "_oOo.oOOo_oOo_oOOo.oOo_", "d")
+    # sparks: each climbs once or twice a loop, swaying, and goes out near the top
+    rise = base - (3 if small else 5)
+    for i, (off, start, turns) in enumerate(
+            [(-1, 2, 2), (2, 17, 2), (0, 29, 1)] if small else
+            [(-3, 0, 2), (2, 7, 2), (-1, 13, 1), (4, 22, 2), (0, 31, 1), (-2, 35, 2)]):
+        a = ((f + start) * turns % FRAMES) / FRAMES
+        y = base - (3 if small else 6) - round(a * rise)
+        x = cx + off + round(wave(a * 1.5 + i / 5) * (1 + a))
+        if y >= 0 and a < .85 and L.ch[y, x] == " ":
+            L.put(x, y, "*" if a < .3 else "'" if a < .6 else ".", "y" if a < .55 else "r")
+    return L
+
+
+register("campfire", "Campfire", "Flickering flames and rising sparks by a tent.", campfire)
