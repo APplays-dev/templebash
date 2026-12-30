@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
@@ -5,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::files::{self, Listing};
 use crate::history::{History, Source};
+use crate::programs::{Program, Scanner, builtins};
 use crate::quote::quote;
 use crate::reader::{Loaded, Reader};
 use crate::session::now;
@@ -27,7 +29,10 @@ pub(crate) struct Answerer {
     shared: Arc<Shared>,
     reader: Reader,
     history: History,
-    history_checked: Instant,
+    /// When the reader was last asked about history and programs.
+    checked: Instant,
+    programs: Option<Vec<Program>>,
+    aliases: Vec<(String, String)>,
     folders: HashMap<PathBuf, Listing>,
     /// Until when the answer being made waits for reads.
     deadline: Instant,
@@ -46,6 +51,7 @@ impl Answerer {
         let theirs = Arc::clone(&shared);
         let reader = Reader::new(
             source,
+            Scanner::new(sources.path),
             Box::new(move |loaded| {
                 lock(&theirs.inbox).loaded.push(loaded);
                 theirs.arrived.notify_one();
@@ -55,7 +61,9 @@ impl Answerer {
             shared,
             reader,
             history,
-            history_checked: Instant::now(),
+            checked: Instant::now(),
+            programs: None,
+            aliases: sources.aliases,
             folders: HashMap::new(),
             deadline: Instant::now(),
             dialect: Dialect::of(sources.history_kind),
@@ -67,6 +75,7 @@ impl Answerer {
         for loaded in loaded {
             match loaded {
                 Loaded::History(history) => self.history = history,
+                Loaded::Programs(programs) => self.programs = Some(programs),
                 Loaded::Folder(folder, listing) => {
                     if self.folders.len() >= FOLDERS_HELD {
                         self.folders.clear();
@@ -111,9 +120,10 @@ impl Answerer {
 
     pub(crate) fn answer(&mut self, question: &Question) -> Answer {
         self.deadline = Instant::now() + PATIENCE;
-        if self.history_checked.elapsed() >= RECHECK {
-            self.history_checked = Instant::now();
+        if self.checked.elapsed() >= RECHECK {
+            self.checked = Instant::now();
             self.reader.history();
+            self.reader.programs();
         }
         self.history.sync();
         let cursor = question.line.floor_char_boundary(question.cursor);
@@ -173,13 +183,81 @@ impl Answerer {
         match context.place {
             Place::Comment => Vec::new(),
             Place::Command if pathlike => self.paths(typed, context, cwd, false),
-            Place::Command => Vec::new(),
+            Place::Command => self.commands(typed, context),
             Place::Redirect => self.paths(typed, context, cwd, false),
             Place::Argument => {
                 let folders_only = matches!(context.before[0].as_str(), "cd" | "pushd" | "rmdir");
                 self.paths(typed, context, cwd, folders_only)
             }
         }
+    }
+
+    /// Aliases, builtins and programs, those run most first.
+    fn commands(&mut self, typed: &str, context: &Context) -> Vec<Candidate> {
+        let word = &context.word;
+        if word.expands {
+            return Vec::new();
+        }
+        while self.programs.is_none() && self.receive() {}
+        let wanted = word.value.to_lowercase();
+        // The order here decides which of two same names is kept.
+        let aliases = self
+            .aliases
+            .iter()
+            .map(|(name, value)| (name.as_str(), ItemKind::Alias, Some(value.as_str()), None));
+        let builtins = builtins(self.dialect)
+            .map(|name| (name, ItemKind::Command, Some("shell builtin"), None));
+        let programs = self
+            .programs
+            .iter()
+            .flatten()
+            .map(|p| (p.name.as_str(), ItemKind::Command, None, Some(&p.path)));
+        let counts = self.history.command_counts();
+        let mut found: Vec<_> = aliases
+            .chain(builtins)
+            .chain(programs)
+            .filter_map(|(name, kind, about, path)| {
+                let lower = name.to_lowercase();
+                if !printable(name) || !lower.contains(&wanted) {
+                    return None;
+                }
+                let used = counts.get(name).copied().unwrap_or(0);
+                let order = (
+                    !lower.starts_with(&wanted),
+                    Reverse(used),
+                    kind != ItemKind::Alias,
+                );
+                Some((order, name, kind, about, path))
+            })
+            .collect();
+        found.sort_by_key(|&(order, name, ..)| (order, name.len(), name));
+        let replace = typed[word.start..].chars().count();
+        let mut names = HashSet::new();
+        found
+            .into_iter()
+            .filter(|&(_, name, ..)| names.insert(name))
+            .filter_map(|((inside, ..), name, kind, about, path)| {
+                let mut insert = quote(name, self.dialect, word.quote)?;
+                if self.dialect == Dialect::PowerShell && insert.starts_with(['\'', '"']) {
+                    insert.insert_str(0, "& ");
+                }
+                let mut detail = match (about, path) {
+                    (Some(about), _) => about.to_owned(),
+                    (None, Some(path)) => self.shown(path),
+                    (None, None) => String::new(),
+                };
+                detail.retain(|c| !c.is_control());
+                let item = Item {
+                    label: name.to_owned(),
+                    replace,
+                    insert,
+                    kind,
+                    detail,
+                };
+                Some((inside, item))
+            })
+            .take(ITEMS + 1)
+            .collect()
     }
 
     fn paths(

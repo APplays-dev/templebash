@@ -132,3 +132,52 @@ fn a_file_made_after_a_folder_was_listed_is_offered() {
         [("first", 0, ItemKind::File), ("second", 0, ItemKind::File)]
     );
 }
+
+/// A file that the system takes for a program.
+fn program(folder: &Path, name: &str) {
+    let file = if cfg!(windows) {
+        folder.join(format!("{name}.exe"))
+    } else {
+        folder.join(name)
+    };
+    fs::write(&file, "").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+#[test]
+fn the_first_word_offers_aliases_builtins_and_programs_the_used_ones_first() {
+    let (one, two) = (folder(&["exnotes.txt"]), folder(&[]));
+    program(one.path(), "exa");
+    program(one.path(), "echo");
+    program(two.path(), "exa");
+    program(two.path(), "hexdump");
+    let s = Session::new(Sources {
+        history_kind: HistoryKind::Bash,
+        path: Some(std::env::join_paths([one.path(), two.path()]).unwrap()),
+        aliases: vec![("exl".into(), "exa -l".into())],
+        ..Sources::default()
+    });
+    s.engine.ran("hexdump -C zz", None);
+    let answer = s.ask("sudo ex", None);
+    assert_eq!(
+        inserts(&answer),
+        [
+            ("exl", 2, ItemKind::Alias),
+            ("exa", 2, ItemKind::Command),
+            ("exec", 2, ItemKind::Command),
+            ("exit", 2, ItemKind::Command),
+            ("export", 2, ItemKind::Command),
+            ("hexdump", 2, ItemKind::Command),
+        ]
+    );
+    assert_eq!(answer.items[0].detail, "exa -l");
+    let exa = Path::new(&answer.items[1].detail);
+    assert_eq!(exa.parent(), Some(one.path()));
+    let echo = s.ask("ech", None);
+    assert_eq!(inserts(&echo), [("echo", 3, ItemKind::Command)]);
+    assert_eq!(echo.items[0].detail, "shell builtin");
+}

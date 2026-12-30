@@ -3,6 +3,7 @@
 mod answer;
 mod files;
 mod history;
+mod programs;
 mod quote;
 mod reader;
 mod session;

@@ -187,6 +187,18 @@ impl History {
         line.here = Some(here);
     }
 
+    /// How often each first word was run.
+    pub(crate) fn command_counts(&self) -> HashMap<&str, u32> {
+        let mut counts = HashMap::new();
+        for line in &self.lines {
+            if let Some(command) = line.text.split_whitespace().next() {
+                let count: &mut u32 = counts.entry(command).or_default();
+                *count = count.saturating_add(line.count());
+            }
+        }
+        counts
+    }
+
     /// The best lines that hold every typed word, those that start like
     /// `typed` first. Case does not count.
     pub(crate) fn matching(&self, typed: &str, cwd: Option<&Path>, limit: usize) -> Vec<&Line> {
