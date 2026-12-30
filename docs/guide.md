@@ -24,7 +24,16 @@ On Windows with WSL, you can run a WSL distribution instead. Pick it in [**Setti
 
 ## Start screen and text art
 
-The start screen shows in the first view of a new window. Fifteen templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
+The start screen shows in the first view of a new window. Nineteen templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
+
+Four of them fill a wide window with large pictures and boxes about your computer:
+
+| Template | How it is laid out |
+|---|---|
+| Panorama | A picture across the window, over a row of boxes. |
+| Control room | A picture over three boxes, and a column of readings beside them. |
+| Magazine | Pictures and boxes that change sides half way down. |
+| Gallery | Three pictures hung together, with their plaques. |
 
 A start screen has a wide, a medium and a small size, for windows and splits of different widths. Pick the size in **Layout** and edit it by itself. A size you have not edited follows the wide one. On Linux and macOS the start screen rearranges while you resize.
 
