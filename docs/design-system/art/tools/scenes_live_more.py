@@ -199,3 +199,72 @@ def night_train(W, H, f):
 
 
 register("night-train", "Night train", "A lit train crosses a bridge under the moon.", night_train)
+
+
+# ---------- windmill ----------
+def sails(L, f, hx, hy, long, wide):
+    """four sails that turn a quarter each half loop, so twice a loop they look as they began"""
+    turn = .42 + math.pi / 2 * (f % (FRAMES // 2)) / (FRAMES // 2)
+    arms = [(math.cos(turn + k * math.pi / 2), math.sin(turn + k * math.pi / 2)) for k in range(4)]
+    for y in range(L.H):
+        for x in range(L.W):
+            # in half rows, as lib.py counts: a column is one unit, a row two
+            du, dv = x - hx, (y - hy) * 2
+            for cos, sin in arms:
+                along, across = du * cos + dv * sin, dv * cos - du * sin
+                if 0 < along <= long and abs(across) <= max(.5 * abs(sin), abs(cos)):
+                    L.put(x, y, "▒", "t")
+                    break
+                if long * .28 <= along <= long and 0 < across <= wide:
+                    L.put(x, y, "░", "d")
+    L.put(hx, hy, "@", "a")
+
+
+def windmill(W, H, f):
+    """sails turning over a meadow, the grass and clouds stirring"""
+    L = Layer(W, H)
+    small = W < 50
+    hx, hy = (17, 4) if small else (34, 8)
+    ground = H - (2 if small else 3)
+    drift = round(wave(f / FRAMES) * (1 if small else 2))
+    if small:
+        L.sprite(2 + drift, 1, ["  .-.", "(___)_)"], "d")
+        L.sprite(26 - drift, 3, [" _.._", "(____)"], "f")
+    else:
+        L.sprite(5 + drift, 2, ["     .--.", "  .-(    ).", " (___.__)__)"], "d")
+        L.sprite(55 - drift, 4, ["    _ _", "  _( ` )_", " (__(_)__)"], "d")
+        L.sprite(61 + drift, 0, [" .-~~-.", "(______)"], "f")
+        ridge(L, lambda x: 16.6 - 1.8 * math.sin(x / 11 + 1), 0, W, "f")
+    # the tower: a cap and walls that widen to the ground
+    top = hy + 1
+    for y in range(top, ground):
+        half = (2 if small else 4) + (y - top) // (2 if small else 3)
+        L.clear(hx - half, y, hx + half, y)
+        step = y > top and (y - top) % (2 if small else 3) == 0
+        L.put(hx - half, y, "/" if step else "|", "t")
+        L.put(hx + half, y, "\\" if step else "|", "t")
+    if small:
+        L.text(hx - 2, hy, "/   \\", "r")
+        L.text(hx - 1, ground - 1, "|#|", "y")
+    else:
+        L.text(hx - 4, hy - 1, "_.---._", "r")
+        L.text(hx - 4, hy, "/     \\", "r")
+        L.text(hx - 3, top, "-------", "r")
+        L.text(hx - 1, top + 3, "[#]", "y")
+        L.text(hx - 2, ground - 3, " ___ ", "t")
+        L.text(hx - 2, ground - 2, "|   |", "t")
+        L.text(hx - 2, ground - 1, "|  .|", "t")
+    sails(L, f, hx, hy, 9.5 if small else 17, 3.2 if small else 5)
+    # the meadow: a breeze crosses the tufts twice a loop
+    for x in range(W):
+        L.put(x, ground, "_", "g")
+        for k, y in enumerate(range(ground + 1, H)):
+            if (x + k * 4) % 7 < 2:
+                bend = wave(2 * f / FRAMES - x / 22 - k / 5)
+                L.put(x, y, "/" if bend > .5 else "\\" if bend < -.5 else "|", "g")
+    for i, x in enumerate([4, 28] if small else [7, 19, 52, 64]):
+        L.put(x + (wave(2 * f / FRAMES - x / 18) > .45), ground - 1, "*", "ymry"[i])
+    return L
+
+
+register("windmill", "Windmill", "Turning sails over a meadow in the breeze.", windmill)
