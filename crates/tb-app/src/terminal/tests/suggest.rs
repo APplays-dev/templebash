@@ -407,6 +407,11 @@ fn nothing_is_offered_where_there_is_no_line_to_complete() {
     shell.window.terminal.paste("echo one\n: indi");
     shell.settle();
     shell.nothing_offered("india ink");
+    // The bash of macOS knows no bracketed paste, so templebash asks first.
+    if shell.window.terminal.ask.is_some() {
+        shell.key(Key::Escape);
+        assert!(shell.window.terminal.ask.is_none());
+    }
     shell
         .window
         .press(Key::Char('c'), Modifiers::CTRL, Some("\u{3}"));
