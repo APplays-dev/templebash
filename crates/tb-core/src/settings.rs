@@ -31,6 +31,7 @@ pub struct CursorSettings {
     pub speed: f32,
     /// No animation when the system asks for reduced motion.
     pub respect_reduced_motion: bool,
+    pub effect: CursorEffect,
 }
 
 impl Default for CursorSettings {
@@ -39,8 +40,21 @@ impl Default for CursorSettings {
             style: CursorStyle::default(),
             speed: 1.0,
             respect_reduced_motion: true,
+            effect: CursorEffect::default(),
         }
     }
+}
+
+/// What the cursor leaves behind when it moves. Any but `None` replaces glide and trail (BH-term-18).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CursorEffect {
+    None,
+    #[default]
+    Sweep,
+    Fire,
+    Ice,
+    Forest,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
