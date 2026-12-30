@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use tempfile::TempDir;
 
-use crate::ShellCommand;
+use crate::{ShellCommand, foreign};
 
 /// The user's files as bash reads them, then the marks around what they set.
 const BASHRC: &str = r#"
@@ -217,7 +217,7 @@ pub(crate) fn inject(command: &ShellCommand) -> Option<(ShellCommand, TempDir)> 
             .rev()
             .find(|(k, _)| k == "ZDOTDIR")
             .map(|(_, v)| v.clone())
-            .or_else(|| std::env::var_os("ZDOTDIR"))
+            .or_else(|| foreign::zdotdir(|name| std::env::var_os(name)))
             .unwrap_or_default();
         out.env.push(("TB_ZDOTDIR".into(), user));
         out.env.push(("ZDOTDIR".into(), dir.path().into()));

@@ -28,6 +28,8 @@ pub struct Setup<'a> {
     pub cols: u16,
     pub rows: u16,
     pub scrollback: usize,
+    /// Leaves `ZDOTDIR` as the test program has it.
+    pub inherit_zdotdir: bool,
 }
 
 impl Default for Setup<'_> {
@@ -39,6 +41,7 @@ impl Default for Setup<'_> {
             cols: 80,
             rows: 24,
             scrollback: 1000,
+            inherit_zdotdir: false,
         }
     }
 }
@@ -67,12 +70,14 @@ impl Shell {
         let under = |name: &str| home.path().join(name).into_os_string();
         let mut env = vec![
             ("HOME".into(), home.path().as_os_str().to_owned()),
-            ("ZDOTDIR".into(), "".into()),
             ("XDG_CONFIG_HOME".into(), under(".config")),
             ("XDG_DATA_HOME".into(), under(".local/share")),
             // Never the history of whoever runs the tests.
             ("HISTFILE".into(), under(".history")),
         ];
+        if !setup.inherit_zdotdir {
+            env.push(("ZDOTDIR".into(), "".into()));
+        }
         env.extend(setup.env.iter().map(|&(k, v)| (k.into(), v.into())));
         let command = ShellCommand {
             program: setup.program.into(),

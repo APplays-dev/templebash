@@ -18,6 +18,7 @@
 mod bundle;
 #[cfg(any(windows, test))]
 mod children;
+mod foreign;
 mod input;
 mod integration;
 mod limit;
