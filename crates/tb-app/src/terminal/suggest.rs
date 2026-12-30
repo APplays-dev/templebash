@@ -835,7 +835,7 @@ impl Terminal {
     }
 
     /// The ghost and the list of the view in front, once both are for its line as it stands.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(super) fn offered(&self) -> Option<(Option<String>, Vec<String>)> {
         let state = &self.tabs.active()?.suggest;
         let list = self.list_now().map(|_| state.items());
@@ -846,7 +846,7 @@ impl Terminal {
     }
 
     /// The view in front has read its history, or is reading it.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(super) fn has_engine(&self) -> bool {
         self.tabs
             .active()
