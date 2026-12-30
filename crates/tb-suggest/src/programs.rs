@@ -9,7 +9,7 @@ use crate::tokens::Dialect;
 use crate::{files, printable};
 
 /// Per folder, so a huge one cannot hold the thread for long.
-const ENTRY_LIMIT: usize = 5000;
+const ENTRY_LIMIT: usize = 20_000;
 
 #[derive(Clone)]
 pub(crate) struct Program {
