@@ -34,7 +34,8 @@ pub fn themes() -> &'static [Theme] {
 }
 
 /// The six of 0.5.0 (Art left, Art right, Above centred, Rounded box, Wide banner, Symbols and
-/// 3 boxes), then Three columns, Side note, Small card, Twin cards, Art below and Dashboard.
+/// 3 boxes), then Three columns, Side note, Small card, Twin cards, Art below and Dashboard, then the
+/// big ones: Big temple, Moon valley and Big wordmark.
 pub fn templates() -> &'static [Template] {
     static TEMPLATES: LazyLock<Vec<Template>> = LazyLock::new(builtin_templates::build);
     &TEMPLATES
@@ -253,7 +254,7 @@ fn build_themes() -> Vec<Theme> {
                     Rgb::hex(0xffffff),
                 ],
             },
-            template: TemplateId::new("art-below"),
+            template: TemplateId::new("side-left"),
             art: ArtId::new("forest-pine"),
             cursor: CursorStyle {
                 shape: CursorShape::Slanted,

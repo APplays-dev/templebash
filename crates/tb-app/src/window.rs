@@ -57,9 +57,19 @@ pub struct Window {
     pointer: Pointer,
     menu: MenuWindow,
     focused: bool,
+    /// Nothing of the window can be seen.
+    hidden: bool,
     title: String,
     /// When the renderer wants the next frame. `None` while nothing moves.
     pub redraw_at: Option<Instant>,
+    /// When moving art on the start screen shows its next frame.
+    pub play_at: Option<Instant>,
+}
+
+/// Whether what can move on the start screen does.
+pub fn start_motion(settings: &Settings, reduced_motion: bool) -> bool {
+    let still = reduced_motion && settings.cursor.respect_reduced_motion;
+    settings.start_motion && !still
 }
 
 pub fn style(settings: &Settings, reduced_motion: bool) -> RenderStyle {
@@ -162,6 +172,7 @@ impl Window {
         let mut terminal = Terminal::new(spawner, renderer.grid_size(), settings.shortcuts.clone());
         terminal.set_pane_style(settings.panes);
         terminal.set_theme(settings.theme.clone());
+        terminal.set_start_motion(start_motion(settings, reduced_motion));
         terminal.menu.set_own_themes(&settings.own_themes);
         window.request_redraw();
         let blur = can_blur(event_loop);
@@ -176,8 +187,10 @@ impl Window {
             pointer: Pointer::default(),
             menu: MenuWindow::default(),
             focused: true,
+            hidden: false,
             title: String::new(),
             redraw_at: None,
+            play_at: None,
         };
         opened.fit();
         Ok(opened)
@@ -298,6 +311,9 @@ impl Window {
             self.terminal.open_menu(self.cell_at(at));
         }
         self.read_plugin_job();
+        // Not behind Settings, nor in a window that nobody sees.
+        let seen = !self.hidden && !self.settings.is_open();
+        self.play_at = seen.then(|| self.terminal.play_start_screen(now)).flatten();
         self.terminal.settle_question()
     }
 
@@ -423,7 +439,12 @@ impl Window {
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.resize(self.window.inner_size(), scale_factor);
             }
-            WindowEvent::Occluded(false) => self.request_redraw(),
+            WindowEvent::Occluded(hidden) => {
+                self.hidden = hidden;
+                if !hidden {
+                    self.request_redraw();
+                }
+            }
             WindowEvent::Focused(focused) => {
                 self.focused = focused;
                 if !focused {

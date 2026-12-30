@@ -329,7 +329,8 @@ def ridge(L, fn, x0, x1, role="t", steep="/\\", style="ascii"):
 SIZES = {"small": (36, 12), "large": (80, 24), "full": (110, 32)}
 
 
-def write_piece(path, pid, name, theme, size, technique, techniques, layer, fallback=None, bg="any", note=""):
+def write_piece(path, pid, name, theme, size, technique, techniques, layer, fallback=None, bg="any", note="",
+                frame_ms=0, frames=()):
     lines, roles = layer.lines()
     # trim trailing control; keep exact width
     d = {
@@ -345,5 +346,11 @@ def write_piece(path, pid, name, theme, size, technique, techniques, layer, fall
         for k in ("lines", "roles"):
             f.write(f' "{k}": [\n')
             f.write(",\n".join("  " + json.dumps(s, ensure_ascii=False) for s in d[k]))
-            f.write("\n ]" + ("," if k == "lines" else "") + "\n")
+            f.write("\n ]" + ("," if k == "lines" or frames else "") + "\n")
+        if frames:
+            # one frame to a line: they are for the program, not for reading
+            grids = [dict(zip(("lines", "roles"), g.lines())) for g in frames]
+            f.write(f' "frame_ms": {frame_ms},\n "frames": [\n')
+            f.write(",\n".join("  " + json.dumps(g, ensure_ascii=False, separators=(",", ":")) for g in grids))
+            f.write("\n ]\n")
         f.write("}\n")

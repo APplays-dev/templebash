@@ -302,6 +302,8 @@ fn piece(picture: &RgbaImage, tones: &Tones, options: &Options, width: u16) -> T
         note: String::new(),
         lines,
         roles,
+        frame_ms: 0,
+        frames: Vec::new(),
     }
 }
 

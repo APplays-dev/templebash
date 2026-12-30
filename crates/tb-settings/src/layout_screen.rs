@@ -12,8 +12,8 @@ use tb_core::layout::{self, Area, Placed};
 use tb_core::settings::Settings;
 use tb_core::start::{self, Canvas, Screen, WIDE_REST};
 use tb_core::template::{
-    ArtSource, DESIGN_COLUMNS, Field, Fill, Layout, LayoutMode, MAX_PIECE_X, MAX_PIECE_Y, Piece,
-    PieceKind, SizeClass, Template,
+    Anchor, ArtSource, DESIGN_COLUMNS, Field, Fill, Layout, LayoutMode, MAX_PIECE_X, MAX_PIECE_Y,
+    Piece, PieceKind, SizeClass, Template,
 };
 use tb_core::theme::Theme;
 
@@ -90,8 +90,46 @@ pub fn area(template: &Template, settings: &Settings, columns: u16) -> Area {
     layout::area(arranged.layout, columns, cell_width(settings))
 }
 
+/// Where a frame of Settings keeps whether moving art may move in it.
+fn motion() -> egui::Id {
+    egui::Id::unique("start screen motion")
+}
+
+pub fn allow_motion(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|d| d.insert_temp(motion(), on));
+}
+
+/// The milliseconds to draw art at whose frames show for `frame_ms`, and asks for the next frame.
+/// 0 where motion is off or the art stands still.
+pub fn moment(ui: &egui::Ui, frame_ms: Option<u16>) -> u64 {
+    let on = ui.data(|d| d.get_temp(motion())).unwrap_or(false);
+    let Some(frame) = frame_ms.filter(|_| on) else {
+        return 0;
+    };
+    let next = std::time::Duration::from_millis(frame.into());
+    ui.ctx().request_repaint_after(next);
+    (ui.input(|i| i.time) * 1000.0) as u64
+}
+
+/// [`compose_at`] for the frame that moving art shows now.
+pub fn compose_now(
+    ui: &egui::Ui,
+    template: &Template,
+    settings: &Settings,
+    columns: u16,
+) -> Canvas {
+    let theme_art = &themes::current(settings).art;
+    let pace = start::pace(template, theme_art, &settings.own_art);
+    compose_at(template, settings, columns, moment(ui, pace))
+}
+
+/// The start screen at `columns` with moving art at its first frame.
+fn compose(template: &Template, settings: &Settings, columns: u16) -> Canvas {
+    compose_at(template, settings, columns, 0)
+}
+
 /// The start screen at `columns`, in a view tall enough that no art gives way.
-pub fn compose(template: &Template, settings: &Settings, columns: u16) -> Canvas {
+fn compose_at(template: &Template, settings: &Settings, columns: u16, time_ms: u64) -> Canvas {
     start::compose(&Screen {
         template,
         columns,
@@ -100,6 +138,7 @@ pub fn compose(template: &Template, settings: &Settings, columns: u16) -> Canvas
         theme_art: &themes::current(settings).art,
         own_art: &settings.own_art,
         values: &sample_values(),
+        time_ms,
     })
 }
 
@@ -124,11 +163,13 @@ pub fn art_of<'a>(settings: &'a Settings, source: &ArtSource) -> Option<&'a Text
 /// The room a piece takes when `width` columns are offered to it, as `compose` sizes it.
 fn size(piece: &Piece, settings: &Settings, width: u16) -> Option<GridSize> {
     match &piece.kind {
-        PieceKind::Art { source, .. } => {
-            let mut art = art_of(settings, source)?;
+        PieceKind::Art { source, crop, .. } => {
+            let whole = art_of(settings, source)?;
+            let mut art = whole;
             for _ in 0..8 {
-                if art.columns <= width {
-                    return Some(GridSize::new(art.columns, art.rows));
+                let part = whole.crop_in(*crop, art).of(art.cells());
+                if part.cols <= width {
+                    return Some(part);
                 }
                 art = find_art(settings, art.fallback.as_ref()?)?;
             }
@@ -141,6 +182,7 @@ fn size(piece: &Piece, settings: &Settings, width: u16) -> Option<GridSize> {
                 String::new(),
                 Layout {
                     mode: LayoutMode::Responsive,
+                    anchor: Anchor::Spread,
                     stack_when_small: false,
                     ..Layout::default()
                 },
@@ -203,6 +245,10 @@ pub fn settle(
     row: u16,
 ) -> Piece {
     let area = area(template, settings, columns);
+    // In one column the place is not the piece's to say.
+    if area.stacked {
+        return piece.clone();
+    }
     let design = SizeClass::of(columns).design_columns();
     let relative = u32::from(col.saturating_sub(area.left));
     let guess =

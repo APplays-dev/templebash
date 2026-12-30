@@ -33,6 +33,7 @@ fn the_largest_positions_and_sizes_do_not_overflow() {
                 theme_art: &art,
                 own_art: &[],
                 values: &HashMap::new(),
+                time_ms: 0,
             });
         }
     }

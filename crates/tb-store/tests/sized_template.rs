@@ -24,7 +24,7 @@ fn an_own_size_is_loaded_and_saved() {
     own["layout"]["mode"] = json!("responsive");
     own["layout"].as_object_mut().unwrap().remove("wide_mode");
     own["medium"] = json!({ "layout": own["layout"], "pieces": own["pieces"] });
-    own["layout"]["mode"] = json!("by_size");
+    own["layout"]["mode"] = json!("anchored");
     own["layout"]["wide_mode"] = json!("responsive");
     let sized = own.clone();
     fs::write(&path, file.to_string()).unwrap();

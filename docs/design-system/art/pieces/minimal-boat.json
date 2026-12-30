@@ -1,0 +1,27 @@
+{
+ "id": "minimal-boat",
+ "name": "Paper boat",
+ "theme": "neutral",
+ "size": "small",
+ "technique": "line-drawing",
+ "techniques": ["line-drawing"],
+ "bg": "any",
+ "columns": 14,
+ "rows": 5,
+ "fallback": null,
+ "note": "Minimal. A folded boat on two lines of water.",
+ "lines": [
+  "      ╱╲      ",
+  "     ╱  ╲     ",
+  " ╲‾‾╱‾‾‾‾╲‾‾╱ ",
+  "  ╲________╱  ",
+  "~  ~~~  ~~  ~~"
+ ],
+ "roles": [
+  "......tt......",
+  ".....t..t.....",
+  ".tttttttttttt.",
+  "..tttttttttt..",
+  "a..aaa..aa..aa"
+ ]
+}

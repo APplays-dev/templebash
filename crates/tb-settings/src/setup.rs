@@ -509,7 +509,7 @@ fn preview(ui: &mut Ui, settings: &Settings, template: &Template) {
     let theme = themes::current(settings);
     let width = (ui.available_width() - 16.0) / f32::from(DESIGN_COLUMNS);
     let (_, height) = screen::font(ui.painter(), width);
-    let canvas = screen::compose(template, settings, DESIGN_COLUMNS);
+    let canvas = screen::compose_now(ui, template, settings, DESIGN_COLUMNS);
     let rows = canvas.rows().len().max(4) as f32;
     let size = Vec2::new(ui.available_width(), rows * height + 16.0);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());

@@ -4,9 +4,12 @@ use egui::{Sense, Stroke, StrokeKind, Ui, vec2};
 use tb_core::art::{self, ArtSize, TextArt};
 use tb_core::id::{ArtId, TemplateId};
 use tb_core::settings::Settings;
-use tb_core::template::{ArtColor, ArtSource, Charset, Layout, Piece, PieceKind, Template};
+use tb_core::template::{
+    Anchor, ArtColor, ArtSource, Charset, Crop, Layout, Piece, PieceKind, Template,
+};
 
-use crate::kit::{self, color};
+use crate::art_filter::Filter;
+use crate::kit::{self, Typing, color};
 use crate::{layout_screen as screen, themes};
 
 /// The name of a library subject: the id of a piece without the size it ends with.
@@ -71,6 +74,7 @@ pub fn drawing(ui: &mut Ui, settings: &Settings, art: &TextArt) {
         String::new(),
         Layout {
             stack_when_small: false,
+            anchor: Anchor::Spread,
             ..Layout::default()
         },
         vec![Piece {
@@ -84,10 +88,11 @@ pub fn drawing(ui: &mut Ui, settings: &Settings, art: &TextArt) {
                 source: ArtSource::Piece(art.id.clone()),
                 charset: Charset::Ascii,
                 color: ArtColor::Theme,
+                crop: Crop::default(),
             },
         }],
     );
-    let canvas = screen::compose(&alone, settings, art.columns);
+    let canvas = screen::compose_now(ui, &alone, settings, art.columns);
     let width = ((ui.available_width() - 16.0) / f32::from(art.columns)).clamp(1.5, 5.0);
     let (_, height) = screen::font(ui.painter(), width);
     let size = vec2(ui.available_width(), f32::from(art.rows) * height + 12.0);
@@ -107,9 +112,26 @@ pub fn drawing(ui: &mut Ui, settings: &Settings, art: &TextArt) {
     screen::paint(&painter, at, &canvas, vec2(width, height), theme);
 }
 
-/// The art to use instead of `source`, when another one was picked.
-pub fn art_picker(ui: &mut Ui, settings: &Settings, source: &ArtSource) -> Option<ArtSource> {
+/// The art to use instead of `source`, when another one was picked. `filter` narrows the list.
+pub fn art_picker(
+    ui: &mut Ui,
+    settings: &Settings,
+    source: &ArtSource,
+    filter: &mut Filter,
+    typing: &mut Typing,
+) -> Option<ArtSource> {
     let mut picked = None;
+    filter.show_small(ui, typing);
+    let all = screen::all_art(settings).count();
+    let found: Vec<&TextArt> = screen::all_art(settings)
+        .filter(|art| filter.takes(art))
+        .collect();
+    let count = match found.len() {
+        0 => "No picture matches.".to_owned(),
+        some if some == all => format!("{all} pictures"),
+        some => format!("{some} of {all} pictures"),
+    };
+    kit::hint(ui, &count);
     // A third of the window, from six rows to twelve. The minimum is set too: inside the page's
     // own scroll area the list otherwise keeps only egui's least height, two and a half rows.
     let height = (ui.ctx().content_rect().height() / 3.0).clamp(160.0, 320.0);
@@ -128,13 +150,14 @@ pub fn art_picker(ui: &mut Ui, settings: &Settings, source: &ArtSource) -> Optio
                 }
             };
             entry(ui, ArtSource::Theme, "Follow the theme".into());
-            for art in screen::all_art(settings) {
+            for art in found {
                 let label = format!(
-                    "{} ({}, {}×{})",
+                    "{} ({}, {}×{}{})",
                     art.name,
                     size_name(art.size),
                     art.columns,
-                    art.rows
+                    art.rows,
+                    if art.moves() { ", moving" } else { "" }
                 );
                 entry(ui, ArtSource::Piece(art.id.clone()), label);
             }

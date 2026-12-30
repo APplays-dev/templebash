@@ -87,6 +87,8 @@ fn cell(from: &TermCell, colors: &Colors) -> Cell {
         ch: if from.c.is_control() { ' ' } else { from.c },
         combining: from
             .zerowidth()
+            // A cell with a link has a list that is empty.
+            .filter(|marks| !marks.is_empty())
             .map(|z| z.iter().collect::<String>().into()),
         fg: color(from.fg, colors),
         bg: color(from.bg, colors),

@@ -102,6 +102,8 @@ pub struct Settings {
     pub font_size: u16,
     pub cursor: CursorSettings,
     pub start_screen: bool,
+    /// Art that can move does, unless the system asks for less motion.
+    pub start_motion: bool,
     pub window: WindowSettings,
     pub panes: PaneStyle,
     pub shell: ShellChoice,
@@ -123,6 +125,7 @@ impl Default for Settings {
             font_size: 14,
             cursor: CursorSettings::default(),
             start_screen: true,
+            start_motion: true,
             window: WindowSettings::default(),
             panes: PaneStyle::default(),
             shell: ShellChoice::Default,

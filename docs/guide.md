@@ -24,15 +24,21 @@ On Windows with WSL, you can run a WSL distribution instead. Pick it in [**Setti
 
 ## Start screen and text art
 
-The start screen shows in the first view of a new window. Twelve templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
+The start screen shows in the first view of a new window. Fifteen templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
 
 A start screen has a wide, a medium and a small size, for windows and splits of different widths. Pick the size in **Layout** and edit it by itself. A size you have not edited follows the wide one. On Linux and macOS the start screen rearranges while you resize.
+
+The built-in templates stand at the left edge of the window. In **Layout**, **In a wide window** puts a start screen at the left, in the middle, or spreads it out.
+
+To crop a picture, select it in **Layout** and turn on **Crop the picture**. Drag an edge to cut it, or drag the picture to choose the part that shows. **Show the whole picture** brings it all back.
 
 <p align="center">
   <img src="images/layout-editor.png" width="800" alt="The Layout page of Settings with the start screen as pieces you can drag, the temple art selected">
 </p>
 
-The **Text art** page has a library of pieces, and turns your own SVG, PNG, JPEG, WebP, GIF or BMP images into characters.
+The **Text art** page has a library of pieces, and turns your own SVG, PNG, JPEG, WebP, GIF or BMP images into characters. Search it by name, or filter it by kind, size and theme.
+
+Aquarium, Rainy city and Lighthouse move. They stand still when your system asks for less motion, and **Let moving text art move** in **Layout** turns the movement off.
 
 ## Five themes
 

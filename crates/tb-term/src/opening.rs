@@ -56,6 +56,10 @@ pub(crate) struct Opening {
     compose: Compose,
     /// The lines of the block as last drawn. Another text in their place is not ours.
     drawn: Vec<String>,
+    /// What it was last composed for.
+    space: Space,
+    /// Colours that [`View::recolor_opening`] has changed since it was composed.
+    recolored: Vec<(Rgb, Rgb)>,
     /// A command has run.
     ran: bool,
     /// The shell marks the start of its commands, so that a marked prompt means that none runs.
@@ -83,7 +87,8 @@ impl View {
     /// move under it. [`Self::recolor_opening`] still works there.
     pub fn open_with(&mut self, compose: impl FnMut(Space) -> Vec<u8> + Send + 'static) {
         let mut compose: Compose = Box::new(compose);
-        let bytes = compose(self.size().into());
+        let space = self.size().into();
+        let bytes = compose(space);
         self.feed_output(&bytes);
         let grid = self.term.grid_mut();
         let top = -(grid.history_size() as i32);
@@ -94,6 +99,8 @@ impl View {
         self.opening = Some(Opening {
             compose,
             drawn: block_text(grid, rows),
+            space,
+            recolored: Vec::new(),
             ran: false,
             marks_commands: false,
             owed: false,
@@ -118,24 +125,72 @@ impl View {
                 continue;
             }
             for col in 0..grid.columns() {
-                let cell = &mut grid[Line(line)][Column(col)];
-                let Color::Spec(spec) = cell.fg else {
-                    continue;
-                };
-                let was = Rgb {
-                    r: spec.r,
-                    g: spec.g,
-                    b: spec.b,
-                };
-                if let Some(&(_, to)) = colors.iter().find(|(from, _)| *from == was) {
-                    cell.fg = Color::Spec(vte::ansi::Rgb {
-                        r: to.r,
-                        g: to.g,
-                        b: to.b,
-                    });
+                recolor(&mut grid[Line(line)][Column(col)], colors);
+            }
+        }
+        if let Some(opening) = &mut self.opening {
+            // The block's own colours stay the ones it is composed in.
+            for (_, now) in &mut opening.recolored {
+                if let Some(&(_, to)) = colors.iter().find(|(from, _)| from == now) {
+                    *now = to;
+                }
+            }
+            for &(from, to) in colors {
+                if !opening.recolored.iter().any(|(own, _)| *own == from) {
+                    opening.recolored.push((from, to));
                 }
             }
         }
+    }
+
+    /// Composes the block again for the space it has and puts what changed where it stands: the
+    /// next frame of moving art. No row moves and the cursor stays, so a running program, ConPTY and
+    /// the line being typed are not touched; a selection stays too.
+    ///
+    /// `None` when there is no whole block in sight to play. Else whether anything changed.
+    pub fn play_opening(&mut self) -> Option<bool> {
+        let opening = self.opening.as_mut()?;
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return None;
+        }
+        let grid = self.term.grid_mut();
+        let rows = opening.drawn.len();
+        let columns = usize::from(opening.space.size.cols);
+        let first_in_sight = grid.history_size() - grid.display_offset();
+        // Rows that reflow wrapped are more than were drawn.
+        if rows <= first_in_sight
+            || grid.columns() < columns
+            || block_rows(grid) != rows
+            || block_text(grid, rows) != opening.drawn
+        {
+            return None;
+        }
+        let block = render(&(opening.compose)(opening.space), opening.space.size);
+        if block.len() > rows {
+            return Some(false);
+        }
+        let blank = Row::new(columns);
+        let mut changed = false;
+        let top = -(grid.history_size() as i32);
+        for (at, line) in (top..).take(rows).enumerate() {
+            let new = block.get(at).unwrap_or(&blank);
+            for col in (0..columns).map(Column) {
+                let mut cell = new[col].clone();
+                recolor(&mut cell, &opening.recolored);
+                let old = &mut grid[Line(line)][col];
+                if col.0 == 0 {
+                    cell.set_hyperlink(old.hyperlink());
+                }
+                if *old != cell {
+                    *old = cell;
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            opening.drawn = block_text(grid, rows);
+        }
+        Some(changed)
     }
 
     /// True while no command has run since the view opened with its block, and the block is whole.
@@ -151,6 +206,7 @@ impl View {
         }
         if let Some(opening) = &mut self.opening {
             opening.compose = Box::new(compose);
+            opening.recolored.clear();
             opening.owed = true;
         }
         if let Some(rows) = self.find_opening() {
@@ -307,6 +363,7 @@ impl View {
             return false;
         }
         opening.drawn = text;
+        opening.space = space;
         let drop_copies = reason == Reason::Settled && !opening.ran;
 
         if free {
@@ -402,6 +459,25 @@ fn render(bytes: &[u8], size: GridSize) -> Vec<Row<Cell>> {
     (-(grid.history_size() as i32)..grid.cursor.point.line.0)
         .map(|line| grid[Line(line)].clone())
         .collect()
+}
+
+/// Gives a cell in a fixed colour another one: each `(from, to)`.
+fn recolor(cell: &mut Cell, colors: &[(Rgb, Rgb)]) {
+    let Color::Spec(spec) = cell.fg else {
+        return;
+    };
+    let was = Rgb {
+        r: spec.r,
+        g: spec.g,
+        b: spec.b,
+    };
+    if let Some(&(_, to)) = colors.iter().find(|(from, _)| *from == was) {
+        cell.fg = Color::Spec(vte::ansi::Rgb {
+            r: to.r,
+            g: to.g,
+            b: to.b,
+        });
+    }
 }
 
 /// Empties the first `rows` rows and leaves their tags.

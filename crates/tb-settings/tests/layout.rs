@@ -7,8 +7,8 @@ use tb_core::id::{ArtId, PieceId, TemplateId};
 use tb_core::settings::Settings;
 use tb_core::start::{self, Screen};
 use tb_core::template::{
-    ArtColor, ArtSource, BoxLine, Charset, Layout, LineValue, Piece, PieceKind, SizeClass,
-    Template, TextBox,
+    Anchor, ArtColor, ArtSource, BoxLine, Charset, Crop, Layout, LineValue, Piece, PieceKind,
+    SizeClass, Template, TextBox,
 };
 use tb_settings::egui::{self, Event, PointerButton, Pos2, RawInput, Rect, vec2};
 use tb_settings::{History, Request, Section, SettingsUi};
@@ -25,6 +25,7 @@ fn art(id: &str, x: u16, y: u16, width: u16, height: u16) -> Piece {
             source: ArtSource::Piece(ArtId::new(id)),
             charset: Charset::Ascii,
             color: ArtColor::Theme,
+            crop: Crop::default(),
         },
     }
 }
@@ -51,7 +52,11 @@ fn with(pieces: Vec<Piece>) -> Settings {
     let template = Template {
         id: TemplateId::new("mine"),
         name: "Mine".into(),
-        layout: Layout::default(),
+        // The one that centres art that stands near the middle.
+        layout: Layout {
+            anchor: Anchor::Spread,
+            ..Layout::default()
+        },
         pieces,
         medium: None,
         small: None,
@@ -153,6 +158,7 @@ fn drawn(settings: &Settings, first_row: usize, chars: impl Fn(char) -> bool) ->
         template: &settings.own_templates[0],
         columns: 112,
         rows: u16::MAX,
+        time_ms: 0,
         cell_width: 8.4,
         theme_art: &ArtId::new("midnight-moon"),
         own_art: &[],

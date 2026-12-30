@@ -9,7 +9,7 @@ use crate::geom::GridSize;
 use crate::id::ArtId;
 use crate::layout::{self, Placed};
 use crate::template::{
-    ArtColor, ArtSource, Field, Fill, LineStyle, LineValue, Piece, PieceKind, SizeClass,
+    ArtColor, ArtSource, Crop, Field, Fill, LineStyle, LineValue, Piece, PieceKind, SizeClass,
     StackAlign, Template, TextAlign, TextBox,
 };
 
@@ -145,6 +145,8 @@ pub struct Screen<'a> {
     /// A field without a value is left out. [`Field::App`] takes the version, and
     /// [`Field::ColorDots`] needs none.
     pub values: &'a HashMap<Field, String>,
+    /// Milliseconds that moving art has been running. 0 shows its first frame.
+    pub time_ms: u64,
 }
 
 impl Screen<'_> {
@@ -155,14 +157,24 @@ impl Screen<'_> {
             .find(|a| &a.id == id)
     }
 
-    /// `id`, or the first of its smaller versions that is `width` columns or less and leaves the
-    /// prompt and the line before it on the screen (BR-start-03, BR-start-09).
-    fn fitting(&self, id: &ArtId, width: u16) -> Option<&TextArt> {
+    /// `id`, or the first of its smaller versions of which the part that `crop` leaves is `width`
+    /// columns or less and leaves the prompt and the line before it on the screen (BR-start-03,
+    /// BR-start-09). `crop` is that of `whole`; the one returned is that of the piece found.
+    fn fitting(
+        &self,
+        id: &ArtId,
+        whole: &ArtId,
+        crop: Crop,
+        width: u16,
+    ) -> Option<(&TextArt, Crop)> {
+        let whole = self.art(whole)?;
         let mut art = self.art(id)?;
         // A bounded walk, so that two pieces that name each other cannot loop.
         for _ in 0..8 {
-            if art.columns <= width && art.rows.saturating_add(2) <= self.rows {
-                return Some(art);
+            let crop = whole.crop_in(crop, art);
+            let part = crop.of(art.cells());
+            if part.cols <= width && part.rows.saturating_add(2) <= self.rows {
+                return Some((art, crop));
             }
             art = self.art(art.fallback.as_ref()?)?;
         }
@@ -170,8 +182,35 @@ impl Screen<'_> {
     }
 }
 
-/// The start screen. It is never wider than the window, and no piece is cut: art that is wider or
-/// taller than the view is replaced by its smaller version, or left out.
+/// How long the quickest moving art of `template` shows a frame, in milliseconds, its smaller
+/// versions and every size of the template counted. `None` when nothing in it moves.
+pub fn pace(template: &Template, theme_art: &ArtId, own_art: &[TextArt]) -> Option<u16> {
+    let find = |id: &ArtId| own_art.iter().chain(art::library()).find(|a| &a.id == id);
+    let own = [&template.medium, &template.small];
+    let pieces = own.into_iter().flatten().flat_map(|own| &own.pieces);
+    let shown = pieces
+        .chain(&template.pieces)
+        .filter_map(|piece| match &piece.kind {
+            PieceKind::Art { source, .. } if piece.visible => find(match source {
+                ArtSource::Theme => theme_art,
+                ArtSource::Piece(id) => id,
+            }),
+            _ => None,
+        });
+    shown
+        .flat_map(|art| {
+            let smaller = |a: &&TextArt| a.fallback.as_ref().and_then(find);
+            // Bounded, for two pieces that name each other.
+            std::iter::successors(Some(art), smaller).take(8)
+        })
+        .filter(|art| art.moves())
+        .map(|art| art.frame_ms)
+        .min()
+}
+
+/// The start screen. It is never wider than the window, and no piece is cut more than the user
+/// cropped it: art that is wider or taller than the view is replaced by its smaller version, or left
+/// out.
 pub fn compose(screen: &Screen<'_>) -> Canvas {
     let mut smaller = HashMap::new();
     loop {
@@ -203,17 +242,23 @@ fn draw(screen: &Screen<'_>, smaller: &HashMap<ArtId, ArtId>) -> (Canvas, Vec<Ar
         screen.cell_width,
         |piece, width| {
             let block = match &piece.kind {
-                PieceKind::Art { source, color, .. } => {
-                    let mut id = match source {
+                PieceKind::Art {
+                    source,
+                    color,
+                    crop,
+                    ..
+                } => {
+                    let whole = match source {
                         ArtSource::Theme => screen.theme_art,
                         ArtSource::Piece(id) => id,
                     };
+                    let mut id = whole;
                     for _ in 0..8 {
                         id = smaller.get(id).unwrap_or(id);
                     }
-                    let art = screen.fitting(id, width)?;
+                    let (art, crop) = screen.fitting(id, whole, *crop, width)?;
                     used.push(art.id.clone());
-                    picture(art, *color)
+                    picture(art, *color, crop, screen.time_ms)
                 }
                 PieceKind::Text(text) => {
                     let centred = area.stacked
@@ -241,31 +286,31 @@ fn draw(screen: &Screen<'_>, smaller: &HashMap<ArtId, ArtId>) -> (Canvas, Vec<Ar
     (canvas, used)
 }
 
-fn picture(art: &TextArt, color: ArtColor) -> Canvas {
-    let mut canvas = Canvas::new(art.columns);
-    for (row, (line, roles)) in art.lines.iter().zip(&art.roles).enumerate() {
-        for (col, (ch, code)) in line.chars().zip(roles.chars()).enumerate() {
-            let col = col as u16;
-            if col >= art.columns || ch.is_control() || ch == ' ' {
+/// The part of `art` that `crop` leaves, at `ms` milliseconds.
+fn picture(art: &TextArt, color: ArtColor, crop: Crop, ms: u64) -> Canvas {
+    let size = crop.of(art.cells());
+    let mut canvas = Canvas::new(size.cols);
+    // Blank rows count too: the piece is that tall.
+    let blank = vec![Cell::BLANK; usize::from(size.cols)];
+    canvas.rows.resize(usize::from(size.rows), blank);
+    let (lines, roles) = art.at(ms);
+    let lines = lines.iter().zip(roles).skip(usize::from(crop.top));
+    for (row, (line, roles)) in canvas.rows.iter_mut().zip(lines) {
+        let cells = line.chars().zip(roles.chars());
+        for (cell, (ch, code)) in row.iter_mut().zip(cells.skip(usize::from(crop.left))) {
+            if ch.is_control() || ch == ' ' {
                 continue;
             }
             let role = match color {
                 ArtColor::Theme => ColorRole::from_art_code(code).unwrap_or(ColorRole::Text),
                 ArtColor::Role(role) => role,
             };
-            let ink = Cell {
+            *cell = Cell {
                 ch,
                 role,
                 ..Cell::BLANK
             };
-            canvas.set(col, row as u16, ink);
         }
-    }
-    // Rows that are blank at the end still count: the piece is `rows` tall.
-    while canvas.rows.len() < usize::from(art.rows) {
-        canvas
-            .rows
-            .push(vec![Cell::BLANK; usize::from(art.columns)]);
     }
     canvas
 }

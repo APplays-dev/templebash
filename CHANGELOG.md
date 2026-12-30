@@ -2,6 +2,26 @@
 
 0.4.0 is the first version you can download. Versions 0.1.0 to 0.3.0 are steps on the way to it and were not released.
 
+## 0.7.0 (pre-release)
+
+### Added
+
+- Crop text art and your own pictures. In Settings, Layout, turn on Crop the picture, then drag an edge to cut it or drag the picture to choose the part that shows.
+- Three start screen templates with large text art: Big temple, Moon valley and Big wordmark.
+- Three pieces of text art that move: Aquarium, Rainy city and Lighthouse. They stand still when your system asks for less motion, and you can turn the movement off in Settings, Layout.
+- Three minimal pieces of text art: Cup of tea, Paper boat and Two peaks.
+- Search the text art, and filter it by kind, size and theme, on the Text art page and in Layout.
+- Choose where a start screen stands in a wide window: at the left, in the middle, or spread out.
+
+### Changed
+
+- The built-in templates stay at the left edge in a window of any width, with the text art first and the boxes after it. Art right and Art below keep their order. Templates of your own stay as they were.
+- The Forest theme starts with the Art left template.
+
+### Fixed
+
+- Shaded blocks in the first column of the start screen looked different from the ones beside them.
+
 ## 0.6.0 (pre-release)
 
 ### Added

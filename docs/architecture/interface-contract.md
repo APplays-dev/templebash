@@ -48,13 +48,13 @@ Dependencies: every library depends on `tb-core` only (of ours). `tb-app` depend
 | `input` | `Key`, `Modifiers`, `KeyEvent`, `MouseEvent`, `MouseKind`, `MouseButton`, `CellSide`, `COMMAND` (Cmd on macOS, else Ctrl) |
 | `action` | `Action`, `Direction`, `KeyChord`, `Shortcut`, `default_shortcuts()` (Ctrl+Shift on Linux and Windows, Cmd on macOS; bash keeps its Alt keys, BR-term-16) |
 | `theme` | `Theme`, `ThemeColors` (with `ansi: [Rgb; 16]`, `role()`), `CursorStyle`, `CursorShape` |
-| `template` | `Template`, `SizeClass`, `Arrangement`, `Arranged` (0.6.0, "Sizes" below), `Layout`, `LayoutMode`, `Piece`, `PieceKind`, `TextBox`, `BoxLine`, `Field`, `LineStyle`, `Fill`, limits (`MAX_PIECE_*`, `MIN_LAYOUT_WIDTH_PX`, `MAX_LAYOUT_WIDTH_PX`) |
+| `template` | `Template`, `SizeClass`, `Arrangement`, `Arranged` (0.6.0, "Sizes" below), `Layout`, `Anchor` and `Crop` (0.7.0), `LayoutMode`, `Piece`, `PieceKind`, `TextBox`, `BoxLine`, `Field`, `LineStyle`, `Fill`, limits (`MAX_PIECE_*`, `MIN_LAYOUT_WIDTH_PX`, `MAX_LAYOUT_WIDTH_PX`) |
 | `art` | `TextArt`, the JSON of `docs/design-system/art`, unknown keys rejected; `library()` is the pieces built into the program; `MIN_PICTURE_WIDTH`, `MAX_PICTURE_WIDTH`, `MAX_PICTURE_NAME` |
 | `settings` | `Settings` (serde, missing keys take defaults), `CursorSettings`, `WindowSettings`, `PaneStyle`, `ShellChoice`; limits `MIN_FONT_SIZE`, `MAX_FONT_SIZE`, `MIN_CURSOR_SPEED`, `MAX_CURSOR_SPEED`, `MAX_BLUR` |
 | `change` | `Change`, `ThemeEdit`, `TemplateEdit`, `SizeEdit` (0.6.0), `ColorSlot` |
 | `builtin` | `themes()`, `templates()`; `DEFAULT_THEME`, `DEFAULT_TEMPLATE`, `default_theme()`, `default_template()` (new settings, and what stands in for one that is gone) |
 | `layout` | `arrange(&Template, columns) -> Vec<Placed>`, `area(&Layout, columns, cell_width) -> Area`, `place(&Template, columns, cell_width, size) -> Vec<Placed>`, `settled(&Template, SizeClass) -> Arrangement` (0.6.0) |
-| `start` | `compose(&Screen) -> Canvas`: the start screen as cells with colour roles |
+| `start` | `compose(&Screen) -> Canvas`: the start screen as cells with colour roles, moving art at `Screen::time_ms`; `pace(&Template, theme_art, own_art) -> Option<u16>`: how long a frame shows, `None` when nothing moves |
 
 ### Grid snapshot
 
@@ -112,6 +112,8 @@ File form, by `#[serde(from, into)]` on a private file struct in `template.rs`:
   `small` hold `{layout, pieces}`. 0.4.0 to 0.5.0 do not know that mode, so they skip only this template,
   show center-top for it and write it back untouched (`tb-store/src/newer.rs`,
   `tests/newer_template.rs`). `"stacked"` has the same effect. `SETTINGS_VERSION` stays.
+- 0.7.0: with an `anchor` other than spread, or a `crop`, in any size, `layout.mode` is `"anchored"` in the
+  same way, so 0.6.0 and older leave the template alone. A layout without `anchor` spreads out, as it always did.
 - Reading takes `medium` and `small` also without `"by_size"`; `"by_size"` without `wide_mode` is responsive.
 
 Rejected: three whole templates per size under one id (three places for the name); only differences from the
@@ -131,6 +133,8 @@ view.paste(&str) -> Result<(), TermError>
 view.open_with(compose), reopen_with(compose), has_opening()   // start screen; has_opening: no command has run
 compose: FnMut(Space) -> Vec<u8>;  Space { size: GridSize, rows: u16 }   // 0.6.0: rows is the most it may take
 view.recolor_opening(&[(Rgb, Rgb)])              // its fixed colours, where it stands
+view.play_opening() -> Option<bool>              // 0.7.0: the next frame, composed for the space it has and put
+                                                 // where it stands; None: no whole block in sight
 view.feed_output(&[u8])                          // start screen; the shell does not see it
 view.has_program_output()                        // the program has printed something to see
 view.resize(GridSize), scroll(i32), scroll_to_bottom(), selection_text(), clear_selection()
@@ -615,6 +619,8 @@ masks (a value under an unknown key would show).
 0.6.0 has 12 built-in templates: the six of 0.5.0 with the same ids and wide size, and six new ones, five of
 them the new defaults of the five themes. Each has a medium and a small size made by hand. `DEFAULT_TEMPLATE` is the
 new one of Midnight. A template the user has selected stays selected.
+0.7.0 has 15: `big-temple`, `moon-valley` and `big-wordmark` are new, every one is anchored at the left,
+and Forest starts with `side-left` (BR-start-19).
 
 The preview names drawn shapes as theme art; the app uses the small library piece of each:
 `daylight-sun`, `midnight-moon`, `organic-leaf`, `mars-planet`, `forest-pine`, and `temple-small`

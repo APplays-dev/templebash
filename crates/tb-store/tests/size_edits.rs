@@ -11,7 +11,7 @@ use tb_core::change::{Change, SizeEdit, TemplateEdit};
 use tb_core::clock::ManualClock;
 use tb_core::id::{ArtId, PieceId, TemplateId};
 use tb_core::layout;
-use tb_core::template::{ArtSource, Layout, LayoutMode, PieceKind, SizeClass, Template};
+use tb_core::template::{Anchor, ArtSource, Layout, LayoutMode, PieceKind, SizeClass, Template};
 use tb_store::{Store, StoreError};
 
 fn open(path: &Path) -> Store {
@@ -114,6 +114,14 @@ fn a_reset_size_is_automatic_again_until_undone() {
     };
     let mut store = open(&path);
     let id = copy(&mut store, "boxed");
+    // An anchor alone keeps a template from an older templebash.
+    let spread = Layout {
+        anchor: Anchor::Spread,
+        ..mine(&store).layout
+    };
+    let spread = TemplateEdit::At(SizeClass::Wide, SizeEdit::Layout(spread));
+    assert_eq!(mode(), "anchored");
+    edit(&mut store, &id, spread);
     let before = mine(&store);
     edit(&mut store, &id, harmless(&before, SizeClass::Medium));
     assert_eq!(mode(), "by_size");
@@ -162,4 +170,26 @@ fn removing_a_picture_and_repairing_reach_every_size() {
     for size in [SizeClass::Medium, SizeClass::Small] {
         assert_eq!(art_of(&mine(&store), size), (ArtSource::Theme, 170));
     }
+}
+
+/// Bug: a template that is put at the left keeps the room before its pieces, so nothing moves; or
+/// one that is spread out again jumps.
+#[test]
+fn the_pieces_go_where_the_layout_is_put() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir.path().join("settings.json"));
+    let id = copy(&mut store, "twin-cards");
+    let mut put = |anchor| {
+        let next = Layout {
+            anchor,
+            ..mine(&store).layout
+        };
+        let next = SizeEdit::Layout(next);
+        edit(&mut store, &id, TemplateEdit::At(SizeClass::Wide, next));
+        mine(&store).pieces.iter().map(|p| p.x).collect::<Vec<_>>()
+    };
+    // 76 of 112 columns are taken.
+    assert_eq!(put(Anchor::Center), [18, 18, 57]);
+    assert_eq!(put(Anchor::Spread), [18, 18, 57]);
+    assert_eq!(put(Anchor::Left), [0, 0, 39]);
 }

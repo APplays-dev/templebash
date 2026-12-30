@@ -195,6 +195,7 @@ pub struct Terminal {
     start_program: PathBuf,
     /// What the system said for the start screen.
     start_values: HashMap<Field, String>,
+    start_motion: start::Motion,
     /// The line the `/` menu follows.
     slash: Option<slash::Slash>,
     /// The right-click menu.
@@ -239,6 +240,7 @@ impl Terminal {
             start_theme: None,
             start_program: PathBuf::new(),
             start_values: HashMap::new(),
+            start_motion: start::Motion::default(),
             slash: None,
             menu: ContextMenu::default(),
             menu_tab: None,

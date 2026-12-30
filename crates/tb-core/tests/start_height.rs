@@ -27,6 +27,7 @@ fn art_taller_than_the_view_is_left_out() {
             theme_art: &id,
             own_art: std::slice::from_ref(&tall),
             values: &HashMap::new(),
+            time_ms: 0,
         });
         canvas.rows().iter().flatten().any(|cell| cell.ch == '#')
     };

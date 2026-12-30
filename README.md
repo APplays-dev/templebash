@@ -12,7 +12,7 @@
 
 templebash runs the shell that is already on your computer. Around it you get a start screen made of text art, a `/` command menu, and a Settings window for the parts you would otherwise edit by hand.
 
-**0.6.0 is a pre-release.** The files are not signed. Automatic tests run on Linux, Windows and macOS; the new screens have not been tried by hand yet. Read the [known limits](docs/known-limits.md) before you rely on it.
+**0.7.0 is a pre-release.** The files are not signed. Automatic tests run on Linux, Windows and macOS; the new start screen was tried in the running program on Linux only. Read the [known limits](docs/known-limits.md) before you rely on it.
 
 ## Install
 
@@ -20,16 +20,16 @@ Download a file from the [releases page](https://github.com/imhasnainizhar/templ
 
 | System | File | To install |
 |---|---|---|
-| Debian and Ubuntu | `templebash_0.6.0_amd64.deb` | `sudo apt install ./templebash_0.6.0_amd64.deb` |
-| Other Linux, x86_64 | `templebash-0.6.0-linux-x86_64.tar.gz` | Extract it and run `./install.sh`. |
-| Windows 10 22H2 or later | `templebash-0.6.0-windows-x86_64-setup.exe` | Run it. For Linux commands, install [Git for Windows](https://git-scm.com/download/win) first. |
-| macOS 13 or later | `templebash-0.6.0-macos-universal.dmg` | Open it and drag templebash onto **Applications**. |
+| Debian and Ubuntu | `templebash_0.7.0_amd64.deb` | `sudo apt install ./templebash_0.7.0_amd64.deb` |
+| Other Linux, x86_64 | `templebash-0.7.0-linux-x86_64.tar.gz` | Extract it and run `./install.sh`. |
+| Windows 10 22H2 or later | `templebash-0.7.0-windows-x86_64-setup.exe` | Run it. For Linux commands, install [Git for Windows](https://git-scm.com/download/win) first. |
+| macOS 13 or later | `templebash-0.7.0-macos-universal.dmg` | Open it and drag templebash onto **Applications**. |
 
 Windows and macOS warn you the first time, because the files are not signed. [Install, check and remove](docs/install.md) shows how to check your download, open it anyway, run it without installing, and build it from source.
 
 ## What you can do
 
-- **Design the start screen.** Twelve templates, each with a wide, a medium and a small size, a drag-and-drop editor, and your own images turned into characters.
+- **Design the start screen.** Fifteen templates, each with a wide, a medium and a small size, a drag-and-drop editor, text art that moves, and your own images turned into characters.
 - **Pick a theme.** Midnight, Daylight, Organic, Mars and Forest, or a copy with your own colors.
 - **Split a tab** into views, each with its own shell.
 - **Type `/` on an empty prompt** for the command menu, or right-click.

@@ -1,0 +1,27 @@
+{
+ "id": "minimal-peaks",
+ "name": "Two peaks",
+ "theme": "neutral",
+ "size": "small",
+ "technique": "line-drawing",
+ "techniques": ["line-drawing"],
+ "bg": "any",
+ "columns": 18,
+ "rows": 5,
+ "fallback": null,
+ "note": "Minimal. Two mountains and a sun.",
+ "lines": [
+  "              o   ",
+  "      /\\          ",
+  "     /  \\  /\\     ",
+  "    /    \\/  \\    ",
+  "___/      \\   \\___"
+ ],
+ "roles": [
+  "..............a...",
+  "......tt..........",
+  ".....t..t..dd.....",
+  "....t....td..d....",
+  "dddt......t...dddd"
+ ]
+}

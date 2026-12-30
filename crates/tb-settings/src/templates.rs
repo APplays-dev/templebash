@@ -135,13 +135,13 @@ fn thumbnail(ui: &mut Ui, settings: &Settings, template: &Template) {
     let theme = themes::current(settings);
     let width = (ui.available_width() - 8.0) / f32::from(DESIGN_COLUMNS);
     let (_, height) = screen::font(ui.painter(), width);
-    let canvas = screen::compose(template, settings, DESIGN_COLUMNS);
     // The same height for every card, so that the grid stays one.
     let size = vec2(ui.available_width(), 20.0 * height + 8.0);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     if !ui.is_rect_visible(rect) {
         return;
     }
+    let canvas = screen::compose_now(ui, template, settings, DESIGN_COLUMNS);
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     painter.rect(
         rect,

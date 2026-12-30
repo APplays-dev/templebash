@@ -67,9 +67,15 @@ def main():
         w0, w1, h0, h1 = SIZES.get(p["size"], (0, 0, 0, 0))
         if not (w0 <= p["columns"] <= w1 and h0 <= p["rows"] <= h1):
             errs.append(f"{pid}: {p['columns']}x{p['rows']} outside the {p['size']} range")
-        if len(p["lines"]) != p["rows"] or len(p["roles"]) != p["rows"]:
+        later = p.get("frames", [])
+        if bool(later) != bool(p.get("frame_ms")) or (later and not 80 <= p["frame_ms"] <= 1000):
+            errs.append(f"{pid}: a moving piece needs frames and a frame_ms from 80 to 1000")
+        if e.get("frames", 1) != len(later) + 1:
+            errs.append(f"{pid}: index and file disagree on frames")
+        grids = [(p["lines"], p["roles"])] + [(g["lines"], g["roles"]) for g in later]
+        if any(len(g) != p["rows"] for pair in grids for g in pair):
             errs.append(f"{pid}: line count differs from rows")
-        for y, (ln, rl) in enumerate(zip(p["lines"], p["roles"])):
+        for y, (ln, rl) in ((y, row) for g in grids for y, row in enumerate(zip(*g))):
             if len(ln) != p["columns"]:
                 errs.append(f"{pid}: line {y} has {len(ln)} cells, declared {p['columns']}")
             if len(rl) != len(ln):

@@ -6,17 +6,19 @@ use std::path::PathBuf;
 
 use egui::{FontId, Frame, Margin, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
 use tb_core::art::{
-    self, ArtSize, ArtTheme, MAX_PICTURE_NAME, MAX_PICTURE_WIDTH, MIN_PICTURE_WIDTH, Technique,
-    TextArt,
+    self, ArtSize, MAX_PICTURE_NAME, MAX_PICTURE_WIDTH, MIN_PICTURE_WIDTH, Technique, TextArt,
 };
 use tb_core::change::{Change, SizeEdit, TemplateEdit};
 use tb_core::color::ColorRole;
 use tb_core::geom::CELL_ADVANCE;
 use tb_core::id::{ArtId, PieceId};
 use tb_core::settings::Settings;
-use tb_core::template::{ArtColor, ArtSource, Charset, Piece, PieceKind, SizeClass, Template};
+use tb_core::template::{
+    ArtColor, ArtSource, Charset, Crop, Piece, PieceKind, SizeClass, Template,
+};
 use tb_core::theme::ThemeColors;
 
+use crate::art_filter::{Filter, THEMES};
 use crate::kit::{self, color};
 use crate::layout_screen as screen;
 use crate::{Request, Section, SettingsUi, themes};
@@ -25,15 +27,6 @@ use crate::{Request, Section, SettingsUi, themes};
 const MOST_PENDING: usize = 32;
 /// The id the program gives a picture it converts for the preview; adding renames it.
 pub const PREVIEW_ID: &str = "new";
-const GROUPS: [(ArtTheme, &str); 6] = [
-    (ArtTheme::Daylight, "Daylight"),
-    (ArtTheme::Midnight, "Midnight"),
-    (ArtTheme::Organic, "Organic"),
-    (ArtTheme::Mars, "Mars"),
-    (ArtTheme::Forest, "Forest"),
-    (ArtTheme::Neutral, "Any theme"),
-];
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ArtStyle {
     #[default]
@@ -105,10 +98,8 @@ pub(crate) struct State {
     converted: HashMap<PathBuf, Converted>,
     revision: u64,
     converted_revision: u64,
-    size: Option<ArtSize>,
-    /// The library is narrowed to one theme, and to what is typed in Find.
-    theme: Option<ArtTheme>,
-    find: String,
+    /// What the user's pictures and the library are narrowed to.
+    filter: Filter,
 }
 
 impl SettingsUi {
@@ -204,6 +195,25 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
     let template = view.as_ref();
     let used = template.and_then(art_source);
     let own = own_pictures(settings);
+    let total = own.len() + art::library().len();
+    kit::group(ui, "Find text art", |ui| {
+        page.art.filter.show(ui, &mut page.typing);
+        let takes = |art: &&&TextArt| page.art.filter.takes(art);
+        let library: Vec<&TextArt> = art::library().iter().collect();
+        let found = own.iter().chain(&library).filter(takes).count();
+        kit::hint(
+            ui,
+            &match found {
+                0 => "No picture matches.".to_owned(),
+                found if found == total => format!("{total} pictures"),
+                found => format!("{found} of {total} pictures"),
+            },
+        );
+    });
+    let own: Vec<&TextArt> = own
+        .into_iter()
+        .filter(|art| page.art.filter.takes(art))
+        .collect();
     if !own.is_empty() {
         kit::group(ui, "Your pictures", |ui| {
             for art in &own {
@@ -227,37 +237,9 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
         });
     }
     kit::group(ui, "Library", |ui| {
-        kit::row(ui, "Size", |ui| {
-            let sizes = [
-                (None, "All sizes"),
-                (Some(ArtSize::Small), "Small"),
-                (Some(ArtSize::Large), "Large"),
-                (Some(ArtSize::Full), "Full"),
-            ];
-            for (size, label) in sizes {
-                if kit::choice(ui, page.art.size == size, label).clicked() {
-                    page.art.size = size;
-                }
-            }
-        });
-        kit::row(ui, "Theme", |ui| {
-            let themes = GROUPS.iter().map(|&(theme, label)| (Some(theme), label));
-            for (theme, label) in [(None, "All themes")].into_iter().chain(themes) {
-                if kit::choice(ui, page.art.theme == theme, label).clicked() {
-                    page.art.theme = theme;
-                }
-            }
-        });
-        kit::row(ui, "Find", |ui| {
-            let width = ui.available_width().clamp(80.0, 220.0);
-            let name = "Find a picture";
-            if let Some(find) = page.typing.field(ui, name, &page.art.find, width) {
-                page.art.find = find;
-            }
-        });
         let theme_art = &themes::current(settings).art;
         let theme_art = screen::find_art(settings, theme_art);
-        if let Some(art) = theme_art {
+        if let Some(art) = theme_art.filter(|_| !page.art.filter.narrows()) {
             let in_use = used == Some(&ArtSource::Theme);
             grid(ui, &[art], |ui, art| {
                 card(ui, "Follow the theme", in_use, art, colors, |ui| {
@@ -268,17 +250,10 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
             });
         }
         let mut none = true;
-        for (group, label) in GROUPS {
-            let (size, theme) = (page.art.size, page.art.theme);
-            let find = page.art.find.trim().to_lowercase();
+        for (group, label) in THEMES {
             let pieces: Vec<&TextArt> = art::library()
                 .iter()
-                .filter(|a| a.theme == group && size.is_none_or(|s| a.size == s))
-                .filter(|a| theme.is_none_or(|t| a.theme == t))
-                .filter(|a| {
-                    let texts = [&a.name, &a.note];
-                    texts.iter().any(|t| t.to_lowercase().contains(&find))
-                })
+                .filter(|a| a.theme == group && page.art.filter.takes(a))
                 .collect();
             if pieces.is_empty() {
                 continue;
@@ -498,11 +473,13 @@ fn placed(template: &Template, size: SizeClass, source: ArtSource, art: &TextArt
             if let PieceKind::Art {
                 source: shown,
                 color,
+                crop,
                 ..
             } = &mut piece.kind
             {
                 *shown = source;
                 *color = ArtColor::Theme;
+                *crop = Crop::default();
             }
             piece.visible = true;
             // A wider picture widens the piece around its middle.
@@ -524,6 +501,7 @@ fn placed(template: &Template, size: SizeClass, source: ArtSource, art: &TextArt
                 source,
                 charset: Charset::default(),
                 color: ArtColor::Theme,
+                crop: Crop::default(),
             },
         }),
     };
@@ -603,7 +581,8 @@ fn card(
                 Technique::BlockShading => "blocks",
                 Technique::LineDrawing => "lines",
             };
-            let meta = format!("{size} {}×{}, {technique}", art.columns, art.rows);
+            let moving = if art.moves() { ", moving" } else { "" };
+            let meta = format!("{size} {}×{}, {technique}{moving}", art.columns, art.rows);
             kit::hint(ui, &meta);
             ui.horizontal_wrapped(actions);
         });
@@ -627,7 +606,9 @@ fn draw(ui: &mut Ui, art: &TextArt, colors: &ThemeColors) {
     painter.rect_filled(rect, 0.0, color(colors.background));
     let left = rect.left() + ((room - f32::from(art.columns) * wide) / 2.0).max(0.0);
     let font = FontId::monospace(wide / CELL_ADVANCE);
-    for (row, (line, roles)) in art.lines.iter().zip(&art.roles).enumerate() {
+    let moves = art.moves().then_some(art.frame_ms);
+    let (lines, roles) = art.at(screen::moment(ui, moves));
+    for (row, (line, roles)) in lines.iter().zip(roles).enumerate() {
         let y = rect.top() + 6.0 + row as f32 * tall;
         for (col, (ch, code)) in line.chars().zip(roles.chars()).enumerate() {
             let at = pos2(left + col as f32 * wide, y);

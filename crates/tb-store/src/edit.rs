@@ -70,6 +70,7 @@ impl State {
             font_size,
             cursor,
             start_screen,
+            start_motion,
             window,
             panes,
             shell,
@@ -80,7 +81,7 @@ impl State {
             own_art,
         } = &*to.settings;
         values!(version, theme, template, font_size, cursor, start_screen);
-        values!(window, panes, shell, setup_done);
+        values!(start_motion, window, panes, shell, setup_done);
         carry_list(&mut s.shortcuts, &was.shortcuts, shortcuts, |k| k.action);
         carry_list(&mut s.own_themes, &was.own_themes, own_themes, |t| {
             t.id.clone()
@@ -381,6 +382,7 @@ pub(crate) fn apply(state: &mut State, change: &Change) -> Result<Applied, Store
         Change::SetFontSize(size) => s.font_size = *size,
         Change::SetCursor(cursor) => s.cursor = *cursor,
         Change::SetStartScreen(on) => s.start_screen = *on,
+        Change::SetStartMotion(on) => s.start_motion = *on,
         Change::SetWindow(window) => s.window = *window,
         Change::SetPaneStyle(style) => s.panes = *style,
         Change::SetShell(shell) => s.shell = shell.clone(),
@@ -496,6 +498,7 @@ fn edit_size(
     layout: &mut Layout,
     pieces: &mut Vec<Piece>,
     edit: &SizeEdit,
+    design: u16,
 ) -> Result<(), StoreError> {
     let place = |pieces: &[Piece], id| {
         pieces
@@ -505,6 +508,9 @@ fn edit_size(
     };
     match edit {
         SizeEdit::Layout(new) => {
+            if new.anchor != layout.anchor {
+                layout::anchor(pieces, design, new.anchor);
+            }
             *layout = *new;
             clamp_layout(layout);
         }
@@ -556,13 +562,19 @@ fn edit_template(
                 SizeClass::Small => Some(&mut after.small),
             };
             match own {
-                None => edit_size(&mut after.layout, &mut after.pieces, edit)?,
+                None => edit_size(
+                    &mut after.layout,
+                    &mut after.pieces,
+                    edit,
+                    size.design_columns(),
+                )?,
                 Some(own) => {
                     let start = own
                         .clone()
                         .unwrap_or_else(|| layout::settled(before, *size));
                     let mut next = start.clone();
-                    edit_size(&mut next.layout, &mut next.pieces, edit)?;
+                    let design = size.design_columns();
+                    edit_size(&mut next.layout, &mut next.pieces, edit, design)?;
                     if matches!(edit, SizeEdit::Layout(_)) {
                         next.layout.stack_when_small = false;
                     }
@@ -718,6 +730,7 @@ pub(crate) fn merge_key(change: &Change, applied: &Applied) -> Option<String> {
         Change::SetFontSize(_) => "font size".into(),
         Change::SetCursor(_) => "cursor".into(),
         Change::SetStartScreen(_) => "start screen".into(),
+        Change::SetStartMotion(_) => "start motion".into(),
         Change::SetWindow(_) => "window".into(),
         Change::SetPaneStyle(_) => "panes".into(),
         Change::SetShell(_) => "shell".into(),

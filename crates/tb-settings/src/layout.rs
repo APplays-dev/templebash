@@ -2,14 +2,16 @@
 
 use egui::{DragValue, Ui};
 use tb_core::change::{Change, SizeEdit, TemplateEdit};
+use tb_core::geom::GridSize;
 use tb_core::id::PieceId;
 use tb_core::settings::Settings;
 use tb_core::template::{
-    ArtColor, ArtSource, BoxLine, Charset, LayoutMode, LineStyle, LineValue, MAX_LAYOUT_WIDTH_PX,
-    MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_X, MAX_PIECE_Y, MAX_PIECES, MIN_LAYOUT_WIDTH_PX,
-    Piece, PieceKind, STACK_COLUMNS, SizeClass, StackAlign, Template, TextBox,
+    Anchor, ArtColor, ArtSource, BoxLine, Charset, Crop, LayoutMode, LineStyle, LineValue,
+    MAX_LAYOUT_WIDTH_PX, MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_X, MAX_PIECE_Y, MAX_PIECES,
+    MIN_LAYOUT_WIDTH_PX, Piece, PieceKind, STACK_COLUMNS, SizeClass, StackAlign, Template, TextBox,
 };
 
+use crate::art_filter::Filter;
 use crate::layout_canvas::{self, name};
 use crate::{Request, SettingsUi, kit, layout_art, layout_box, layout_screen as screen, window};
 
@@ -27,6 +29,10 @@ pub struct State {
     /// Which of [`SIZES`].
     size: usize,
     drag: Option<layout_canvas::Drag>,
+    /// The canvas crops the picked picture.
+    cropping: bool,
+    /// What the list of art is narrowed to.
+    filter: Filter,
 }
 
 impl State {
@@ -79,14 +85,26 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
             settings,
             template,
             columns,
+            state.cropping,
         );
         if let Some(change) = change {
             edit(page, template, change, out);
         }
         let stacked = screen::area(template, settings, columns).stacked;
+        let selected = page.layout.selected.as_ref();
+        let mut art = template.pieces.iter().filter(|p| Some(&p.id) == selected);
+        let picture = art.any(|p| matches!(p.kind, PieceKind::Art { .. }));
+        if picture {
+            kit::switch(ui, &mut page.layout.cropping, "Crop the picture");
+        }
+        let crops = picture && page.layout.cropping;
         kit::hint(
             ui,
-            if stacked {
+            if crops {
+                "Cropping: drag an edge of the picture to cut it, drag the picture to choose the \
+                 part that shows. With the keyboard: arrows move the picture, Shift and arrows its \
+                 right and bottom edge."
+            } else if stacked {
                 "The pieces are in one column, in the order of the list below, so dragging is off."
             } else {
                 "Drag a piece to move it, drag its right or bottom edge to resize it. With the \
@@ -151,6 +169,14 @@ fn top(
         let mut on = settings.start_screen;
         if kit::switch(ui, &mut on, "Show the start screen in the first view") {
             out.push(Request::Apply(Change::SetStartScreen(on)));
+        }
+        let mut moving = settings.start_motion;
+        if kit::switch(ui, &mut moving, "Let moving text art move") {
+            out.push(Request::Apply(Change::SetStartMotion(moving)));
+        }
+        let reduced = page.environment.reduced_motion && settings.cursor.respect_reduced_motion;
+        if moving && reduced {
+            kit::hint(ui, "Your system asks for less motion, so it stands still.");
         }
         ui.horizontal_wrapped(|ui| {
             ui.label("Size");
@@ -282,6 +308,7 @@ fn pieces(
             source: ArtSource::Theme,
             charset: Charset::Ascii,
             color: ArtColor::Theme,
+            crop: Crop::default(),
         };
         for (label, kind, width) in [("Add a text box", new_box(), 46), ("Add art", art, 36)] {
             if kit::button_if(ui, room, label).clicked() {
@@ -350,7 +377,12 @@ fn selected_piece(
             number(ui, height, &mut next.height, 0..=MAX_PIECE_HEIGHT, !art);
         });
         match &mut next.kind {
-            PieceKind::Art { source, color, .. } => {
+            PieceKind::Art {
+                source,
+                color,
+                crop,
+                ..
+            } => {
                 if let Some(art) = screen::art_of(settings, source) {
                     let sizes = layout_art::sizes(settings, art);
                     if sizes.len() > 1 {
@@ -361,6 +393,7 @@ fn selected_piece(
                                 if kit::choice(ui, each.id == art.id, &label).clicked()
                                     && each.id != art.id
                                 {
+                                    *crop = art.crop_in(*crop, each);
                                     *source = ArtSource::Piece(each.id.clone());
                                 }
                             }
@@ -372,9 +405,15 @@ fn selected_piece(
                     "Art is shown at the size it was drawn in, or a smaller one where the window \
                      is too narrow. Pick another piece or size to resize it.",
                 );
+                if let Some(art) = screen::art_of(settings, source) {
+                    crop_fields(ui, crop, art.cells());
+                }
                 kit::row(ui, "Colour", |ui| art_color(ui, color));
-                if let Some(picked) = layout_art::art_picker(ui, settings, source) {
+                let filter = &mut page.layout.filter;
+                let typing = &mut page.typing;
+                if let Some(picked) = layout_art::art_picker(ui, settings, source, filter, typing) {
                     *source = picked;
+                    *crop = Crop::default();
                 }
             }
             PieceKind::Text(_) => kit::hint(
@@ -385,14 +424,56 @@ fn selected_piece(
         }
     });
     // A piece of another size says so, for the boxes that touch it.
-    if let PieceKind::Art { source, .. } = &next.kind
+    if let PieceKind::Art { source, crop, .. } = &next.kind
         && next.kind != piece.kind
         && let Some(art) = screen::art_of(settings, source)
     {
-        (next.width, next.height) = (art.columns, art.rows);
+        let part = crop.of(art.cells());
+        (next.width, next.height) = (part.cols, part.rows);
     }
     if &next != piece {
         edit(page, template, SizeEdit::UpdatePiece(next), out);
+    }
+}
+
+/// What is cut off each side of a picture of `size`.
+fn crop_fields(ui: &mut Ui, crop: &mut Crop, size: GridSize) {
+    let was = crop.within(size);
+    let mut next = was;
+    // One cell always stays.
+    let across = size.cols.saturating_sub(1);
+    let down = size.rows.saturating_sub(1);
+    ui.horizontal_wrapped(|ui| {
+        number(
+            ui,
+            "Crop left",
+            &mut next.left,
+            0..=across - was.right,
+            true,
+        );
+        number(
+            ui,
+            "Crop right",
+            &mut next.right,
+            0..=across - was.left,
+            true,
+        );
+    });
+    ui.horizontal_wrapped(|ui| {
+        number(ui, "Crop top", &mut next.top, 0..=down - was.bottom, true);
+        number(
+            ui,
+            "Crop bottom",
+            &mut next.bottom,
+            0..=down - was.top,
+            true,
+        );
+        if kit::button_if(ui, !was.is_none(), "Show the whole picture").clicked() {
+            next = Crop::default();
+        }
+    });
+    if next != was {
+        *crop = next;
     }
 }
 
@@ -429,6 +510,18 @@ fn small_windows(ui: &mut Ui, page: &mut SettingsUi, template: &Template, out: &
                         }
                     }
                 });
+                kit::row(ui, "In a wide window", |ui| {
+                    let anchors = [
+                        (Anchor::Left, "At the left"),
+                        (Anchor::Center, "In the middle"),
+                        (Anchor::Spread, "Spread out"),
+                    ];
+                    for (anchor, label) in anchors {
+                        if kit::choice(ui, next.anchor == anchor, label).clicked() {
+                            next.anchor = anchor;
+                        }
+                    }
+                });
                 kit::row(ui, "Maximum", |ui| {
                     let slider = egui::Slider::new(
                         &mut next.max_width_px,
@@ -441,7 +534,9 @@ fn small_windows(ui: &mut Ui, page: &mut SettingsUi, template: &Template, out: &
                 });
                 kit::hint(
                     ui,
-                    "With a maximum, the start screen is centred and never wider than it.",
+                    "In a window wider than this size, the pieces stay together at the left or in \
+                     the middle, or spread out with it. With a maximum, the start screen is never \
+                     wider than that.",
                 );
             });
         },
@@ -481,6 +576,14 @@ fn small_windows(ui: &mut Ui, page: &mut SettingsUi, template: &Template, out: &
             });
         },
     );
+    // One column goes the same way.
+    if next.anchor != template.layout.anchor {
+        match next.anchor {
+            Anchor::Left => next.stack_align = StackAlign::Left,
+            Anchor::Center => next.stack_align = StackAlign::Center,
+            Anchor::Spread => {}
+        }
+    }
     if next != template.layout {
         edit(page, template, SizeEdit::Layout(next), out);
     }
