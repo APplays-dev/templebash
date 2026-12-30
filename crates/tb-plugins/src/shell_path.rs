@@ -9,6 +9,7 @@ use std::{
     io::Read,
     os::unix::ffi::OsStrExt,
     process::{Command, Stdio},
+    sync::mpsc::channel,
     thread,
     time::{Duration, Instant},
 };
@@ -24,6 +25,9 @@ const LIMIT: Duration = Duration::from_secs(5);
 /// How long what an ended shell had written is given to arrive.
 #[cfg(unix)]
 const DRAIN: Duration = Duration::from_secs(1);
+/// How long past [`LIMIT`] the answer is waited for before it is taken to be none.
+#[cfg(unix)]
+const SPARE: Duration = Duration::from_secs(1);
 /// The most that is read of what a shell prints.
 #[cfg(unix)]
 const OUTPUT: u64 = 1 << 20;
@@ -37,7 +41,8 @@ pub(crate) fn learned() -> &'static [PathBuf] {
 
 /// Asks `chosen`, or else the shell of `SHELL`, for its `PATH`, which is then searched and given to
 /// the tools. Asks once; later calls change nothing. Blocks for as long as the shell takes to
-/// start, so call it off the UI thread. Windows has nothing to ask.
+/// start, at most the time limit and a second, so call it off the UI thread. Windows has nothing
+/// to ask.
 pub fn learn_shell_path(chosen: Option<&Path>) {
     LEARNED.get_or_init(|| asked(chosen).unwrap_or_default());
 }
@@ -52,7 +57,21 @@ fn asked(chosen: Option<&Path>) -> Option<Vec<PathBuf>> {
     let shell = chosen
         .map(Path::to_owned)
         .or_else(|| env::var_os("SHELL").map(PathBuf::from))?;
-    shell_path(&shell, &[], LIMIT)
+    within(LIMIT + SPARE, move || shell_path(&shell, &[], LIMIT)).flatten()
+}
+
+/// What `work` returns, if it does within `limit`. It runs on a thread of its own, so that a
+/// panic, or a call that the system never returns from, does not keep the caller.
+#[cfg(unix)]
+fn within<T: Send + 'static>(
+    limit: Duration,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (send, answer) = channel();
+    // The answer may come too late for anyone to take it.
+    let work = move || drop(send.send(work()));
+    thread::Builder::new().spawn(work).ok()?;
+    answer.recv_timeout(limit).ok()
 }
 
 /// The absolute folders on the `PATH` of `shell`, started as a login and interactive shell with
@@ -106,7 +125,9 @@ pub fn shell_path(
         }
         thread::sleep(Duration::from_millis(20));
     };
-    kill_tree(&mut child);
+    // The answer does not wait for the shell's end: one stuck in the system, as on a home folder
+    // that hangs, cannot be reaped.
+    thread::spawn(move || kill_tree(&mut child));
     path
 }
 
@@ -140,4 +161,20 @@ fn between(output: &[u8], mark: &[u8]) -> Option<Vec<PathBuf>> {
         .filter(|dir| dir.is_absolute())
         .collect();
     (!dirs.is_empty()).then_some(dirs)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    // Bug: a question that panics or never comes back keeps the screens closed for the session.
+    #[test]
+    fn an_answer_that_never_comes_is_given_up_on() {
+        let asked = Instant::now();
+        let stuck = || thread::sleep(Duration::from_secs(60));
+        assert_eq!(within(Duration::from_millis(100), stuck), None);
+        let failed = || -> () { panic!("as with no thread to spare") };
+        assert_eq!(within(Duration::from_secs(60), failed), None);
+        assert!(asked.elapsed() < Duration::from_secs(5));
+    }
 }
