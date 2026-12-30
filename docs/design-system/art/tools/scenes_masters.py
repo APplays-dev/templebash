@@ -561,3 +561,99 @@ def coast_master(W, H):
     for x, y, i in [(62, 6, 0), (70, 9, 1), (55, 10, 3), (132, 12, 0), (30, 6, 1), (114, 5, 0), (47, 17, 1), (78, 16, 2)]:
         L.text(x, y, GULL[i], "t")
     return L
+
+
+# ---------- cabin among the pines ----------
+LODGE = spr(r"""
+                    ___
+                    | |
+              ______|_|_______
+             /''''''''''''''''\        ___
+            /''''''''''''''''''\      |   |
+     ______/''''''''''''''''''''\_____|___|__
+    /''''''/         __         \'''''''''''''\
+   /''''''/         /  \         \'''''''''''''\
+  /______/         | [] |         \_____________\
+   |    |___________\__/___________|          |
+   |====|===========================|==========|
+   |    |  .-------.     .-------.  |  .----.  |
+   |[##]|  |▪▪▪|▪▪▪|  _  |▪▪▪|▪▪▪|  |  |▪▪▪▪|  |
+   |[##]|  |───┼───| | | |───┼───|  |  |▪▪▪▪|  |
+   |    |  |▪▪▪|▪▪▪| |o| |▪▪▪|▪▪▪|  |  '----'  |
+   |    |  '-------' | | '-------'  |          |
+  _|____|____________|_|____________|__________|_
+ |_|__|__|__|__|__|_/___\_|__|__|__|__|__|__|__|_|
+""")
+
+
+@master("forest-pines-cabin")
+def cabin_master(W, H):
+    rng = rngs(155)
+    L = Layer(W, H)
+    stars(L, rng, 190, 0, 22, roles="dtd", chars="....'`+*")
+    for x, y in [(20, 4), (58, 7), (146, 10), (99, 3)]:
+        sparkle(L, x, y)
+    L.over(moon_face(126, 18, 11, CRATERS[:6], ramp=" .:-=+*#"))
+    for x, y in [(104, 12), (30, 9)]:
+        L.sprite(x, y, CLOUD_M, "f")
+    for base, amp, step, role, seed in [(20, 6, (10, 18), "f", 1), (26, 5, (9, 15), "f", 2)]:
+        f = crest(jag(rng, W, base - amp, base + amp / 2, step))
+        for x in range(W):
+            yc = int(float(f(x + .5)))
+            for y in range(yc, 36):
+                L.put(x, y, " ", "f", opaque=True)
+            L.put(x, yc, "^" if x % 2 == 0 else "'", role)
+            for k in range(1, 6):
+                if (x + k * 2 + seed) % 3 == 0:
+                    L.put(x, yc + k, "^" if k % 2 else ":", role)
+    # a wood of pines behind the house
+    for row, role, hs in [(31, "f", (5, 9)), (35, "d", (7, 13))]:
+        x = 2
+        while x < W - 2:
+            h = int(rng.integers(*hs))
+            pine(L, x, row, h, role, fill=":", trunk=1, hwmax=3)
+            x += int(rng.integers(4, 9))
+    hill = [(-5, 36), (38, 33), (80, 35), (118, 34), (W + 5, 37)]
+    mountains(L, hill, H, edge="d", fill="d", fade=9, gap=3, lit_dots=True)
+    cx, base = 58, 36
+    solid(L, cx, base - len(LODGE) + 1, LODGE)
+    for j, row in enumerate(LODGE):
+        for i, c in enumerate(row):
+            if c == "▪":
+                L.put(cx + i, base - len(LODGE) + 1 + j, c, "y")
+    for k in range(13):
+        x = cx + 21 + int(round(2.5 * math.sin(k * .8))) + k // 2
+        L.text(x, base - len(LODGE) - k, "()" if k % 3 else " )", "d" if k < 6 else "f")
+    for k in range(1, 4):
+        L.text(cx + 20 - k, base + k, "·" + " " * (2 * k + 1) + "·", "y")
+    # fence, woodpile and well
+    for x in list(range(30, 56)) + list(range(108, 128)):
+        L.put(x, base - 1, "┼" if x % 4 == 0 else "─", "t")
+        L.put(x, base, "┴" if x % 4 == 0 else " ", "t", opaque=True)
+        if x % 4 == 0:
+            L.put(x, base - 2, "╷", "t")
+    L.sprite(110, base + 2, ["  (@)(@)(@)", " (@)(@)(@)(@)", "(@)(@)(@)(@)(@)"], "d")
+    L.sprite(40, base - 1, ["   /\\", "  /__\\", "   ||", " |=||=|", " |_[]_|", " (____)"], "t")
+    # path of flat stones and the stream it crosses
+    for x in range(W):
+        y = int(round(41.5 + 1.2 * math.sin(x * .07)))
+        for k, c in enumerate(["¯", "~", "~", "_"]):
+            if y - 1 + k < H:
+                L.put(x, y - 1 + k, c if k in (0, 3) else "~-  "[int(rng.integers(0, 4))], "d" if k in (0, 3) else "c", opaque=True)
+    for y in range(base + 1, H):
+        k = y - base
+        x = cx + 21 - k // 2 + int(round(2 * math.sin(k * .9)))
+        w = 3 + k
+        L.text(x - w // 2, y, "(" + "_" * (w - 2) + ")", "t" if 39 < y < 44 else "d")
+    for x, y in [(12, 38), (27, 39), (47, 38), (101, 39), (133, 38), (8, 44), (139, 45), (95, 45), (44, 45)]:
+        L.sprite(x, y - 1, ["\\|/ ,", " \\|//"], "g")
+    for x, y in [(22, 44), (100, 45), (120, 45), (32, 37)]:
+        L.text(x, y - 1, ".-.", "r"); L.text(x + 1, y, "|", "t")
+    for _ in range(46):
+        x, y = int(rng.integers(0, W)), int(rng.integers(22, 40))
+        if not L.cover[y, x]:
+            L.put(x, y, "*·˙"[int(rng.integers(0, 3))], "y")
+    for x, b, h in [(5, 43, 26), (16, 45, 19), (25, 42, 12), (136, 42, 17), (146, 45, 27), (155, 44, 20)]:
+        pine(L, x, b - 1, h, "g", fill=":;", trunk=2)
+    L.sprite(141, 30, ["{o,o}", "/)_)", " \" \""], "a")
+    return L
