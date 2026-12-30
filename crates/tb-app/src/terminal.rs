@@ -688,6 +688,7 @@ mod tests {
     mod start_screen;
     #[cfg(unix)]
     mod start_shell;
+    mod suggest;
     mod tabs;
 
     use std::sync::mpsc::{self, Receiver};

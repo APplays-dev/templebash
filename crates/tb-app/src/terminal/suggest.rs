@@ -830,4 +830,23 @@ impl Terminal {
         }
         Some(Vec::new())
     }
+
+    /// The ghost and the list of the view in front, once both are for its line as it stands.
+    #[cfg(test)]
+    pub(super) fn offered(&self) -> Option<(Option<String>, Vec<String>)> {
+        let state = &self.tabs.active()?.suggest;
+        let list = self.list_now().map(|_| state.items());
+        let labels = list.into_iter().flatten().map(|item| item.label.clone());
+        state
+            .current()
+            .then(|| (self.ghost_now(), labels.collect()))
+    }
+
+    /// The view in front has read its history, or is reading it.
+    #[cfg(test)]
+    pub(super) fn has_engine(&self) -> bool {
+        self.tabs
+            .active()
+            .is_some_and(|s| s.suggest.engine.is_some())
+    }
 }
