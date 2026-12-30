@@ -27,7 +27,7 @@ pub fn default_template() -> &'static Template {
     found.expect("the default template is built in")
 }
 
-/// Daylight, Midnight, Organic, Mars, Forest, Ocean, Dusk.
+/// Daylight, Midnight, Organic, Mars, Forest, Ocean, Dusk, Blossom.
 pub fn themes() -> &'static [Theme] {
     static THEMES: LazyLock<Vec<Theme>> = LazyLock::new(build_themes);
     &THEMES
@@ -349,6 +349,50 @@ fn build_themes() -> Vec<Theme> {
                 blink: true,
                 glide: true,
                 trail: true,
+            },
+        },
+        Theme {
+            id: ThemeId::new("blossom"),
+            name: "Blossom".into(),
+            description: "rose white, dark plum, raspberry".into(),
+            colors: ThemeColors {
+                background: Rgb::hex(0xfdf0f4),
+                surface: Rgb::hex(0xf6e1e8),
+                surface_high: Rgb::hex(0xefd1dc),
+                text: Rgb::hex(0x3b1b36),
+                dim: Rgb::hex(0x6f4a67),
+                faint: Rgb::hex(0xd2a9b9),
+                accent: Rgb::hex(0xb3155a),
+                accent_text: Rgb::hex(0xffffff),
+                cursor: Rgb::hex(0xb3155a),
+                selection: Rgb::hex(0xf2c2d5),
+                settings_accent: Rgb::hex(0xff85b3),
+                ansi: [
+                    Rgb::hex(0x3b1b36),
+                    Rgb::hex(0xa92a12),
+                    Rgb::hex(0x2a6a2c),
+                    Rgb::hex(0x7c5300),
+                    Rgb::hex(0x2752a8),
+                    Rgb::hex(0x82278f),
+                    Rgb::hex(0x0b6670),
+                    Rgb::hex(0xefd1dc),
+                    Rgb::hex(0x6f4a67),
+                    Rgb::hex(0x85210e),
+                    Rgb::hex(0x215423),
+                    Rgb::hex(0x624100),
+                    Rgb::hex(0x1f4185),
+                    Rgb::hex(0x671f71),
+                    Rgb::hex(0x095158),
+                    Rgb::hex(0x000000),
+                ],
+            },
+            template: TemplateId::new("card"),
+            art: ArtId::new("minimal-cup"),
+            cursor: CursorStyle {
+                shape: CursorShape::Slanted,
+                blink: true,
+                glide: true,
+                trail: false,
             },
         },
     ]
