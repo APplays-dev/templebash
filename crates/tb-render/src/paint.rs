@@ -6,12 +6,13 @@ use cosmic_text::SwashContent;
 use tb_core::color::Rgb;
 use tb_core::geom::CellPos;
 use tb_core::grid::{Attrs, Cell, CellColor, CellWidth, GridSnapshot, Selection, Underline};
+use tb_core::settings::CursorEffect;
 use tb_core::theme::{CursorShape, ThemeColors};
 
 use crate::atlas::{Key, Picture, Sprite};
 use crate::cursor::{Animator, Motion, Pose, Target};
 use crate::fonts::{Cluster, Fonts, Metrics};
-use crate::gpu::{Gpu, MASK, PICTURE, Quad, SOLID, Scene};
+use crate::gpu::{Gpu, MASK, PICTURE, Quad, SOLID, SWEEP, SWEEP_SLANTED, Scene};
 use crate::shapes::{self, Mask};
 use crate::{Frame, Layer, RenderStyle};
 
@@ -137,11 +138,25 @@ struct Place<'g> {
     rows: u16,
 }
 
+/// The cursor of a layer as it is this frame.
+struct Cursor<'g> {
+    pose: Pose,
+    shape: CursorShape,
+    /// Columns.
+    span: u32,
+    cell: &'g Cell,
+}
+
 impl Painter<'_> {
     pub fn frame(&mut self, frame: &Frame<'_>) {
         self.scene.clear = rgba(self.style.theme.colors.background, self.alpha);
         self.gpu.atlas.trim();
-        self.cursors.begin();
+        let settings = self.style.cursor;
+        self.cursors.begin(if self.still() {
+            CursorEffect::None
+        } else {
+            settings.effect
+        });
         for (number, layer) in frame.layers.iter().enumerate() {
             let size = layer.grid.size();
             let place = Place {
@@ -156,12 +171,20 @@ impl Painter<'_> {
                     .min(frame.size.rows.saturating_sub(layer.origin.row)),
             };
             self.backgrounds(place);
+            let cursor = self.follow(place, layer, number);
+            // Under the text, so that a sweep hides none of it.
+            if let Some(cursor) = &cursor {
+                self.sweep(place, cursor);
+            }
             for row in 0..place.rows {
                 for col in 0..place.cols {
                     self.cell(place, col, row);
                 }
             }
-            self.cursor(place, layer, number);
+            if let Some(cursor) = &cursor {
+                self.trails(place, &cursor.pose, cursor.shape, cursor.span);
+                self.cursor_body(place, cursor, layer.focused);
+            }
         }
         self.cursors.end();
     }
@@ -356,6 +379,7 @@ impl Painter<'_> {
             uv: [s.x as f32, s.y as f32, s.width as f32, s.height as f32],
             color,
             kind: if s.color { PICTURE } else { MASK },
+            params: [0.0; 4],
         };
         self.scene.push(false, Some(s.page), quad);
     }
@@ -423,17 +447,25 @@ impl Painter<'_> {
         }
     }
 
-    fn cursor(&mut self, place: Place<'_>, layer: &Layer<'_>, number: usize) {
+    fn still(&self) -> bool {
+        self.style.reduced_motion && self.style.cursor.respect_reduced_motion
+    }
+
+    /// Where the layer's cursor is this frame, or `None` when it shows none.
+    fn follow<'g>(
+        &mut self,
+        place: Place<'g>,
+        layer: &Layer<'_>,
+        number: usize,
+    ) -> Option<Cursor<'g>> {
         let cursor = place.grid.cursor;
         let pos = cursor.pos;
         if !cursor.visible || pos.col >= place.cols || pos.row >= place.rows {
-            return;
+            return None;
         }
-        let Some(cell) = place.grid.cell(pos) else {
-            return;
-        };
+        let cell = place.grid.cell(pos)?;
         let settings = self.style.cursor;
-        let still = self.style.reduced_motion && settings.respect_reduced_motion;
+        let still = self.still();
         let motion = layer.focused.then(|| Motion {
             blink: !still && cursor.blink.unwrap_or(settings.style.blink),
             glide: !still && settings.style.glide,
@@ -450,10 +482,84 @@ impl Painter<'_> {
         if let Some(next) = pose.next {
             self.next = Some(self.next.map_or(next, |n| n.min(next)));
         }
-        let shape = cursor.shape.unwrap_or(settings.style.shape);
-        let span = if cell.width == CellWidth::Wide { 2 } else { 1 };
-        self.trails(place, &pose, shape, span);
-        self.cursor_body(place, &pose, shape, span, cell, layer.focused);
+        Some(Cursor {
+            pose,
+            shape: cursor.shape.unwrap_or(settings.style.shape),
+            span: if cell.width == CellWidth::Wide { 2 } else { 1 },
+            cell,
+        })
+    }
+
+    /// The shape stretched from the far end of a sweep to the cursor.
+    fn sweep(&mut self, place: Place<'_>, cursor: &Cursor<'_>) {
+        let Some(tail) = cursor.pose.tail else {
+            return;
+        };
+        let m = self.metrics;
+        let (cw, ch) = (m.cell.width as f32, m.cell.height as f32);
+        let width = cw * cursor.span as f32;
+        // The cursor's shape within its cell.
+        let (left, top, width, height) = match cursor.shape {
+            CursorShape::Block | CursorShape::Slanted => (0.0, 0.0, width, ch),
+            CursorShape::Bar => (0.0, 0.0, m.px(2.0) as f32, ch),
+            CursorShape::Underline => {
+                let thick = m.px(3.0) as f32;
+                (0.0, ch - thick - m.px(1.0) as f32, width, thick)
+            }
+        };
+        let middle = |(col, row): (f32, f32)| {
+            (
+                place.x as f32 + col * cw + left + width / 2.0,
+                place.y as f32 + row * ch + top + height / 2.0,
+            )
+        };
+        let (from, to) = (middle(tail), middle(cursor.pose.at));
+        let lean = if cursor.shape == CursorShape::Slanted {
+            shapes::LEAN
+        } else {
+            0.0
+        };
+        let color = self.style.theme.colors.cursor;
+        self.carried(
+            from,
+            to,
+            (width / 2.0, height / 2.0),
+            lean,
+            rgba(color, 0.9),
+        );
+    }
+
+    /// A box of `half` size carried from the middle `from` to the middle `to`, leaning by `lean`.
+    fn carried(
+        &mut self,
+        from: (f32, f32),
+        to: (f32, f32),
+        half: (f32, f32),
+        lean: f32,
+        color: [u8; 4],
+    ) {
+        let way = (to.0 - from.0, to.1 - from.1);
+        let reach = (
+            way.0.abs() / 2.0 + half.0 + lean * half.1 + 1.0,
+            way.1.abs() / 2.0 + half.1 + 1.0,
+        );
+        let middle = ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
+        self.scene.push(
+            false,
+            None,
+            Quad {
+                rect: [
+                    middle.0 - reach.0,
+                    middle.1 - reach.1,
+                    reach.0 * 2.0,
+                    reach.1 * 2.0,
+                ],
+                uv: [-reach.0, -reach.1, reach.0 * 2.0, reach.1 * 2.0],
+                color,
+                kind: if lean == 0.0 { SWEEP } else { SWEEP_SLANTED },
+                params: [half.0, half.1, way.0 + lean * way.1, way.1],
+            },
+        );
     }
 
     fn trails(&mut self, place: Place<'_>, pose: &Pose, shape: CursorShape, span: u32) {
@@ -487,15 +593,20 @@ impl Painter<'_> {
         }
     }
 
-    fn cursor_body(
-        &mut self,
-        place: Place<'_>,
-        pose: &Pose,
-        shape: CursorShape,
-        span: u32,
-        cell: &Cell,
-        focused: bool,
-    ) {
+    fn cursor_body(&mut self, place: Place<'_>, cursor: &Cursor<'_>, focused: bool) {
+        let &Cursor {
+            ref pose,
+            shape,
+            span,
+            cell,
+        } = cursor;
+        // A swept cursor shows its character once it has arrived, not on the way there.
+        let landed = pose.tail.is_none()
+            || pose.at
+                == (
+                    f32::from(place.grid.cursor.pos.col),
+                    f32::from(place.grid.cursor.pos.row),
+                );
         let m = self.metrics;
         let x = place.x + (pose.at.0 * m.cell.width as f32).round() as i32;
         let y = place.y + (pose.at.1 * m.cell.height as f32).round() as i32;
@@ -525,7 +636,7 @@ impl Painter<'_> {
                     self.fill(x, y, width, height, color);
                 }
                 // The character under it, in the background colour.
-                if !cell.attrs.contains(Attrs::HIDDEN) {
+                if landed && !cell.attrs.contains(Attrs::HIDDEN) {
                     self.text(cell, x, y, span, rgba(behind, opacity), false);
                 }
             }
@@ -549,6 +660,7 @@ fn solid(x: i32, y: i32, width: u32, height: u32, color: [u8; 4]) -> Quad {
         uv: [0.0; 4],
         color,
         kind: SOLID,
+        params: [0.0; 4],
     }
 }
 

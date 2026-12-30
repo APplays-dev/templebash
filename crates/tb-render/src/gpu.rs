@@ -15,17 +15,26 @@ pub const SOLID: u32 = 0;
 pub const MASK: u32 = 1;
 /// The atlas gives the colour.
 pub const PICTURE: u32 = 2;
+// The shapes below are computed by the shader. Their `uv` is the quad's own rectangle in pixels
+// from the shape's middle, and `params` describe the shape.
+/// A box carried along a line, fading towards where it started: half width, half height, and the
+/// line from the start to the end.
+pub const SWEEP: u32 = 3;
+/// The same for the slanted cursor, whose box leans.
+pub const SWEEP_SLANTED: u32 = 4;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 pub struct Quad {
     /// Left, top, width, height in pixels.
     pub rect: [f32; 4],
-    /// The same in atlas texels.
+    /// The same in atlas texels, or for a shape in pixels from its middle.
     pub uv: [f32; 4],
     /// Straight, not premultiplied.
     pub color: [u8; 4],
     pub kind: u32,
+    /// What the shape kinds mean by it; zero for the others.
+    pub params: [f32; 4],
 }
 
 struct Batch {
@@ -86,6 +95,8 @@ struct Out {
     @location(0) uv: vec2f,
     @location(1) color: vec4f,
     @location(2) @interpolate(flat) kind: u32,
+    @location(3) local: vec2f,
+    @location(4) @interpolate(flat) params: vec4f,
 }
 
 @vertex
@@ -95,12 +106,15 @@ fn vertex(
     @location(1) uv: vec4f,
     @location(2) color: vec4f,
     @location(3) kind: u32,
+    @location(4) params: vec4f,
 ) -> Out {
     let corner = vec2f(f32(index & 1u), f32(index >> 1u));
     let at = (rect.xy + corner * rect.zw) / globals.screen;
     var out: Out;
     out.position = vec4f(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0);
-    out.uv = (uv.xy + corner * uv.zw) / vec2f(textureDimensions(atlas));
+    out.local = uv.xy + corner * uv.zw;
+    out.uv = out.local / vec2f(textureDimensions(atlas));
+    out.params = params;
     out.color = color;
     out.kind = kind;
     return out;
@@ -108,6 +122,28 @@ fn vertex(
 
 fn to_linear(c: vec3f) -> vec3f {
     return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
+}
+
+// How much of the pixel a distance from an edge covers, negative inside.
+fn edge(distance: f32) -> f32 {
+    return clamp(0.5 - distance, 0.0, 1.0);
+}
+
+fn sweep(at: vec2f, params: vec4f) -> f32 {
+    let half = params.xy;
+    let way = params.zw;
+    let box = abs(at) - (abs(way) * 0.5 + half);
+    var distance = max(box.x, box.y);
+    let length = length(way);
+    var fade = 1.0;
+    if length > 0.001 {
+        let across = vec2f(-way.y, way.x) / length;
+        distance = max(distance, abs(dot(at, across)) - dot(half, abs(across)));
+        let along = clamp(dot(at, way) / (length * length) + 0.5, 0.0, 1.0);
+        let stretched = clamp(length / (4.0 * max(half.x, half.y)), 0.0, 1.0);
+        fade = 1.0 - 0.75 * stretched * (1.0 - along);
+    }
+    return edge(distance) * fade;
 }
 
 @fragment
@@ -118,6 +154,16 @@ fn fragment(in: Out) -> @location(0) vec4f {
         color.a *= texel.a;
     } else if in.kind == 2u {
         color = vec4f(texel.rgb, texel.a * color.a);
+    } else if in.kind >= 3u {
+        switch in.kind {
+            case 3u: { color.a *= sweep(in.local, in.params); }
+            case 4u: {
+                // tan(16deg), the lean of the slanted cursor.
+                let upright = in.local + vec2f(0.286745 * in.local.y, 0.0);
+                color.a *= sweep(upright, in.params);
+            }
+            default: {}
+        }
     }
     if globals.linear == 1u {
         color = vec4f(to_linear(color.rgb), color.a);
@@ -244,7 +290,7 @@ impl Gpu {
             immediate_size: 0,
         });
         let attributes = wgpu::vertex_attr_array![
-            0 => Float32x4, 1 => Float32x4, 2 => Unorm8x4, 3 => Uint32
+            0 => Float32x4, 1 => Float32x4, 2 => Unorm8x4, 3 => Uint32, 4 => Float32x4
         ];
         let pipeline = |blend: Option<wgpu::BlendState>| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
