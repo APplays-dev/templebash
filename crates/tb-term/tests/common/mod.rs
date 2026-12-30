@@ -78,6 +78,12 @@ impl Shell {
         if !setup.inherit_zdotdir {
             env.push(("ZDOTDIR".into(), "".into()));
         }
+        let utf8 = if cfg!(target_os = "macos") {
+            "en_US.UTF-8"
+        } else {
+            "C.UTF-8"
+        };
+        env.push(("LC_ALL".into(), utf8.into()));
         env.extend(setup.env.iter().map(|&(k, v)| (k.into(), v.into())));
         let command = ShellCommand {
             program: setup.program.into(),

@@ -19,6 +19,7 @@
 mod bundle;
 #[cfg(any(windows, test))]
 mod children;
+mod facts;
 mod fish;
 mod foreign;
 mod input;
@@ -31,6 +32,7 @@ mod shell;
 mod snapshot;
 mod typed;
 
+use std::cell::OnceCell;
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -49,6 +51,7 @@ use tb_core::grid::GridSnapshot;
 use tb_core::id::ViewId;
 use tb_core::input::{CellSide, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseKind};
 
+pub use crate::facts::ShellFacts;
 use crate::limit::Limited;
 use crate::marks::{Mark, OscLimit, Phase, Prompt, Scanner};
 use crate::opening::Opening;
@@ -214,6 +217,7 @@ pub struct View {
     /// The shell does not mark the start of a command, so Enter at a prompt stands for it.
     enter_runs: bool,
     shell: ShellKind,
+    facts: OnceCell<ShellFacts>,
     pending: Pending,
     title: Option<String>,
     cwd: Option<PathBuf>,
@@ -266,6 +270,7 @@ impl View {
             prompt: Prompt::default(),
             enter_runs,
             shell,
+            facts: OnceCell::new(),
             pending: Pending::default(),
             title: None,
             cwd: None,
