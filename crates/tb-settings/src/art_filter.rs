@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(find(" BOAT paper "), ["minimal-boat"]);
         assert!(find("paper aquarium").is_empty());
         // The words of the choices can be typed too.
-        assert_eq!(find("moving large").len(), 7);
+        assert_eq!(find("moving large").len(), 9);
 
         let mut filter = Filter {
             kind: Some(Kind::Minimal),
