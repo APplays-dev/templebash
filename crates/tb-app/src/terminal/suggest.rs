@@ -238,12 +238,12 @@ fn kind_name(kind: ItemKind) -> &'static str {
 
 /// The parts of `line` that `item` completes, to be marked in its label.
 fn typed_parts<'a>(line: &'a str, item: &Item) -> Vec<&'a str> {
+    let kept = line.chars().count().saturating_sub(item.replace);
     let from = line
         .char_indices()
-        .rev()
-        .nth(item.replace.wrapping_sub(1))
-        .map_or(0, |(at, _)| at);
-    let typed = if item.replace == 0 { "" } else { &line[from..] };
+        .nth(kept)
+        .map_or(line.len(), |(at, _)| at);
+    let typed = &line[from..];
     if item.kind == ItemKind::History {
         if item.label.starts_with(typed) {
             return vec![typed];
@@ -817,15 +817,16 @@ impl Terminal {
                 }
                 self.dirty = true;
             }
-            MouseKind::Press(button) => {
+            MouseKind::Press(MouseButton::Left) => {
                 self.swallow = true;
-                if button == MouseButton::Left
-                    && state.current()
+                if state.current()
                     && let Some(at) = placed.item(pos)
                 {
                     return Some(self.put_in(at));
                 }
             }
+            // A right click opens the menu, as anywhere else.
+            MouseKind::Press(_) => return None,
             MouseKind::Release(_) | MouseKind::Move { .. } => {}
         }
         Some(Vec::new())
