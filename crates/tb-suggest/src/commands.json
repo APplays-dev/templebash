@@ -1,0 +1,2197 @@
+{
+"apt": {
+ "about": "Debian packages",
+ "options": {
+  "-y": "answer yes",
+  "--help": "show help"
+ },
+ "commands": {
+  "update": {
+   "about": "refresh the package lists"
+  },
+  "upgrade": {
+   "about": "upgrade installed packages"
+  },
+  "full-upgrade": {
+   "about": "upgrade, removing if needed"
+  },
+  "search": {
+   "about": "search packages"
+  },
+  "show": {
+   "about": "describe a package"
+  },
+  "autoremove": {
+   "about": "remove what nothing needs"
+  },
+  "edit-sources": {
+   "about": "edit the sources"
+  },
+  "depends": {
+   "about": "show dependencies"
+  },
+  "policy": {
+   "about": "show versions"
+  },
+  "install": {
+   "about": "install packages",
+   "options": {
+    "-y": "answer yes",
+    "--no-install-recommends": "only what is needed",
+    "--reinstall": "install again"
+   }
+  },
+  "remove": {
+   "about": "remove packages",
+   "options": {
+    "-y": "answer yes",
+    "--purge": "delete settings too"
+   }
+  },
+  "purge": {
+   "about": "remove packages and settings",
+   "options": {
+    "-y": "answer yes"
+   }
+  },
+  "list": {
+   "about": "list packages",
+   "options": {
+    "--installed": "only installed",
+    "--upgradable": "only those with updates"
+   }
+  }
+ }
+},
+"brew": {
+ "about": "Homebrew packages",
+ "options": {
+  "--version": "show the version"
+ },
+ "commands": {
+  "uninstall": {
+   "about": "remove a package"
+  },
+  "update": {
+   "about": "refresh Homebrew"
+  },
+  "search": {
+   "about": "search packages"
+  },
+  "info": {
+   "about": "describe a package"
+  },
+  "outdated": {
+   "about": "list old packages"
+  },
+  "cleanup": {
+   "about": "delete old versions"
+  },
+  "doctor": {
+   "about": "look for problems"
+  },
+  "deps": {
+   "about": "show dependencies"
+  },
+  "tap": {
+   "about": "add a package source"
+  },
+  "untap": {
+   "about": "remove a package source"
+  },
+  "pin": {
+   "about": "keep a version"
+  },
+  "unpin": {
+   "about": "allow updates"
+  },
+  "link": {
+   "about": "link into the path"
+  },
+  "unlink": {
+   "about": "remove from the path"
+  },
+  "install": {
+   "about": "install packages",
+   "options": {
+    "--cask": "an application"
+   }
+  },
+  "upgrade": {
+   "about": "upgrade packages",
+   "options": {
+    "--cask": "applications"
+   }
+  },
+  "list": {
+   "about": "list installed packages",
+   "options": {
+    "--cask": "applications",
+    "--formula": "command line tools"
+   }
+  },
+  "services": {
+   "about": "background services",
+   "commands": {
+    "list": {
+     "about": "list services"
+    },
+    "start": {
+     "about": "start one"
+    },
+    "stop": {
+     "about": "stop one"
+    },
+    "restart": {
+     "about": "restart one"
+    }
+   }
+  }
+ }
+},
+"cargo": {
+ "about": "Rust build tool",
+ "options": {
+  "--version": "show the version",
+  "--list": "show all commands",
+  "--locked": "keep Cargo.lock as it is",
+  "--offline": "do not use the network"
+ },
+ "commands": {
+  "clean": {
+   "about": "delete build output"
+  },
+  "init": {
+   "about": "make a package here"
+  },
+  "new": {
+   "about": "make a new package"
+  },
+  "search": {
+   "about": "search crates.io"
+  },
+  "tree": {
+   "about": "show dependencies"
+  },
+  "uninstall": {
+   "about": "remove an installed program"
+  },
+  "update": {
+   "about": "update Cargo.lock"
+  },
+  "publish": {
+   "about": "upload to crates.io"
+  },
+  "fetch": {
+   "about": "download dependencies"
+  },
+  "metadata": {
+   "about": "print package data as JSON"
+  },
+  "add": {
+   "about": "add a dependency",
+   "options": {
+    "--features": "turn on features",
+    "--dev": "for tests and examples",
+    "--build": "for build scripts",
+    "--optional": "only with a feature"
+   }
+  },
+  "remove": {
+   "about": "remove a dependency",
+   "options": {
+    "--dev": "from dev dependencies",
+    "--build": "from build dependencies"
+   }
+  },
+  "build": {
+   "about": "compile",
+   "options": {
+    "--release": "optimised build",
+    "-p": "only this package",
+    "--workspace": "every package",
+    "--all-targets": "tests and examples too",
+    "--features": "turn on features",
+    "--all-features": "turn on every feature",
+    "--target": "build for another system",
+    "-j": "number of jobs"
+   }
+  },
+  "check": {
+   "about": "find errors without building",
+   "options": {
+    "-p": "only this package",
+    "--workspace": "every package",
+    "--all-targets": "tests and examples too",
+    "--all-features": "turn on every feature"
+   }
+  },
+  "clippy": {
+   "about": "lint",
+   "options": {
+    "--fix": "apply suggestions",
+    "--workspace": "every package",
+    "--all-targets": "tests and examples too",
+    "--all-features": "turn on every feature",
+    "-p": "only this package"
+   }
+  },
+  "run": {
+   "about": "build and run",
+   "options": {
+    "--release": "optimised build",
+    "--bin": "pick a program",
+    "--example": "run an example",
+    "-p": "from this package",
+    "--features": "turn on features"
+   }
+  },
+  "test": {
+   "about": "run tests",
+   "options": {
+    "-p": "only this package",
+    "--release": "optimised build",
+    "--lib": "only the library's tests",
+    "--test": "one test file",
+    "--workspace": "every package",
+    "--no-fail-fast": "run all even after a failure"
+   }
+  },
+  "bench": {
+   "about": "run benchmarks",
+   "options": {
+    "-p": "only this package"
+   }
+  },
+  "doc": {
+   "about": "build documentation",
+   "options": {
+    "--open": "open it afterwards",
+    "--no-deps": "skip dependencies"
+   }
+  },
+  "fmt": {
+   "about": "format the code",
+   "options": {
+    "--check": "only report",
+    "--all": "every package",
+    "-p": "only this package"
+   }
+  },
+  "install": {
+   "about": "install a program",
+   "options": {
+    "--path": "from a folder",
+    "--locked": "keep the listed versions",
+    "--force": "replace an installed one",
+    "--git": "from a repository"
+   }
+  }
+ }
+},
+"chmod": {
+ "about": "change permissions",
+ "options": {
+  "-R": "folders inside too",
+  "-v": "list every file",
+  "-c": "list changes",
+  "+x": "let it run",
+  "+r": "let it be read",
+  "+w": "let it be changed",
+  "-x": "stop it running",
+  "-w": "protect from changes",
+  "755": "owner writes, all read and run",
+  "644": "owner writes, all read",
+  "600": "only the owner",
+  "700": "only the owner, and run"
+ }
+},
+"claude": {
+ "about": "Claude Code",
+ "options": {
+  "-p": "print the answer and exit",
+  "-c": "continue the last conversation",
+  "-r": "resume a conversation",
+  "--model": "choose a model",
+  "--add-dir": "allow another folder",
+  "--permission-mode": "how to ask for permission",
+  "--allowedTools": "tools allowed without asking",
+  "--disallowedTools": "tools not allowed",
+  "--output-format": "text or JSON output",
+  "--append-system-prompt": "add to the instructions",
+  "--mcp-config": "load MCP servers",
+  "--verbose": "show each step",
+  "-v": "show the version",
+  "-h": "show help"
+ },
+ "commands": {
+  "doctor": {
+   "about": "check the installation"
+  },
+  "update": {
+   "about": "update Claude Code"
+  },
+  "config": {
+   "about": "read or set settings"
+  },
+  "mcp": {
+   "about": "MCP servers",
+   "commands": {
+    "add": {
+     "about": "add a server"
+    },
+    "add-json": {
+     "about": "add from JSON"
+    },
+    "list": {
+     "about": "list servers"
+    },
+    "get": {
+     "about": "show one"
+    },
+    "remove": {
+     "about": "remove a server"
+    },
+    "serve": {
+     "about": "act as a server"
+    }
+   }
+  },
+  "plugin": {
+   "about": "plugins",
+   "commands": {
+    "install": {
+     "about": "install a plugin"
+    },
+    "uninstall": {
+     "about": "remove a plugin"
+    },
+    "list": {
+     "about": "list plugins"
+    },
+    "enable": {
+     "about": "turn on"
+    },
+    "disable": {
+     "about": "turn off"
+    },
+    "update": {
+     "about": "update a plugin"
+    },
+    "marketplace": {
+     "about": "manage sources"
+    }
+   }
+  }
+ }
+},
+"cp": {
+ "about": "copy",
+ "options": {
+  "-r": "copy folders",
+  "-a": "keep everything",
+  "-i": "ask before replacing",
+  "-f": "replace without asking",
+  "-n": "never replace",
+  "-u": "only newer files",
+  "-v": "list what is copied",
+  "-p": "keep times and permissions",
+  "-l": "link instead",
+  "-s": "symbolic link instead"
+ }
+},
+"curl": {
+ "about": "fetch a URL",
+ "options": {
+  "-L": "follow redirects",
+  "-o": "write to this file",
+  "-O": "keep the remote name",
+  "-s": "silent",
+  "-S": "show errors when silent",
+  "-f": "fail on HTTP errors",
+  "-I": "only the headers",
+  "-i": "include the headers",
+  "-v": "explain what happens",
+  "-X": "request method",
+  "-H": "add a header",
+  "-d": "send data",
+  "-F": "send a form",
+  "-u": "user and password",
+  "-k": "do not check certificates",
+  "-C": "continue a download",
+  "--json": "send JSON",
+  "--retry": "try again on failure",
+  "--max-time": "give up after seconds"
+ }
+},
+"dnf": {
+ "about": "Fedora packages",
+ "options": {
+  "-y": "answer yes",
+  "--refresh": "refresh the lists first"
+ },
+ "commands": {
+  "install": {
+   "about": "install packages"
+  },
+  "remove": {
+   "about": "remove packages"
+  },
+  "upgrade": {
+   "about": "upgrade packages"
+  },
+  "search": {
+   "about": "search packages"
+  },
+  "info": {
+   "about": "describe a package"
+  },
+  "list": {
+   "about": "list packages"
+  },
+  "check-update": {
+   "about": "list updates"
+  },
+  "autoremove": {
+   "about": "remove what nothing needs"
+  },
+  "clean": {
+   "about": "clear the cache"
+  },
+  "history": {
+   "about": "show past changes"
+  },
+  "provides": {
+   "about": "find the package of a file"
+  },
+  "repolist": {
+   "about": "list repositories"
+  },
+  "reinstall": {
+   "about": "install again"
+  },
+  "downgrade": {
+   "about": "go back a version"
+  },
+  "group": {
+   "about": "work with package groups"
+  }
+ }
+},
+"docker": {
+ "about": "containers",
+ "options": {
+  "-v": "show the version",
+  "--context": "use another daemon"
+ },
+ "commands": {
+  "attach": {
+   "about": "connect to a container"
+  },
+  "commit": {
+   "about": "make an image from a container"
+  },
+  "cp": {
+   "about": "copy files in or out"
+  },
+  "inspect": {
+   "about": "show details as JSON"
+  },
+  "kill": {
+   "about": "stop at once"
+  },
+  "load": {
+   "about": "read an image from a file"
+  },
+  "login": {
+   "about": "sign in to a registry"
+  },
+  "logout": {
+   "about": "sign out"
+  },
+  "pause": {
+   "about": "pause a container"
+  },
+  "port": {
+   "about": "show published ports"
+  },
+  "rename": {
+   "about": "rename a container"
+  },
+  "restart": {
+   "about": "restart a container"
+  },
+  "save": {
+   "about": "write an image to a file"
+  },
+  "start": {
+   "about": "start a stopped container"
+  },
+  "stats": {
+   "about": "show resource use"
+  },
+  "stop": {
+   "about": "stop a container"
+  },
+  "tag": {
+   "about": "give an image another name"
+  },
+  "top": {
+   "about": "show processes"
+  },
+  "wait": {
+   "about": "wait for a container to stop"
+  },
+  "history": {
+   "about": "show an image's layers"
+  },
+  "search": {
+   "about": "search the registry"
+  },
+  "build": {
+   "about": "build an image",
+   "options": {
+    "-t": "name the image",
+    "-f": "use this Dockerfile",
+    "--no-cache": "build from scratch",
+    "--build-arg": "set a build value",
+    "--platform": "build for a platform"
+   }
+  },
+  "run": {
+   "about": "start a new container",
+   "options": {
+    "-d": "run in the background",
+    "-it": "interactive terminal",
+    "--rm": "delete when it exits",
+    "-p": "publish a port",
+    "-v": "mount a folder",
+    "-e": "set a variable",
+    "--name": "name the container",
+    "--network": "join a network"
+   }
+  },
+  "exec": {
+   "about": "run a command in a container",
+   "options": {
+    "-it": "interactive terminal",
+    "-u": "run as this user",
+    "-w": "start in this folder",
+    "-e": "set a variable"
+   }
+  },
+  "ps": {
+   "about": "list containers",
+   "options": {
+    "-a": "stopped ones too",
+    "-q": "only ids",
+    "--filter": "narrow the list"
+   }
+  },
+  "images": {
+   "about": "list images",
+   "options": {
+    "-a": "all layers",
+    "-q": "only ids"
+   }
+  },
+  "logs": {
+   "about": "show output",
+   "options": {
+    "-f": "follow new output",
+    "--tail": "only the last lines",
+    "-t": "show times"
+   }
+  },
+  "pull": {
+   "about": "download an image"
+  },
+  "push": {
+   "about": "upload an image"
+  },
+  "rm": {
+   "about": "delete containers",
+   "options": {
+    "-f": "even if running",
+    "-v": "delete their volumes"
+   }
+  },
+  "rmi": {
+   "about": "delete images",
+   "options": {
+    "-f": "force"
+   }
+  },
+  "container": {
+   "about": "work with containers",
+   "commands": {
+    "ls": {
+     "about": "list containers"
+    },
+    "prune": {
+     "about": "delete stopped ones"
+    },
+    "rm": {
+     "about": "delete containers"
+    },
+    "stop": {
+     "about": "stop containers"
+    }
+   }
+  },
+  "image": {
+   "about": "work with images",
+   "commands": {
+    "ls": {
+     "about": "list images"
+    },
+    "prune": {
+     "about": "delete unused ones"
+    },
+    "rm": {
+     "about": "delete images"
+    }
+   }
+  },
+  "volume": {
+   "about": "work with volumes",
+   "commands": {
+    "ls": {
+     "about": "list volumes"
+    },
+    "create": {
+     "about": "create a volume"
+    },
+    "rm": {
+     "about": "delete volumes"
+    },
+    "prune": {
+     "about": "delete unused ones"
+    },
+    "inspect": {
+     "about": "show details"
+    }
+   }
+  },
+  "network": {
+   "about": "work with networks",
+   "commands": {
+    "ls": {
+     "about": "list networks"
+    },
+    "create": {
+     "about": "create a network"
+    },
+    "rm": {
+     "about": "delete networks"
+    },
+    "connect": {
+     "about": "attach a container"
+    },
+    "disconnect": {
+     "about": "detach a container"
+    },
+    "inspect": {
+     "about": "show details"
+    }
+   }
+  },
+  "system": {
+   "about": "look after Docker itself",
+   "commands": {
+    "df": {
+     "about": "show disk use"
+    },
+    "prune": {
+     "about": "delete unused data"
+    },
+    "info": {
+     "about": "show system facts"
+    }
+   }
+  },
+  "compose": {
+   "about": "run several containers together",
+   "options": {
+    "-f": "use this file",
+    "-p": "set the project name",
+    "--profile": "turn on a profile"
+   },
+   "commands": {
+    "config": {
+     "about": "show the resolved file"
+    },
+    "images": {
+     "about": "list images"
+    },
+    "kill": {
+     "about": "stop containers at once"
+    },
+    "ls": {
+     "about": "list projects"
+    },
+    "port": {
+     "about": "show a published port"
+    },
+    "restart": {
+     "about": "restart services"
+    },
+    "rm": {
+     "about": "delete stopped containers"
+    },
+    "start": {
+     "about": "start services"
+    },
+    "stop": {
+     "about": "stop services"
+    },
+    "top": {
+     "about": "show processes"
+    },
+    "pause": {
+     "about": "pause services"
+    },
+    "unpause": {
+     "about": "resume services"
+    },
+    "up": {
+     "about": "create and start services",
+     "options": {
+      "-d": "run in the background",
+      "--build": "build images first",
+      "--force-recreate": "replace containers",
+      "--remove-orphans": "delete containers of removed services",
+      "--wait": "wait until healthy"
+     }
+    },
+    "down": {
+     "about": "stop and delete services",
+     "options": {
+      "-v": "delete volumes too",
+      "--rmi": "delete images too",
+      "--remove-orphans": "delete containers of removed services"
+     }
+    },
+    "logs": {
+     "about": "show output",
+     "options": {
+      "-f": "follow new output",
+      "--tail": "only the last lines",
+      "-t": "show times"
+     }
+    },
+    "ps": {
+     "about": "list containers",
+     "options": {
+      "-a": "stopped ones too"
+     }
+    },
+    "build": {
+     "about": "build images",
+     "options": {
+      "--no-cache": "build from scratch",
+      "--pull": "get newer base images"
+     }
+    },
+    "exec": {
+     "about": "run a command in a service",
+     "options": {
+      "-it": "interactive terminal",
+      "-u": "run as this user",
+      "-e": "set a variable"
+     }
+    },
+    "run": {
+     "about": "run a one-off command",
+     "options": {
+      "--rm": "delete afterwards",
+      "-e": "set a variable",
+      "--service-ports": "publish the ports"
+     }
+    },
+    "pull": {
+     "about": "download images"
+    }
+   }
+  }
+ }
+},
+"docker-compose": {
+ "about": "run several containers together",
+ "options": {
+  "-f": "use this file",
+  "-p": "set the project name",
+  "--profile": "turn on a profile"
+ },
+ "commands": {
+  "config": {
+   "about": "show the resolved file"
+  },
+  "images": {
+   "about": "list images"
+  },
+  "kill": {
+   "about": "stop containers at once"
+  },
+  "ls": {
+   "about": "list projects"
+  },
+  "port": {
+   "about": "show a published port"
+  },
+  "restart": {
+   "about": "restart services"
+  },
+  "rm": {
+   "about": "delete stopped containers"
+  },
+  "start": {
+   "about": "start services"
+  },
+  "stop": {
+   "about": "stop services"
+  },
+  "top": {
+   "about": "show processes"
+  },
+  "pause": {
+   "about": "pause services"
+  },
+  "unpause": {
+   "about": "resume services"
+  },
+  "up": {
+   "about": "create and start services",
+   "options": {
+    "-d": "run in the background",
+    "--build": "build images first",
+    "--force-recreate": "replace containers",
+    "--remove-orphans": "delete containers of removed services",
+    "--wait": "wait until healthy"
+   }
+  },
+  "down": {
+   "about": "stop and delete services",
+   "options": {
+    "-v": "delete volumes too",
+    "--rmi": "delete images too",
+    "--remove-orphans": "delete containers of removed services"
+   }
+  },
+  "logs": {
+   "about": "show output",
+   "options": {
+    "-f": "follow new output",
+    "--tail": "only the last lines",
+    "-t": "show times"
+   }
+  },
+  "ps": {
+   "about": "list containers",
+   "options": {
+    "-a": "stopped ones too"
+   }
+  },
+  "build": {
+   "about": "build images",
+   "options": {
+    "--no-cache": "build from scratch",
+    "--pull": "get newer base images"
+   }
+  },
+  "exec": {
+   "about": "run a command in a service",
+   "options": {
+    "-it": "interactive terminal",
+    "-u": "run as this user",
+    "-e": "set a variable"
+   }
+  },
+  "run": {
+   "about": "run a one-off command",
+   "options": {
+    "--rm": "delete afterwards",
+    "-e": "set a variable",
+    "--service-ports": "publish the ports"
+   }
+  },
+  "pull": {
+   "about": "download images"
+  }
+ }
+},
+"find": {
+ "about": "find files",
+ "options": {
+  "-name": "match the name",
+  "-iname": "match the name, any case",
+  "-path": "match the whole path",
+  "-type": "f files, d folders",
+  "-size": "by size",
+  "-mtime": "by days since changed",
+  "-mmin": "by minutes since changed",
+  "-newer": "changed after a file",
+  "-maxdepth": "go no deeper",
+  "-mindepth": "start this deep",
+  "-empty": "empty files and folders",
+  "-user": "owned by a user",
+  "-perm": "by permissions",
+  "-not": "negate the next test",
+  "-prune": "do not enter",
+  "-print": "print the path",
+  "-print0": "separate with NUL",
+  "-exec": "run a command",
+  "-delete": "delete what matches"
+ }
+},
+"gh": {
+ "about": "GitHub from the terminal",
+ "options": {
+  "--version": "show the version",
+  "--help": "show help"
+ },
+ "commands": {
+  "api": {
+   "about": "call the GitHub API"
+  },
+  "browse": {
+   "about": "open in the browser"
+  },
+  "status": {
+   "about": "show your work across repositories"
+  },
+  "search": {
+   "about": "search GitHub"
+  },
+  "auth": {
+   "about": "sign-in",
+   "commands": {
+    "login": {
+     "about": "sign in"
+    },
+    "logout": {
+     "about": "sign out"
+    },
+    "status": {
+     "about": "show the account"
+    },
+    "refresh": {
+     "about": "renew access"
+    },
+    "token": {
+     "about": "print the token"
+    }
+   }
+  },
+  "pr": {
+   "about": "pull requests",
+   "options": {
+    "-R": "another repository"
+   },
+   "commands": {
+    "create": {
+     "about": "open a pull request"
+    },
+    "list": {
+     "about": "list pull requests"
+    },
+    "view": {
+     "about": "show one"
+    },
+    "checkout": {
+     "about": "check one out"
+    },
+    "diff": {
+     "about": "show the changes"
+    },
+    "merge": {
+     "about": "merge it"
+    },
+    "checks": {
+     "about": "show check results"
+    },
+    "review": {
+     "about": "review it"
+    },
+    "comment": {
+     "about": "add a comment"
+    },
+    "close": {
+     "about": "close it"
+    },
+    "reopen": {
+     "about": "open it again"
+    },
+    "ready": {
+     "about": "mark ready for review"
+    },
+    "status": {
+     "about": "show yours"
+    },
+    "edit": {
+     "about": "change title or labels"
+    }
+   }
+  },
+  "issue": {
+   "about": "issues",
+   "options": {
+    "-R": "another repository"
+   },
+   "commands": {
+    "create": {
+     "about": "open an issue"
+    },
+    "list": {
+     "about": "list issues"
+    },
+    "view": {
+     "about": "show one"
+    },
+    "comment": {
+     "about": "add a comment"
+    },
+    "close": {
+     "about": "close it"
+    },
+    "reopen": {
+     "about": "open it again"
+    },
+    "edit": {
+     "about": "change title or labels"
+    },
+    "status": {
+     "about": "show yours"
+    }
+   }
+  },
+  "repo": {
+   "about": "repositories",
+   "commands": {
+    "clone": {
+     "about": "clone"
+    },
+    "create": {
+     "about": "create one"
+    },
+    "fork": {
+     "about": "fork"
+    },
+    "view": {
+     "about": "show one"
+    },
+    "list": {
+     "about": "list yours"
+    },
+    "sync": {
+     "about": "update a fork"
+    },
+    "set-default": {
+     "about": "choose the default"
+    }
+   }
+  },
+  "release": {
+   "about": "releases",
+   "commands": {
+    "create": {
+     "about": "publish a release"
+    },
+    "list": {
+     "about": "list releases"
+    },
+    "view": {
+     "about": "show one"
+    },
+    "download": {
+     "about": "get its files"
+    },
+    "upload": {
+     "about": "add files"
+    },
+    "delete": {
+     "about": "delete it"
+    },
+    "edit": {
+     "about": "change it"
+    }
+   }
+  },
+  "run": {
+   "about": "workflow runs",
+   "commands": {
+    "list": {
+     "about": "list runs"
+    },
+    "view": {
+     "about": "show one"
+    },
+    "watch": {
+     "about": "follow it"
+    },
+    "rerun": {
+     "about": "run again"
+    },
+    "cancel": {
+     "about": "stop it"
+    },
+    "download": {
+     "about": "get artifacts"
+    }
+   }
+  },
+  "workflow": {
+   "about": "workflows",
+   "commands": {
+    "list": {
+     "about": "list workflows"
+    },
+    "view": {
+     "about": "show one"
+    },
+    "run": {
+     "about": "start it"
+    },
+    "enable": {
+     "about": "turn on"
+    },
+    "disable": {
+     "about": "turn off"
+    }
+   }
+  },
+  "gist": {
+   "about": "gists",
+   "commands": {
+    "create": {
+     "about": "create a gist"
+    },
+    "list": {
+     "about": "list yours"
+    },
+    "view": {
+     "about": "show one"
+    },
+    "edit": {
+     "about": "change it"
+    },
+    "clone": {
+     "about": "clone it"
+    },
+    "delete": {
+     "about": "delete it"
+    }
+   }
+  }
+ }
+},
+"git": {
+ "about": "version control",
+ "options": {
+  "-C": "run in another folder",
+  "-c": "set a config value for this run",
+  "--version": "show the version",
+  "--help": "show help",
+  "--no-pager": "print without a pager"
+ },
+ "commands": {
+  "bisect": {
+   "about": "search history for the commit that broke something"
+  },
+  "blame": {
+   "about": "show who last changed each line"
+  },
+  "cherry-pick": {
+   "about": "apply a commit from elsewhere"
+  },
+  "clean": {
+   "about": "delete untracked files"
+  },
+  "describe": {
+   "about": "name a commit after the nearest tag"
+  },
+  "fetch": {
+   "about": "download new commits"
+  },
+  "grep": {
+   "about": "search tracked files"
+  },
+  "init": {
+   "about": "create a repository"
+  },
+  "mv": {
+   "about": "move or rename a tracked file"
+  },
+  "reflog": {
+   "about": "show where branches have pointed"
+  },
+  "revert": {
+   "about": "undo a commit with a new one"
+  },
+  "rm": {
+   "about": "remove a tracked file"
+  },
+  "shortlog": {
+   "about": "summarise commits by author"
+  },
+  "show": {
+   "about": "show a commit"
+  },
+  "submodule": {
+   "about": "manage nested repositories"
+  },
+  "add": {
+   "about": "stage changes",
+   "options": {
+    "-A": "stage every change",
+    "-p": "choose hunks to stage",
+    "-u": "stage changes to tracked files",
+    "-n": "show what would be staged",
+    "-f": "add ignored files too"
+   }
+  },
+  "branch": {
+   "about": "list, create or delete branches",
+   "options": {
+    "-a": "list local and remote",
+    "-d": "delete a merged branch",
+    "-D": "delete even if unmerged",
+    "-m": "rename a branch",
+    "-r": "list remote branches",
+    "-vv": "show what each follows",
+    "--show-current": "print the current branch"
+   }
+  },
+  "checkout": {
+   "about": "switch branches or restore files",
+   "options": {
+    "-b": "create a branch and switch",
+    "-B": "create or reset a branch and switch",
+    "--track": "follow a remote branch",
+    "--ours": "take our side of a conflict",
+    "--theirs": "take their side of a conflict"
+   }
+  },
+  "clone": {
+   "about": "copy a repository",
+   "options": {
+    "--depth": "keep only recent history",
+    "--branch": "check out this branch",
+    "--recurse-submodules": "clone nested repositories too"
+   }
+  },
+  "commit": {
+   "about": "record staged changes",
+   "options": {
+    "-m": "use this message",
+    "-a": "stage tracked changes first",
+    "-s": "add a sign-off line",
+    "-S": "sign the commit",
+    "--amend": "rewrite the last commit",
+    "--no-edit": "keep the message",
+    "--no-verify": "skip hooks",
+    "--fixup": "mark as a fix to a commit"
+   }
+  },
+  "config": {
+   "about": "read or set settings",
+   "options": {
+    "--global": "for your user",
+    "--local": "for this repository",
+    "--list": "show all settings",
+    "--unset": "remove a setting"
+   }
+  },
+  "diff": {
+   "about": "show changes",
+   "options": {
+    "--staged": "show what is staged",
+    "--stat": "only count changed lines",
+    "--name-only": "only list files",
+    "--cached": "same as --staged"
+   }
+  },
+  "log": {
+   "about": "show history",
+   "options": {
+    "--oneline": "one line each",
+    "--graph": "draw the branches",
+    "--all": "every branch",
+    "--stat": "changed files per commit",
+    "-p": "include the changes",
+    "-n": "limit how many"
+   }
+  },
+  "merge": {
+   "about": "join another branch",
+   "options": {
+    "--no-ff": "always make a merge commit",
+    "--ff-only": "only if it can fast-forward",
+    "--squash": "combine into one change",
+    "--abort": "give up the merge",
+    "--continue": "go on after fixing conflicts"
+   }
+  },
+  "pull": {
+   "about": "fetch and merge",
+   "options": {
+    "--rebase": "replay your commits on top",
+    "--ff-only": "only if it can fast-forward",
+    "--autostash": "set changes aside meanwhile"
+   }
+  },
+  "push": {
+   "about": "upload commits",
+   "options": {
+    "-u": "remember the remote branch",
+    "--force-with-lease": "overwrite only what you have seen",
+    "--force": "overwrite the remote branch",
+    "--tags": "send tags too",
+    "--delete": "delete a remote branch"
+   }
+  },
+  "rebase": {
+   "about": "replay commits on another base",
+   "options": {
+    "-i": "choose and edit commits",
+    "--onto": "pick the new base",
+    "--continue": "go on after fixing conflicts",
+    "--abort": "give up the rebase",
+    "--skip": "leave this commit out",
+    "--autostash": "set changes aside meanwhile"
+   }
+  },
+  "remote": {
+   "about": "manage remotes",
+   "options": {
+    "-v": "show addresses"
+   },
+   "commands": {
+    "add": {
+     "about": "add a remote"
+    },
+    "remove": {
+     "about": "remove a remote"
+    },
+    "rename": {
+     "about": "rename a remote"
+    },
+    "set-url": {
+     "about": "change an address"
+    },
+    "show": {
+     "about": "describe a remote"
+    },
+    "prune": {
+     "about": "drop stale branches"
+    }
+   }
+  },
+  "reset": {
+   "about": "move the branch or unstage",
+   "options": {
+    "--soft": "keep changes staged",
+    "--mixed": "keep changes unstaged",
+    "--hard": "throw the changes away"
+   }
+  },
+  "restore": {
+   "about": "restore files",
+   "options": {
+    "--staged": "unstage",
+    "--source": "take from this commit",
+    "-p": "choose hunks"
+   }
+  },
+  "stash": {
+   "about": "set changes aside",
+   "options": {
+    "-u": "include untracked files"
+   },
+   "commands": {
+    "push": {
+     "about": "set changes aside"
+    },
+    "pop": {
+     "about": "bring back and drop"
+    },
+    "apply": {
+     "about": "bring back and keep"
+    },
+    "list": {
+     "about": "show what is set aside"
+    },
+    "show": {
+     "about": "show one entry"
+    },
+    "drop": {
+     "about": "delete one entry"
+    },
+    "clear": {
+     "about": "delete all entries"
+    }
+   }
+  },
+  "status": {
+   "about": "show what changed",
+   "options": {
+    "-s": "short form",
+    "-b": "show the branch",
+    "--ignored": "show ignored files"
+   }
+  },
+  "switch": {
+   "about": "switch branches",
+   "options": {
+    "-c": "create a branch and switch",
+    "--detach": "look at a commit",
+    "--track": "follow a remote branch"
+   }
+  },
+  "tag": {
+   "about": "name a commit",
+   "options": {
+    "-a": "tag with a message",
+    "-d": "delete a tag",
+    "-m": "use this message",
+    "-l": "list tags"
+   }
+  },
+  "worktree": {
+   "about": "work on several branches at once",
+   "commands": {
+    "add": {
+     "about": "create a work folder"
+    },
+    "list": {
+     "about": "show work folders"
+    },
+    "remove": {
+     "about": "delete a work folder"
+    },
+    "prune": {
+     "about": "forget missing ones"
+    }
+   }
+  }
+ }
+},
+"grep": {
+ "about": "search text",
+ "options": {
+  "-r": "search folders",
+  "-R": "search folders and follow links",
+  "-i": "ignore case",
+  "-n": "show line numbers",
+  "-l": "only file names",
+  "-L": "files without a match",
+  "-v": "lines that do not match",
+  "-w": "whole words",
+  "-x": "whole lines",
+  "-c": "count matches",
+  "-o": "only the matched part",
+  "-E": "extended patterns",
+  "-F": "plain text",
+  "-P": "Perl patterns",
+  "-A": "lines after",
+  "-B": "lines before",
+  "-C": "lines around",
+  "--include": "only these files",
+  "--exclude": "skip these files",
+  "--exclude-dir": "skip these folders",
+  "--color": "colour the matches"
+ }
+},
+"journalctl": {
+ "about": "system logs",
+ "options": {
+  "-u": "only this unit",
+  "-f": "follow new lines",
+  "-e": "jump to the end",
+  "-x": "add explanations",
+  "-b": "only this boot",
+  "-k": "only kernel messages",
+  "-n": "only the last lines",
+  "-p": "only this priority or worse",
+  "--since": "from this time",
+  "--until": "up to this time",
+  "--user": "your own services",
+  "--no-pager": "print without a pager",
+  "--disk-usage": "show the space used",
+  "--vacuum-time": "delete older logs",
+  "--vacuum-size": "keep at most this much"
+ }
+},
+"kubectl": {
+ "about": "Kubernetes control",
+ "options": {
+  "-n": "in this namespace",
+  "--context": "use another cluster",
+  "--kubeconfig": "use another config file"
+ },
+ "commands": {
+  "annotate": {
+   "about": "set annotations"
+  },
+  "attach": {
+   "about": "connect to a container"
+  },
+  "autoscale": {
+   "about": "scale automatically"
+  },
+  "cluster-info": {
+   "about": "show cluster addresses"
+  },
+  "cordon": {
+   "about": "stop scheduling on a node"
+  },
+  "cp": {
+   "about": "copy files in or out"
+  },
+  "create": {
+   "about": "create from a file or name"
+  },
+  "drain": {
+   "about": "empty a node"
+  },
+  "edit": {
+   "about": "edit in your editor"
+  },
+  "explain": {
+   "about": "describe a kind"
+  },
+  "expose": {
+   "about": "make a service"
+  },
+  "label": {
+   "about": "set labels"
+  },
+  "patch": {
+   "about": "change part of an object"
+  },
+  "port-forward": {
+   "about": "forward a local port"
+  },
+  "replace": {
+   "about": "replace an object"
+  },
+  "run": {
+   "about": "start a pod"
+  },
+  "uncordon": {
+   "about": "allow scheduling again"
+  },
+  "version": {
+   "about": "show versions"
+  },
+  "wait": {
+   "about": "wait for a condition"
+  },
+  "apply": {
+   "about": "apply a file",
+   "options": {
+    "-f": "from this file",
+    "-k": "from a kustomize folder",
+    "--dry-run": "only show what would happen"
+   }
+  },
+  "delete": {
+   "about": "delete objects",
+   "options": {
+    "-f": "those in this file",
+    "--all": "every one",
+    "-l": "matching labels",
+    "--force": "do not wait"
+   }
+  },
+  "describe": {
+   "about": "show details",
+   "options": {
+    "-l": "matching labels"
+   }
+  },
+  "get": {
+   "about": "list objects",
+   "options": {
+    "-o": "choose the output format",
+    "-w": "watch for changes",
+    "-A": "every namespace",
+    "-l": "matching labels"
+   }
+  },
+  "logs": {
+   "about": "show output",
+   "options": {
+    "-f": "follow new output",
+    "--tail": "only the last lines",
+    "-c": "this container",
+    "--previous": "from the last run"
+   }
+  },
+  "exec": {
+   "about": "run a command in a pod",
+   "options": {
+    "-it": "interactive terminal",
+    "-c": "this container"
+   }
+  },
+  "scale": {
+   "about": "change the number of copies",
+   "options": {
+    "--replicas": "how many"
+   }
+  },
+  "rollout": {
+   "about": "manage a rollout",
+   "commands": {
+    "status": {
+     "about": "watch progress"
+    },
+    "restart": {
+     "about": "restart the pods"
+    },
+    "undo": {
+     "about": "go back"
+    },
+    "history": {
+     "about": "show revisions"
+    },
+    "pause": {
+     "about": "pause"
+    },
+    "resume": {
+     "about": "resume"
+    }
+   }
+  },
+  "config": {
+   "about": "manage clusters and users",
+   "commands": {
+    "get-contexts": {
+     "about": "list contexts"
+    },
+    "use-context": {
+     "about": "switch context"
+    },
+    "current-context": {
+     "about": "show the context"
+    },
+    "view": {
+     "about": "show the config"
+    },
+    "set-context": {
+     "about": "change a context"
+    }
+   }
+  },
+  "top": {
+   "about": "show resource use",
+   "commands": {
+    "pod": {
+     "about": "by pod"
+    },
+    "node": {
+     "about": "by node"
+    }
+   }
+  }
+ }
+},
+"ls": {
+ "about": "list files",
+ "options": {
+  "-l": "long form",
+  "-a": "include hidden",
+  "-A": "hidden, without . and ..",
+  "-h": "readable sizes",
+  "-t": "newest first",
+  "-S": "largest first",
+  "-r": "reverse the order",
+  "-R": "folders inside too",
+  "-d": "the folder itself",
+  "-1": "one per line",
+  "-F": "mark kinds",
+  "-i": "show inode numbers",
+  "--color": "colour the names"
+ }
+},
+"make": {
+ "about": "run build rules",
+ "options": {
+  "-j": "jobs at once",
+  "-C": "work in this folder",
+  "-f": "use this makefile",
+  "-n": "only show the commands",
+  "-B": "rebuild everything",
+  "-k": "go on after errors",
+  "-s": "print less"
+ }
+},
+"mv": {
+ "about": "move or rename",
+ "options": {
+  "-i": "ask before replacing",
+  "-f": "replace without asking",
+  "-n": "never replace",
+  "-u": "only newer files",
+  "-v": "list what is moved"
+ }
+},
+"npm": {
+ "about": "Node package manager",
+ "options": {
+  "-v": "show the version",
+  "--help": "show help"
+ },
+ "commands": {
+  "start": {
+   "about": "run the start script"
+  },
+  "stop": {
+   "about": "run the stop script"
+  },
+  "test": {
+   "about": "run the tests"
+  },
+  "init": {
+   "about": "make a package.json"
+  },
+  "publish": {
+   "about": "upload to the registry"
+  },
+  "link": {
+   "about": "connect a local package"
+  },
+  "login": {
+   "about": "sign in to the registry"
+  },
+  "logout": {
+   "about": "sign out"
+  },
+  "audit": {
+   "about": "look for known weaknesses"
+  },
+  "outdated": {
+   "about": "list old packages"
+  },
+  "version": {
+   "about": "change the version"
+  },
+  "pack": {
+   "about": "make a tarball"
+  },
+  "view": {
+   "about": "show registry data"
+  },
+  "ci": {
+   "about": "install exactly what the lock file says"
+  },
+  "uninstall": {
+   "about": "remove a package"
+  },
+  "update": {
+   "about": "update packages"
+  },
+  "ls": {
+   "about": "list installed packages"
+  },
+  "exec": {
+   "about": "run a package's program"
+  },
+  "cache": {
+   "about": "manage the download cache"
+  },
+  "config": {
+   "about": "read or set settings"
+  },
+  "install": {
+   "about": "install packages",
+   "options": {
+    "-D": "as a dev dependency",
+    "-g": "for the whole system",
+    "-E": "save the exact version",
+    "--no-save": "leave package.json alone",
+    "--omit": "leave a kind of dependency out"
+   }
+  },
+  "run": {
+   "about": "run a script",
+   "options": {
+    "--silent": "print less",
+    "--workspace": "in one workspace",
+    "--if-present": "skip if missing"
+   }
+  }
+ }
+},
+"pacman": {
+ "about": "Arch packages",
+ "options": {
+  "-S": "install packages",
+  "-Sy": "refresh the package lists",
+  "-Syu": "refresh and upgrade everything",
+  "-Ss": "search packages",
+  "-Si": "describe a package",
+  "-Sc": "clear old cached packages",
+  "-R": "remove packages",
+  "-Rs": "remove with unneeded dependencies",
+  "-Rns": "remove with dependencies and settings",
+  "-Q": "list installed packages",
+  "-Qs": "search installed packages",
+  "-Qi": "describe an installed package",
+  "-Ql": "list a package's files",
+  "-Qo": "find the package of a file",
+  "-Qdt": "list unneeded dependencies",
+  "-U": "install a package file",
+  "-F": "search package files",
+  "--needed": "skip what is up to date",
+  "--noconfirm": "do not ask"
+ }
+},
+"pip": {
+ "about": "Python packages",
+ "options": {
+  "--version": "show the version",
+  "-q": "print less",
+  "-v": "print more"
+ },
+ "commands": {
+  "download": {
+   "about": "download without installing"
+  },
+  "list": {
+   "about": "list installed packages"
+  },
+  "show": {
+   "about": "describe a package"
+  },
+  "check": {
+   "about": "check dependencies"
+  },
+  "config": {
+   "about": "read or set settings"
+  },
+  "cache": {
+   "about": "manage the cache"
+  },
+  "wheel": {
+   "about": "build wheels"
+  },
+  "install": {
+   "about": "install packages",
+   "options": {
+    "-r": "from a requirements file",
+    "-U": "upgrade",
+    "-e": "editable, from a folder",
+    "--user": "for your user only",
+    "--no-deps": "skip dependencies"
+   }
+  },
+  "uninstall": {
+   "about": "remove packages",
+   "options": {
+    "-y": "do not ask",
+    "-r": "from a requirements file"
+   }
+  },
+  "freeze": {
+   "about": "list versions for a requirements file"
+  }
+ }
+},
+"pnpm": {
+ "about": "Node package manager",
+ "options": {
+  "-v": "show the version",
+  "-r": "in every workspace package",
+  "--filter": "only matching packages"
+ },
+ "commands": {
+  "start": {
+   "about": "run the start script"
+  },
+  "stop": {
+   "about": "run the stop script"
+  },
+  "test": {
+   "about": "run the tests"
+  },
+  "init": {
+   "about": "make a package.json"
+  },
+  "publish": {
+   "about": "upload to the registry"
+  },
+  "link": {
+   "about": "connect a local package"
+  },
+  "login": {
+   "about": "sign in to the registry"
+  },
+  "logout": {
+   "about": "sign out"
+  },
+  "audit": {
+   "about": "look for known weaknesses"
+  },
+  "outdated": {
+   "about": "list old packages"
+  },
+  "version": {
+   "about": "change the version"
+  },
+  "pack": {
+   "about": "make a tarball"
+  },
+  "view": {
+   "about": "show registry data"
+  },
+  "remove": {
+   "about": "remove a package"
+  },
+  "update": {
+   "about": "update packages"
+  },
+  "list": {
+   "about": "list installed packages"
+  },
+  "dlx": {
+   "about": "run a package without adding it"
+  },
+  "exec": {
+   "about": "run a local program"
+  },
+  "store": {
+   "about": "manage the package store"
+  },
+  "add": {
+   "about": "add a package",
+   "options": {
+    "-D": "as a dev dependency",
+    "-g": "for the whole system",
+    "-E": "save the exact version",
+    "-w": "to the workspace root"
+   }
+  },
+  "install": {
+   "about": "install dependencies",
+   "options": {
+    "--frozen-lockfile": "do not change the lock file",
+    "--prod": "skip dev dependencies",
+    "--offline": "use only the store"
+   }
+  },
+  "run": {
+   "about": "run a script",
+   "options": {
+    "--if-present": "skip if missing"
+   }
+  }
+ }
+},
+"python": {
+ "about": "Python",
+ "options": {
+  "-m": "run a module",
+  "-c": "run this code",
+  "-V": "show the version",
+  "-i": "stay in the shell afterwards",
+  "-u": "do not buffer output",
+  "-O": "optimise",
+  "-B": "write no cache files"
+ }
+},
+"rm": {
+ "about": "delete",
+ "options": {
+  "-r": "delete folders and their contents",
+  "-f": "never ask",
+  "-i": "ask for each file",
+  "-I": "ask once before many",
+  "-d": "delete empty folders",
+  "-v": "list what is deleted"
+ }
+},
+"ssh": {
+ "about": "remote shell",
+ "options": {
+  "-p": "port",
+  "-i": "key file",
+  "-l": "user name",
+  "-L": "forward a local port",
+  "-R": "forward a remote port",
+  "-D": "SOCKS proxy",
+  "-J": "go through a host",
+  "-N": "run no command",
+  "-f": "go to the background",
+  "-t": "force a terminal",
+  "-v": "explain what happens",
+  "-A": "forward the key agent",
+  "-X": "forward windows",
+  "-o": "set an option"
+ }
+},
+"systemctl": {
+ "about": "services",
+ "options": {
+  "--user": "your own services",
+  "--now": "start or stop as well",
+  "--failed": "only failed units",
+  "--no-pager": "print without a pager"
+ },
+ "commands": {
+  "status": {
+   "about": "show a unit"
+  },
+  "start": {
+   "about": "start a unit"
+  },
+  "stop": {
+   "about": "stop a unit"
+  },
+  "restart": {
+   "about": "stop and start"
+  },
+  "reload": {
+   "about": "reread its configuration"
+  },
+  "enable": {
+   "about": "start at boot"
+  },
+  "disable": {
+   "about": "do not start at boot"
+  },
+  "is-active": {
+   "about": "check that it runs"
+  },
+  "is-enabled": {
+   "about": "check that it starts at boot"
+  },
+  "list-units": {
+   "about": "list loaded units"
+  },
+  "list-unit-files": {
+   "about": "list installed units"
+  },
+  "list-timers": {
+   "about": "list timers"
+  },
+  "daemon-reload": {
+   "about": "reread unit files"
+  },
+  "mask": {
+   "about": "forbid starting"
+  },
+  "unmask": {
+   "about": "allow starting"
+  },
+  "cat": {
+   "about": "show the unit file"
+  },
+  "edit": {
+   "about": "change a unit"
+  },
+  "show": {
+   "about": "show all properties"
+  },
+  "reboot": {
+   "about": "restart the computer"
+  },
+  "poweroff": {
+   "about": "shut down"
+  },
+  "suspend": {
+   "about": "sleep"
+  },
+  "hibernate": {
+   "about": "hibernate"
+  }
+ }
+},
+"tar": {
+ "about": "archives",
+ "options": {
+  "-c": "create an archive",
+  "-x": "extract",
+  "-t": "list the contents",
+  "-f": "the archive file",
+  "-v": "list files as it goes",
+  "-z": "gzip",
+  "-j": "bzip2",
+  "-J": "xz",
+  "--zstd": "zstd",
+  "-C": "work in this folder",
+  "--exclude": "leave files out",
+  "--strip-components": "drop leading folders",
+  "-xzf": "extract a gzip archive",
+  "-czf": "create a gzip archive",
+  "-xf": "extract, any compression",
+  "-tf": "list an archive"
+ }
+},
+"yarn": {
+ "about": "Node package manager",
+ "options": {
+  "-v": "show the version"
+ },
+ "commands": {
+  "start": {
+   "about": "run the start script"
+  },
+  "test": {
+   "about": "run the tests"
+  },
+  "init": {
+   "about": "make a package.json"
+  },
+  "publish": {
+   "about": "upload to the registry"
+  },
+  "link": {
+   "about": "connect a local package"
+  },
+  "remove": {
+   "about": "remove a package"
+  },
+  "upgrade": {
+   "about": "update packages"
+  },
+  "why": {
+   "about": "explain why a package is there"
+  },
+  "workspace": {
+   "about": "run in one workspace"
+  },
+  "workspaces": {
+   "about": "work with all workspaces"
+  },
+  "dlx": {
+   "about": "run a package without adding it"
+  },
+  "cache": {
+   "about": "manage the download cache"
+  },
+  "info": {
+   "about": "show registry data"
+  },
+  "add": {
+   "about": "add a package",
+   "options": {
+    "-D": "as a dev dependency",
+    "-E": "save the exact version",
+    "-P": "as a peer dependency"
+   }
+  },
+  "install": {
+   "about": "install dependencies",
+   "options": {
+    "--frozen-lockfile": "do not change the lock file",
+    "--immutable": "fail if the lock file would change"
+   }
+  },
+  "run": {
+   "about": "run a script"
+  }
+ }
+}
+}

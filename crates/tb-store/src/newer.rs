@@ -9,7 +9,7 @@ use tb_core::action::Shortcut;
 use tb_core::art::TextArt;
 use tb_core::builtin;
 use tb_core::color::ColorRole;
-use tb_core::settings::{Settings, ShellChoice};
+use tb_core::settings::{ListStyle, Settings, ShellChoice};
 use tb_core::template::{LineStyle, Template};
 use tb_core::theme::{CursorShape, Theme};
 
@@ -51,6 +51,13 @@ impl Kept {
         kept.value::<LineStyle>(file, "/panes/line");
         kept.value::<ColorRole>(file, "/panes/color");
         kept.value::<ShellChoice>(file, "/shell");
+        for at in [
+            "/suggestions/list/wide",
+            "/suggestions/list/medium",
+            "/suggestions/list/small",
+        ] {
+            kept.value::<ListStyle>(file, at);
+        }
         // What is in use may be one of the skipped entries.
         for (list, at) in [("own_themes", "/theme"), ("own_templates", "/template")] {
             let ids = kept.ids(list);

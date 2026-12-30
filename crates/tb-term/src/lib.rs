@@ -2,8 +2,9 @@
 //!
 //! # Prompt marks
 //!
-//! Bash and zsh started with no arguments but `-i`, `-l` or `--login` print OSC 133 and OSC 7 marks:
-//! a temporary startup file runs the user's own files and then adds them. Command Prompt started
+//! Bash, zsh and fish started with no arguments but `-i`, `-l` or `--login` print OSC 133 and OSC 7 marks:
+//! a temporary startup file runs the user's own files and then adds them; fish gets them after its own
+//! files. Command Prompt started
 //! with no arguments, and PowerShell with none but `-NoLogo` or `-NoProfile`, mark their prompt only:
 //! Enter at a prompt then stands for the start of a command, until the next prompt. Other shells, and
 //! shells that run a script, give no marks unless the user set them up. Without marks
@@ -18,6 +19,9 @@
 mod bundle;
 #[cfg(any(windows, test))]
 mod children;
+mod facts;
+mod fish;
+mod foreign;
 mod input;
 mod integration;
 mod keep;
@@ -25,8 +29,11 @@ mod limit;
 mod marks;
 mod opening;
 mod pty;
+mod shell;
 mod snapshot;
+mod typed;
 
+use std::cell::OnceCell;
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -45,12 +52,15 @@ use tb_core::grid::GridSnapshot;
 use tb_core::id::ViewId;
 use tb_core::input::{CellSide, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseKind};
 
+pub use crate::facts::ShellFacts;
 use crate::keep::Keep;
-use crate::limit::Limited;
+use crate::limit::{Cleared, Limited};
 use crate::marks::{Mark, OscLimit, Phase, Prompt, Scanner};
 use crate::opening::Opening;
 pub use crate::opening::Space;
 use crate::pty::Pty;
+pub use crate::shell::ShellKind;
+pub use crate::typed::TypedLine;
 
 /// The longest one `poll_events` draws output, so that input stays quick in a flood (NF-scope-05).
 const POLL_BUDGET: Duration = Duration::from_millis(8);
@@ -218,6 +228,8 @@ pub struct View {
     prompt: Prompt,
     /// The shell does not mark the start of a command, so Enter at a prompt stands for it.
     enter_runs: bool,
+    shell: ShellKind,
+    facts: OnceCell<ShellFacts>,
     pending: Pending,
     title: Option<String>,
     cwd: Option<PathBuf>,
@@ -233,8 +245,9 @@ pub struct View {
 impl View {
     pub fn spawn(id: ViewId, options: ViewOptions, waker: Waker) -> Result<Self, TermError> {
         let size = Size::new(options.size);
+        let shell = ShellKind::of(&options.command);
         let mut enter_runs = false;
-        let shell = keep::interactive_shell(&options.command);
+        let typed_into = keep::interactive_shell(&options.command);
         let (command, integration) = match integration::inject(&options.command) {
             Some((command, dir)) => (command, Some(dir)),
             None => match integration::inject_prompt(&options.command) {
@@ -271,6 +284,8 @@ impl View {
             paste_owner: None,
             prompt: Prompt::default(),
             enter_runs,
+            shell,
+            facts: OnceCell::new(),
             pending: Pending::default(),
             title: None,
             cwd: None,
@@ -278,7 +293,7 @@ impl View {
             last_motion: None,
             exit_sent: false,
             opening: None,
-            keep: Keep::new(shell, marked),
+            keep: Keep::new(typed_into, marked),
             _integration: integration,
         })
     }
@@ -307,7 +322,10 @@ impl View {
         }
         let timeout = self.parser.sync_timeout().sync_timeout();
         if timeout.is_some_and(|at| at <= Instant::now()) {
-            self.parser.stop_sync(&mut Limited::new(&mut self.term));
+            let parser = &mut self.parser;
+            self.prompt.follow(&mut self.term, |term| {
+                parser.stop_sync(&mut Limited::new(term))
+            });
             self.handle_events();
             drew = true;
         }
@@ -369,9 +387,13 @@ impl View {
             let (read, mark) = self.scanner.next(bytes);
             let read = if read == 0 { bytes.len() } else { read };
             let (now, rest) = bytes.split_at(read);
-            let mut grid = Limited::new(&mut self.term);
-            self.parser.advance(&mut grid, now);
-            let cleared = grid.cleared;
+            let parser = &mut self.parser;
+            let mut cleared = Cleared::default();
+            self.prompt.follow(&mut self.term, |term| {
+                let mut grid = Limited::new(term);
+                parser.advance(&mut grid, now);
+                cleared = grid.cleared;
+            });
             self.screen_cleared(cleared);
             bytes = rest;
             match mark {
@@ -478,7 +500,7 @@ impl View {
 
     /// Encodes the key for the program, as its terminal modes require.
     pub fn send_key(&mut self, event: &KeyEvent) -> Result<(), TermError> {
-        match input::key(*self.term.mode(), event) {
+        match shell::key(self.shell, *self.term.mode(), event) {
             Some(bytes) => self.type_in(bytes),
             None => Ok(()),
         }

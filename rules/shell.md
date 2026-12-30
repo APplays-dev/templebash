@@ -1,4 +1,4 @@
-Rev: 4 | Updated: 2026-12-31
+Rev: 5 | Updated: 2026-12-31
 
 # Shell and commands (U-01, U-06, U-07, U-12, U-24, U-33 to U-36)
 
@@ -17,7 +17,7 @@ Rev: 4 | Updated: 2026-12-31
 - BH-shell-10 If the Claude or WSL install fails, for example without internet, setup says so, finishes anyway, and offers it again later.
 - BR-shell-11 Bundled GPL tools ship as separate programs with their licence texts and a way to get their source. NEEDS-REVIEW (legal check before release)
 - BR-shell-15 A shell in templebash does not see that another terminal program (kitty, WezTerm, Warp, tmux, VS Code and so on) started templebash or is the default: their variables are removed. The user's own settings, such as `STARSHIP_CONFIG`, stay. (U-63)
-- BH-shell-16 With a start screen, a banner of 4 rows or more that the shell's own files print before the first prompt is taken off the screen at that prompt, and one gray line says so. Fewer rows stay, because they are often errors. A setting, on by default, turns this off. Questions the files ask stay visible until answered. (U-63) ASSUMED: 4 rows
+- BH-shell-16 In every view, also in new tabs and splits without a start screen, a banner of 4 rows or more that the shell's own files print before the first prompt is taken off the screen at that prompt, and one gray line says so. Fewer rows stay, because they are often errors. A setting, on by default, turns this off. Questions the files ask stay visible until answered. (U-63) ASSUMED: 4 rows
 - BR-shell-17 When the shell's files open a full-screen program (tmux, zellij) before the first prompt, templebash does not stop it and shows a warning that says what took over the view. templebash never edits the user's shell files. (U-63)
 
 ## Known differences

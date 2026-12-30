@@ -1,5 +1,6 @@
 //! Which shell to run, and how it learns to print prompt marks. The user's files are not edited:
-//! bash and zsh get a temporary startup file that runs theirs first and then adds the marks, Command
+//! bash and zsh get a temporary startup file that runs theirs first and then adds the marks, fish
+//! runs its script after theirs, Command
 //! Prompt gets them around its `PROMPT` variable, and PowerShell is told to wrap its prompt function
 //! once the profile has run.
 
@@ -9,10 +10,12 @@ use std::path::PathBuf;
 
 use tempfile::TempDir;
 
-use crate::ShellCommand;
+use crate::{ShellCommand, facts, fish, foreign};
 
 /// The user's files as bash reads them, then the marks around what they set.
 const BASHRC: &str = r#"
+__tb_facts=${TB_FACTS-}
+unset TB_FACTS
 if [ -n "${TB_LOGIN-}" ]; then
   unset TB_LOGIN
   if [ -r /etc/profile ]; then . /etc/profile; fi
@@ -39,7 +42,26 @@ __tb_precmd() {
   printf '\033]133;D;%s\007\033]7;file://%s\007\033]133;A\007' "$__tb_status" "${dir//[[:cntrl:]]/}"
   return "$__tb_status"
 }
+# What `View::shell_facts` reads.
+__tb_tell() {
+  local history=${HISTFILE-}
+  case $history in '' | /*) ;; *) history=$PWD/$history ;; esac
+  case $OSTYPE in
+    msys* | cygwin*) if [ -n "$history" ]; then history=$(cygpath -w "$history"); fi ;;
+  esac
+  {
+    printf '%s\0' "$history" 0
+    # macOS' bash 3.2 has no BASH_ALIASES: the list that `alias -p` prints is run, with a function
+    # in place of the builtin.
+    (
+      alias() { printf '%s\0' "${1%%=*}" "${1#*=}"; }
+      eval "$(builtin alias -p)"
+    )
+    printf '\001\0'
+  } >|"$__tb_facts"
+}
 __tb_mark() {
+  if [ -n "${__tb_facts-}" ]; then __tb_tell; __tb_facts=; fi
   case ${PS1-} in
     *'133;B'*) ;;
     *) PS1="${PS1-}"'\[\033]133;B\007\]' ;;
@@ -53,6 +75,11 @@ case $(declare -p PROMPT_COMMAND 2>/dev/null) in
   *) PROMPT_COMMAND=$'__tb_precmd\n'"${PROMPT_COMMAND-}"$'\n__tb_mark' ;;
 esac
 PS0="${PS0-}"'\033]133;C\007'
+# Vi mode leaves Alt+Backspace, which Ctrl+Backspace sends, unbound.
+case $(bind -m vi-insert -p 2>/dev/null) in
+  *'"\e\C-?":'*) ;;
+  *) bind -m vi-insert '"\e\C-?": backward-kill-word' 2>/dev/null ;;
+esac
 "#;
 
 /// `TB_ZDOTDIR` holds the user's `ZDOTDIR`, empty if they have none. Their files must then see none:
@@ -79,19 +106,32 @@ unset TB_ZDOTDIR
 # The system's zshrc may have put the history file in the temporary folder.
 if [[ $HISTFILE == $__tb_dir/* ]]; then HISTFILE=${ZDOTDIR:-$HOME}/.zsh_history; fi
 unset __tb_dir
+__tb_facts=${TB_FACTS-}
+unset TB_FACTS
 if [[ ${ZDOTDIR-} == $HOME ]]; then unset ZDOTDIR; fi
 if [[ -r ${ZDOTDIR:-$HOME}/.zshrc ]]; then . ${ZDOTDIR:-$HOME}/.zshrc; fi
 
+# What `View::shell_facts` reads.
+__tb_tell() {
+  local history=${HISTFILE-}
+  if [[ -n $history ]]; then history=${history:a}; fi
+  print -rN -- "$history" 0 "${(@kv)aliases}" $'\x01' >| $__tb_facts
+}
 __tb_precmd() {
   local code=$? dir=${PWD//\%/%25}
   print -n "\e]133;D;$code\a"
   print -rn -- $'\e]7;file://'"${dir//[[:cntrl:]]/}"$'\a'
   print -n '\e]133;A\a'
   if [[ $PS1 != *'133;B'* ]]; then PS1+=$'%{\e]133;B\a%}'; fi
+  if [[ -n ${__tb_facts-} ]]; then __tb_tell; __tb_facts=; fi
 }
 __tb_preexec() { print -n '\e]133;C\a' }
 precmd_functions+=(__tb_precmd)
 preexec_functions+=(__tb_preexec)
+# Vi mode leaves Alt+Backspace, which Ctrl+Backspace sends, unbound.
+if [[ $(bindkey -M viins '^[^?') == *undefined-key ]]; then
+  bindkey -M viins '^[^?' backward-kill-word
+fi
 "#;
 
 /// Command Prompt's codes for the marks before and after the prompt; `$e` is Escape.
@@ -155,12 +195,21 @@ pub(crate) fn inject_prompt(command: &ShellCommand) -> Option<ShellCommand> {
     Some(out)
 }
 
-fn name(command: &ShellCommand) -> String {
+pub(crate) fn name(command: &ShellCommand) -> String {
     command
         .program
         .file_stem()
         .map(|s| s.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default()
+}
+
+/// A path as a shell reads it: Git's bash takes no backslashes.
+fn script_path(path: PathBuf) -> OsString {
+    if cfg!(windows) {
+        path.to_string_lossy().replace('\\', "/").into()
+    } else {
+        path.into_os_string()
+    }
 }
 
 /// The command with prompt marks added, and the folder that must live as long as the shell.
@@ -184,6 +233,7 @@ pub(crate) fn inject(command: &ShellCommand) -> Option<(ShellCommand, TempDir)> 
         {
             &[("bashrc", BASHRC)]
         }
+        "fish" => &[],
         "zsh" => &[
             (".zshenv", ZSHENV),
             (".zprofile", ZPROFILE),
@@ -200,6 +250,8 @@ pub(crate) fn inject(command: &ShellCommand) -> Option<(ShellCommand, TempDir)> 
     for (file, text) in files {
         fs::write(dir.path().join(file), text).ok()?;
     }
+    out.env
+        .push(("TB_FACTS".into(), script_path(dir.path().join(facts::FILE))));
 
     if name(command) == "zsh" {
         let user = command
@@ -208,21 +260,19 @@ pub(crate) fn inject(command: &ShellCommand) -> Option<(ShellCommand, TempDir)> 
             .rev()
             .find(|(k, _)| k == "ZDOTDIR")
             .map(|(_, v)| v.clone())
-            .or_else(|| std::env::var_os("ZDOTDIR"))
+            .or_else(|| foreign::zdotdir(|name| std::env::var_os(name)))
             .unwrap_or_default();
         out.env.push(("TB_ZDOTDIR".into(), user));
         out.env.push(("ZDOTDIR".into(), dir.path().into()));
+    } else if name(command) == "fish" {
+        out.args
+            .extend(["--init-command", fish::INIT].map(OsString::from));
     } else {
         // Bash ignores `--rcfile` in a login shell, so the startup file does the login part.
         if command.args.iter().any(|a| a != "-i") {
             out.env.push(("TB_LOGIN".into(), "1".into()));
         }
-        let rc = dir.path().join("bashrc");
-        let rc = if cfg!(windows) {
-            rc.to_string_lossy().replace('\\', "/").into()
-        } else {
-            rc.into_os_string()
-        };
+        let rc = script_path(dir.path().join("bashrc"));
         out.args = vec!["--rcfile".into(), rc, "-i".into()];
         // Git for Windows' `/etc/profile` changes to the home folder without this.
         out.env.push(("CHERE_INVOKING".into(), "1".into()));

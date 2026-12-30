@@ -41,6 +41,14 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
 
+      - name: Install the shells the tests drive (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y zsh fish
+
+      - name: Install the shells the tests drive (macOS)
+        if: runner.os == 'macOS'
+        run: brew install fish
+
       - name: Format
         run: cargo fmt --all --check
 

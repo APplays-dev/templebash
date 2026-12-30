@@ -16,3 +16,5 @@ Words: **ghost** = the gray rest of a command after the cursor. **List** = the p
 - BR-sug-10 Typing never waits for suggestions. History, programs and folders are read off the main thread; a late answer for an older line is dropped.
 - BR-sug-11 History is only read. templebash writes no history to disk and sends none anywhere. A line that starts with a space is not remembered.
 - BR-sug-12 Text from history, file names and programs is shown without control characters, and a suggestion that holds one is not offered.
+- BR-sug-13 Suggestions are real time: every key updates them, without a waiting time. With 50,000 history lines the new ghost and list are ready within 30 ms of the shell showing the key. While the typed letters still match the ghost, it only gets shorter and never flickers. (U-65)
+- BH-sug-14 A command that was just run is suggested at once, in every view. A program that was just installed is suggested within 5 seconds, without a restart. (U-65)
