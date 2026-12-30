@@ -21,6 +21,9 @@ use crate::process::{kill_tree, read_in_background};
 /// How long a shell's startup files may take.
 #[cfg(unix)]
 const LIMIT: Duration = Duration::from_secs(5);
+/// How long what an ended shell had written is given to arrive.
+#[cfg(unix)]
+const DRAIN: Duration = Duration::from_secs(1);
 /// The most that is read of what a shell prints.
 #[cfg(unix)]
 const OUTPUT: u64 = 1 << 20;
@@ -83,20 +86,24 @@ pub fn shell_path(
         command.current_dir(home);
     }
 
-    let deadline = Instant::now() + limit;
+    let mut deadline = Instant::now() + limit;
     let mut child = command.spawn().ok()?;
     let output = read_in_background(child.stdout.take().map(|pipe| pipe.take(OUTPUT)));
     let mark = format!("{mark}\n");
     let mut ended = false;
     let path = loop {
         // Read before the rest is looked at, so that nothing written meanwhile is missed.
-        let over = output.closed() || ended || Instant::now() >= deadline;
+        let over = output.closed() || Instant::now() >= deadline;
         let path = between(&output.bytes(), mark.as_bytes());
         if path.is_some() || over {
             break path;
         }
-        // What the startup files left running holds the pipe: do not wait for it.
-        ended = matches!(child.try_wait(), Ok(Some(_)));
+        // What the startup files left running can hold the pipe open: once the shell has ended,
+        // only what it wrote is waited for.
+        if !ended && matches!(child.try_wait(), Ok(Some(_))) {
+            ended = true;
+            deadline = deadline.min(Instant::now() + DRAIN);
+        }
         thread::sleep(Duration::from_millis(20));
     };
     kill_tree(&mut child);
