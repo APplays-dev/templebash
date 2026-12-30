@@ -62,3 +62,4 @@ the project uses them), constraint (scope, limits).
 | U-53 | "stop things and save for takeover" | working | superseded by U-54 | docs/session/HANDOFF.md |
 | U-54 | "finish the remaining work" | working | active, ends the stop of U-53: 0.6.0 is finished and released | docs/ledger.md |
 | U-55 | "create as many commits as practically possible and good of work" | working | active, refines U-14: many small commits, each a whole piece of work that builds and passes its tests | docs/ledger.md |
+| U-56 | "dismiss check and release" (the start of the arm64 program after packaging, which an Intel Mac cannot do) | working | active for 0.6.0: its macOS files were built on an Intel Mac, and the release notes say what was not run | docs/ledger.md |
