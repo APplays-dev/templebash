@@ -1,0 +1,107 @@
+# Guide
+
+## First steps
+
+1. **Open templebash.** A short setup asks for a theme and a start screen. It then offers an **Install Claude Code** box, unticked, with a link to Anthropic's policies, and on Windows without WSL an **Install WSL** box. If Git is missing, setup says so and starts the system's own way of installing it when you go on. On Windows and Linux that install runs in a new tab, where you answer what it asks, such as winget's terms or your password. You can skip any step, or leave setup with Esc.
+2. **Type a command.** The start screen scrolls away like other output.
+3. **Type `/` on an empty prompt.** The command menu opens. Type to filter it, press Enter to run a command, or press Esc to close it.
+4. **Right-click.** The menu has copy, paste, new tab, splits, theme, plugins and Settings.
+
+Run `/setup` to see the setup again.
+
+### Where the commands come from
+
+templebash does not ship a shell or Linux commands. A built-in Bash is not in this version.
+
+| System | Shell | What that means |
+|---|---|---|
+| Linux | The one in `$SHELL` | Your own commands and config files. |
+| macOS | The one in `$SHELL`, as a login shell | The Mac's own tools, so some commands differ from Linux. |
+| Windows | bash from Git for Windows, if it is installed | Linux commands work. |
+| Windows without Git | Command Prompt (`cmd.exe`) | Linux commands are missing, and templebash says so. |
+
+On Windows with WSL, you can run a WSL distribution instead. Pick it in [**Settings**, **Window**](#settings-and-log).
+
+## Start screen and text art
+
+The start screen shows in the first view of a new window. Twelve templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
+
+A start screen has a wide, a medium and a small size, for windows and splits of different widths. Pick the size in **Layout** and edit it by itself. A size you have not edited follows the wide one. On Linux and macOS the start screen rearranges while you resize.
+
+<p align="center">
+  <img src="images/layout-editor.png" width="800" alt="The Layout page of Settings with the start screen as pieces you can drag, the temple art selected">
+</p>
+
+The **Text art** page has a library of pieces, and turns your own SVG, PNG, JPEG, WebP, GIF or BMP images into characters.
+
+## Five themes
+
+Midnight (the default), Daylight, Organic, Mars and Forest, each with its own art. In **Themes** you can copy one, change its colors, and import or export it as a file.
+
+<p align="center">
+  <img src="images/start-organic.png" width="800" alt="The Organic theme, warm and light, with leaves drawn in dots and a rounded information box">
+</p>
+
+## Tabs and splits
+
+Split a tab right or down, each view with its own shell. Click a view to use it and drag a divider to resize it. **Window** in Settings sets the border style.
+
+<p align="center">
+  <img src="images/splits.png" width="800" alt="One tab split into three views: a source file on the left, git log at the top right and another file at the bottom right">
+</p>
+
+To close a tab, click its close mark or middle-click it. To rename one, right-click it.
+
+## The `/` menu
+
+<p align="center">
+  <img src="images/commands.png" width="800" alt="The command menu open above the prompt, listing commands such as /new, /split right, /theme and /plugins with their shortcuts">
+</p>
+
+The menu works in bash, zsh, Command Prompt and PowerShell. It never opens while a program such as `vim` runs, and a path such as `/usr/bin/ls` goes to your shell unchanged.
+
+## Plugins, MCP servers and skills of your agents
+
+`/plugins`, `/mcp` and `/skills` turn the view you typed them in into a screen for the coding agents on your computer. Add an agent to the command, such as `/mcp gemini`, to go straight to it. Esc goes back a step and then gives you your shell back, as you left it. Other views keep working meanwhile.
+
+- **Plugins.** See what is installed, search every marketplace, add, remove, update and turn plugins on and off, and manage marketplaces.
+- **MCP servers.** Pick an agent to see its saved servers without starting them. Add a server by filling in a form or pasting JSON, and tick the agents that get it. Values of keys are never shown.
+- **Skills.** See what is installed, and install a skill from a folder or a git address. You see its source and every file first.
+
+| Agent | Plugins | MCP servers | Skills |
+|---|---|---|---|
+| Claude Code | yes | yes | yes |
+| Codex | yes, updates in Codex | yes | in Codex |
+| Gemini CLI | by address or folder | yes | yes |
+| Antigravity | by address or folder, updates in Antigravity | yes | yes |
+| Copilot CLI | by address or folder | yes | yes |
+| Grok | in Grok | yes | yes |
+| Devin | in Devin | yes | yes |
+| Cursor | in Cursor | yes | in Cursor |
+
+Marketplaces, checking a server and signing in to it work for Claude Code and Codex. Turning a server on or off works for Codex. For the other agents, the screen says where to do it.
+
+templebash drives the agents on your computer. The setup can install Claude Code; you install the others yourself, and each appears only once you have. **Claude account: sign in** runs `claude auth login` in a new tab, so templebash never sees your password.
+
+## Also
+
+- **Full-screen programs** such as `vim`, with colors and mouse input.
+- **Selection and scrollback.** Drag to select, double-click a word, triple-click a line, and scroll back through 10,000 lines.
+- **Safe paste and close.** templebash asks before it pastes several lines into a program that would run them one by one, and before it closes a view that is running a program.
+- **Cursor and window.** Choose the cursor's shape, blink, glide and trail. Set text size and, where your system supports it, transparency and blur.
+
+## Settings and log
+
+Change settings in the Settings window. They are saved to `settings.json`.
+
+| System | Folder that holds `settings.json` and `templebash.log` |
+|---|---|
+| Linux | `~/.config/templebash/`, or `$XDG_CONFIG_HOME/templebash/` if you set it |
+| macOS | `~/Library/Application Support/templebash/` |
+| Windows | `%APPDATA%\templebash\` |
+
+`templebash.log` holds the reason for the last failed start.
+
+**Settings**, **Window** picks the default shell: the system's, one found on this computer (on Windows that includes WSL distributions), or a program by its path. New tabs, splits and windows use it. Views already open keep theirs.
+
+The keys are in [Keyboard shortcuts](shortcuts.md), and what does not work yet in [Known limits](known-limits.md).
