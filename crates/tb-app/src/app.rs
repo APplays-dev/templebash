@@ -51,7 +51,7 @@ struct App {
     woken: BTreeSet<ViewId>,
     ids: Arc<AtomicU64>,
     reduced_motion: bool,
-    /// Nobody has used templebash here: the first window shows setup.
+    /// Setup has still to show by itself, to a new user.
     first_start: bool,
     /// The shell's `PATH` is still asked for: what looks for programs waits.
     looking: bool,
@@ -88,9 +88,6 @@ impl App {
                 if self.looking {
                     window.wait_for_path();
                 }
-                if std::mem::take(&mut self.first_start) {
-                    setup::first_start(&mut self.store, &mut window);
-                }
                 self.windows.insert(window.id(), window);
             }
             Err(error) => {
@@ -104,6 +101,23 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Shows setup to a new user once the shell's `PATH` is known, and only then saves that it
+    /// has: closed while waiting, templebash shows it at the next start.
+    fn show_first_setup(&mut self) {
+        if !self.first_start || self.looking {
+            return;
+        }
+        // Setup run by hand while waiting may be open already.
+        if !self.windows.values().any(|w| w.settings.ui.in_setup()) {
+            let Some(window) = self.windows.values_mut().next() else {
+                return;
+            };
+            window.open_setup();
+        }
+        self.first_start = false;
+        setup::shown(&mut self.store);
     }
 
     /// Takes a window away without making the others wait for its shells.
@@ -277,6 +291,7 @@ impl ApplicationHandler<Wake> for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.show_first_setup();
         for view in std::mem::take(&mut self.woken) {
             let owner = self.windows.values_mut().find(|w| w.terminal.owns(view));
             let Some(window) = owner else {
