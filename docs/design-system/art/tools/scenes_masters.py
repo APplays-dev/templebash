@@ -894,3 +894,82 @@ def valley_master(W, H):
     for x, seed in [(48, 5), (8, 8)]:
         tree_round(L, x, 32, 9, 6, "g", seed=seed, trunk_role="d")
     return L
+
+
+# ---------- ocean wave ----------
+@master("ocean-wave")
+def ocean_master(W, H):
+    rng = rngs(159)
+    L = Layer(W, H)
+    VH = 2 * H
+    u = lambda x: x * W / 72.0
+    v = lambda y: y * VH / 44.0
+    hz = 17
+    stars(L, rng, 70, 0, 12, roles="dd", chars="..'`")
+    L.over(moon_face(134, 15, 10, CRATERS[:6], ramp=" .:-=+*#"))
+    for x, y, a in [(10, 3, CLOUD_L), (40, 8, CLOUD_S), (108, 4, CLOUD_M), (146, 12, CLOUD_S)]:
+        L.sprite(x, y, a, "f")
+    for x in range(W):
+        L.put(x, hz, "_" if x % 3 else "-", "f", opaque=False)
+    sea(L, hz + 1, 27, rng, "d", glint_x=134, glint_role="t", spread=10)
+    L.sprite(18, hz - 9, spr(r"""
+          |~
+      )___)___)
+     )____)____)
+    )_____)_____)_
+   ____|____|____|__
+ --\   o  o  o  o /---
+    \___________ _/
+"""), "t")
+    F = Field(W, H)
+
+    def wave(sx, sy, ox, oy, lines):
+        """one curling wave of the large picture, scaled by sx, sy and moved"""
+        p = lambda x, y: (ox + u(x) * sx, oy + v(y) * sy)
+        top = (bez(p(0, 30), p(14, 28), p(26, 20), p(36, 11)) + bez(p(36, 11), p(42, 6), p(52, 5), p(58, 10))[1:]
+               + bez(p(58, 10), p(63, 14), p(62, 22), p(55, 24))[1:])
+        hollow = bez(p(55, 24), p(50, 20), p(44, 21), p(42, 28)) + bez(p(42, 28), p(40, 34), p(34, 40), p(24, 46))[1:]
+        body = F.poly(top + hollow + [p(0, 46)])
+        F.erase(body)
+        F.paint(body, .42, "c")
+        step = v(2.6) * sy * 6 / lines
+        for k in range(1, lines + 1):
+            pts = [(x + k * .6, y + k * step) for x, y in top[:74]]
+            F.paint(F.stroke(pts, .45) & body, .95 - .55 * k / lines, "c" if k % 3 else "t" if k < 5 else "d")
+        for k in range(1, 6):
+            pts = [(x - k * 1.7 * sx, y + k * 1.5 * sy) for x, y in hollow]
+            F.paint(F.stroke(pts, .4) & body, .7 - .08 * k, "d" if k % 2 else "c")
+        F.paint(F.stroke(top, 1.5), 1.0, "t")
+        F.paint(F.stroke(hollow, 1.0), 1.0, "t")
+        # claws of foam that curl off the lip
+        for k in range(9):
+            x, y = top[int(len(top) * (.66 + .037 * k))]
+            r = (2.6 - k * .18) * sx
+            claw = [(x + r * math.cos(a) * (1 - .12 * a), y + r * math.sin(a) * (1 - .12 * a)) for a in np.linspace(-1.6, 3.0, 20)]
+            F.paint(F.stroke(claw, .55), 1.0, "t")
+        for _ in range(int(560 * sx * sy)):
+            t = rng.random()
+            x, y = top[int(t * (len(top) - 1))]
+            x += rng.normal(1.0, 3.0 * sx); y += rng.normal(1.0, 3.2) * (1 if t > .5 else .4) - (2.5 if t > .55 else 0)
+            F.paint(F.disc(x, y, rng.uniform(.22, .5)), 1.0, "t")
+
+    wave(.44, .5, 92, VH * .34, 5)
+    wave(.92, .96, -3, 2, 11)
+    # rows of near swell, each with its own foam
+    for k in range(9):
+        y0 = VH * .66 + k * 3.7
+        xs = np.linspace(0, W, W * 3)
+        ys = y0 + (1.0 + k * .22) * np.sin(xs * (.24 - .012 * k) + k * 2.1)
+        under = F.stroke(list(zip(xs, ys)), .45) & (F.U > 40 + 4 * math.sin(k * 2.0))
+        F.paint(under, .55 + .05 * k, "c" if k % 2 else "d")
+        for i in range(7 + k):
+            x = rng.uniform(52, W - 4)
+            y = float(np.interp(x, xs, ys))
+            F.paint(F.stroke([(x, y), (x + 1.5, y - 1.3), (x + 3.2, y - .6)], .5), 1.0, "t")
+    L.over(F.braille(dither=False))
+    for x, y, i in [(56, 5, 0), (62, 8, 1), (100, 9, 2), (116, 13, 0), (8, 12, 1), (94, 3, 0)]:
+        L.text(x, y, GULL[i], "t")
+    for x, y, w in [(150, 45, 9), (141, 45, 5)]:
+        rock(L, x, y, w, "t", "d")
+    L.sprite(150, 34, ["   _^_", "  |ooo|", "  |___|", "  /   \\", " /_[]__\\"], "t")
+    return L
