@@ -1,4 +1,4 @@
-# Known limits of 0.6.0
+# Known limits of 0.7.0
 
 - The files are unsigned, so Windows and macOS warn you.
 - Windows and macOS have not been tried by hand. Only the automatic tests run there.
