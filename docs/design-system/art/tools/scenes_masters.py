@@ -1,0 +1,232 @@
+"""masters: the large drawing of a picture, from which the app makes other sizes and crops.
+Each keeps the composition of its picture and adds detail that only fits at this size."""
+import math
+import numpy as np
+from kit import *
+from build import REG, piece
+from scenes_neutral import bez
+
+W, H = 160, 46
+
+
+def master(of):
+    """register fn as the master of the piece `of`: same name, theme and technique"""
+    def deco(fn):
+        p = next(p for p in REG if p["id"] == of)
+        stem = of[: -len("-full")] if of.endswith("-full") else of
+        piece(stem + "-master", p["name"], p["theme"], "full", p["technique"], p["techniques"],
+              fallback=of, bg=p["bg"], dims=(W, H))(fn)
+        return fn
+    return deco
+
+
+# ---------- shared ----------
+def dust(L, rng, fn, y0, y1, n, roles="ff", chars="..'`."):
+    """a drift of fine marks along the curve y = fn(x)"""
+    for _ in range(n):
+        x = int(rng.integers(0, L.W))
+        y = int(round(fn(x) + rng.normal(0, 1.7)))
+        if y0 <= y < y1 and not L.cover[y, x]:
+            L.put(x, y, chars[int(rng.integers(0, len(chars)))], roles[int(rng.integers(0, len(roles)))], opaque=False)
+
+
+def solid(L, x, y, rows, role="t"):
+    """a sprite that hides what stands behind it, from the first to the last mark of each row"""
+    for j, row in enumerate(rows):
+        for i in range(len(row) - len(row.lstrip()), len(row.rstrip())):
+            L.put(x + i, y + j, row[i], role)
+
+
+def reflect(L, shore, rng, roles=("d", "f"), keep=.6, ripple="~-"):
+    """water below row `shore` that mirrors what stands above it, more broken with depth"""
+    turn = {"/": "\\", "\\": "/", "^": "v", "v": "^", "┌": "└", "┐": "┘", "└": "┌", "┘": "┐", "_": "¯", "'": ",", ",": "'"}
+    for y in range(shore + 1, L.H):
+        k = (y - shore) / max(1, L.H - shore)
+        src = shore - (y - shore) * 2
+        sway = int(round(math.sin(y * 1.9) * (1 + 2 * k)))
+        for x in range(L.W):
+            c = L.ch[src, x - sway] if 0 <= x - sway < L.W and src >= 0 else " "
+            if c != " " and c not in ".'`" and rng.random() < keep - .35 * k:
+                L.put(x, y, turn.get(c, c), roles[0] if k < .4 else roles[1])
+            elif rng.random() < .07 + .05 * k:
+                L.put(x, y, ripple[int(rng.integers(0, len(ripple)))], roles[1], opaque=False)
+
+
+def scatter(L, rng, x0, x1, y0, y1, n, chars, role):
+    """marks on the empty cells of a patch"""
+    for _ in range(n):
+        x, y = int(rng.integers(x0, x1)), int(rng.integers(y0, y1))
+        if 0 <= x < L.W and 0 <= y < L.H and not L.cover[y, x]:
+            L.put(x, y, chars[int(rng.integers(0, len(chars)))], role, opaque=False)
+
+
+def moon_face(cx, cy, r, craters, ramp=" .:-=+*#%", role="t"):
+    """a moon or planet lit from the upper left, with craters and a faint halo; cy in units"""
+    F = Field(W, H)
+    d = np.sqrt((F.U - cx) ** 2 + (F.V - cy) ** 2)
+    F.paint((d > r) & (d < r * 1.7), ink=np.clip(1 - (d - r) / (r * .7), 0, 1) * .2, role="f", occ=False)
+    nx, ny = (F.U - cx) / r, (F.V - cy) / r
+    nz = np.sqrt(np.clip(1 - nx ** 2 - ny ** 2, 0, 1))
+    lit = np.clip(.12 + 1.0 * (nx * -.32 + ny * -.3 + nz * .84), 0, 1)
+    lit = lit * (.78 + .32 * fbm(F.U * .22, F.V * .22, 8, 4))
+    for mx, my, mr in craters:
+        dd = np.sqrt((nx - mx) ** 2 + (ny - my) ** 2)
+        lit = lit * (1 - .42 * smooth(mr, mr * .6, dd))
+        lit = np.where((dd > mr * .9) & (dd < mr * 1.15) & (nx + ny > mx + my), np.clip(lit + .22, 0, 1), lit)
+    F.paint(d <= r, ink=np.clip(lit, 0, 1), role=role)
+    return F.ascii(ramp=ramp, gain=1.1)
+
+
+CRATERS = [(-.36, -.28, .24), (.22, .12, .34), (-.14, .46, .19), (.46, -.38, .15), (-.55, .16, .12), (.08, -.56, .1),
+           (.55, .42, .14), (.02, -.14, .08), (-.3, .18, .09)]
+
+
+# ---------- temple ----------
+def column(L, x, top, floor):
+    """a fluted column seven cells wide: volute capital, shaft, two-row base"""
+    L.text(x, top, "╔═════╗", "t")
+    L.text(x, top + 1, "@╲▁▁▁╱@", "t")
+    for y in range(top + 2, floor - 1):
+        k = (y - top - 2) / max(1, floor - top - 3)
+        L.text(x + 1, y, "│┊║┊▒" if k < .9 else "│┊║▒▒", "t")
+        L.put(x + 2, y, "┊", "d"); L.put(x + 4, y, "┊", "d"); L.put(x + 5, y, "│", "t")
+    L.text(x, floor - 1, "╒╧╧╧╧╧╕", "t")
+    L.text(x, floor, "╘═════╛", "d")
+
+
+def figure(L, x, base, kind, role="d"):
+    """a small carved figure for the pediment and the roof"""
+    rows = [[" o ", "/|\\", "/ \\"], [" o/", "/| ", "/ \\"], ["\\o ", " |\\", "/ \\"], [" o ", "<|>", "/_\\"]][kind % 4]
+    L.sprite(x - 1, base - 2, rows, role)
+
+
+@master("temple-full")
+def temple_master(W, H):
+    rng = rngs(150)
+    L = Layer(W, H)
+    cx = W // 2
+    stars(L, rng, 120, 0, 16, roles="ddft", chars="......'`+*")
+    for x, y in [(14, 4), (141, 3), (26, 11), (128, 12)]:
+        sparkle(L, x, y)
+    L.over(sun_disc(W, H, cx, 15, 14, "t", ramp=" .:-=+*"))
+    rays(L, cx, 15, 17, 30, 36, "d", math.pi * .9, math.pi * 2.1)
+    rays(L, cx, 15, 32, 40, 30, "f", math.pi * .95, math.pi * 2.05)
+    hz = 31
+    far = [(-5, 27), (10, 19), (19, 24), (27, 16), (44, 29), (58, 25), (101, 25), (118, 27), (133, 17), (141, 23), (150, 18), (W + 5, 28)]
+    mountains(L, far, hz + 4, edge="f", fill="f", fade=8, gap=4, snow=22)
+    mid = [(-5, 30), (8, 27), (22, 31), (38, 25), (52, 33), (108, 33), (121, 26), (137, 31), (151, 27), (W + 5, 30)]
+    mountains(L, mid, hz + 6, edge="d", fill="d", fade=6, gap=3, lit_dots=True)
+
+    cols, colw, gapw = 8, 7, 4
+    tw = cols * colw + (cols - 1) * gapw + 4
+    x0 = cx - tw // 2
+    x1 = x0 + tw - 1
+    floor, top = 35, 19
+    ex0, ex1 = x0 - 1, x1 + 1
+    # the shaded wall behind the columns, with blocks of stone and a lit doorway
+    for y in range(top, floor + 1):
+        for x in range(x0 + 1, x1):
+            L.put(x, y, " ", opaque=True)
+            if y % 3 == 0:
+                L.put(x, y, "_" if (x + y) % 9 else "|", "f")
+            elif (x + (y // 3) * 5) % 11 == 0:
+                L.put(x, y, "|", "f")
+    for y in range(23, floor + 1):
+        for x in range(cx - 2, cx + 3):
+            L.put(x, y, " ", opaque=True)
+    L.text(cx - 3, 22, "╭─────╮", "d")
+    for y in range(23, floor + 1):
+        L.put(cx - 3, y, "│", "d"); L.put(cx + 3, y, "│", "d")
+    for y, s in [(28, " ( "), (29, " )\\"), (30, "(  )"), (31, " )( "), (32, "\\__/"), (33, " || "), (34, "_||_")]:
+        L.text(cx - 2 if len(s) > 3 else cx - 1, y, s, "y" if y < 32 else "d")
+    for c in range(cols):
+        column(L, x0 + 2 + c * (colw + gapw), top, floor)
+    # architrave, frieze with triglyphs and carved panels, cornice with teeth
+    for y in range(13, top):
+        for x in range(ex0, ex1 + 1):
+            L.put(x, y, " ", opaque=True)
+    L.hline(ex0, ex1, 18, "═", "t")
+    for x in range(ex0 + 1, ex1, 2):
+        L.put(x, 17, "·", "d")
+    L.hline(ex0, ex1, 16, "─", "t")
+    for i in range(cols * 2 - 1):
+        x = x0 + 3 + i * (colw + gapw) // 2
+        L.text(x, 14, "╷╷╷", "t"); L.text(x, 15, "╵╵╵", "t")
+        if x + 5 < x1:
+            L.text(x + 3, 14, [" o ", "\\o/", " o>", "<o "][i % 4], "d")
+            L.text(x + 3, 15, ["/\\", " |", "/|", "|\\"][i % 4], "d")
+    L.hline(ex0 - 1, ex1 + 1, 13, "━", "t")
+    for x in range(ex0, ex1 + 1, 3):
+        L.put(x, 12, "╥", "d")
+    for y in range(13, 19):
+        L.put(ex0, y, "┃", "t"); L.put(ex1, y, "┃", "t")
+    # pediment with its sculpture, and the statues on the roof
+    base, peak = 11, 3
+    xa, xb = ex0 - 2, ex1 + 2
+    pf = lambda x: base + 1 - (base - peak) * (1 - abs(x - cx) / ((xb - xa) / 2.0))
+    for x in range(xa, xb + 1):
+        for y in range(int(math.ceil(float(pf(x + .5)))), base + 2):
+            L.put(x, y, " ", "f", opaque=True)
+    ridge(L, pf, xa, cx, "t")
+    ridge(L, pf, cx, xb, "t")
+    ridge(L, lambda x: pf(x) + 1.6, xa + 14, cx, "d")
+    ridge(L, lambda x: pf(x) + 1.6, cx, xb - 14, "d")
+    L.hline(xa + 1, xb - 1, 12, "─", "t")
+    L.put(xa, 12, "└", "t"); L.put(xb, 12, "┘", "t")
+    L.sprite(cx - 4, 6, [" .-\"\"\"-.", "/  .-.  \\", "| ( @ ) |", "\\  '-'  /", " '-...-'"], "t")
+    for k, dx in enumerate([9, 15, 21]):
+        figure(L, cx - dx, 11, k + 1); figure(L, cx + dx, 11, k + 2)
+    for dx in (27, 33):
+        L.text(cx - dx - 2, 11, "_o__/", "d"); L.text(cx + dx - 2, 11, "\\__o_", "d")
+    L.sprite(cx - 2, 0, [" \\|/", "--O--", " /_\\"], "a")
+    for x in (ex0, ex1):
+        L.sprite(x - 1, 9, ["\\|/", " Y", "/_\\"], "t")
+    # steps of single stones
+    for k in range(4):
+        y = floor + 1 + k
+        w0, w1 = x0 - 3 - k * 3, x1 + 3 + k * 3
+        for x in range(w0, w1 + 1):
+            L.put(x, y, "|" if (x + k * 5) % 13 == 0 else "_", "t" if k % 2 == 0 else "d", opaque=True)
+        L.put(w0 - 1, y, "|", "t"); L.put(w1 + 1, y, "|", "t")
+    # braziers, cypresses and olive trees on both sides
+    for bx in (x0 - 17, x1 + 17):
+        L.sprite(bx - 2, 30, ["  (", " ) )\\", "( ( )"], "y")
+        L.put(bx, 31, "^", "r")
+        L.sprite(bx - 2, 33, ["\\===/", " \\ /", "  |", "  |", "  |", " /|\\", "/___\\"], "t")
+    for x, h, role in [(4, 17, "d"), (10, 23, "d"), (17, 14, "f"), (142, 15, "f"), (149, 22, "d"), (155, 18, "d")]:
+        for k in range(h):
+            y = 39 - h + k
+            hw = 0 if k < 2 else 1 if k < h * .35 else 2 if k < h - 2 else 1
+            for j in range(-hw, hw + 1):
+                L.put(x + j, y, "(" if j == -hw and hw else ")" if j == hw and hw else ":;"[(j + k) % 2] if hw else "^", role)
+        L.put(x, 39, "|", "d"); L.put(x, 40, "|", "d")
+    for x, seed in [(24, 3), (135, 9)]:
+        tree_round(L, x, 38, 8, 6, "d", seed=seed, trunk_role="t")
+    # paved court and the pool that mirrors the front
+    for y in range(40, H):
+        k = y - 39
+        for i in range(-9, 10):
+            x = cx + i * (9 + k * 2)
+            L.put(x, y, "/" if i < 0 else "\\" if i > 0 else " ", "f", opaque=False)
+    for x in range(W):
+        L.put(x, 40, "_", "d", opaque=False)
+    for x in range(cx - 26, cx + 27):
+        L.put(x, 41, "═", "t", opaque=True)
+    for y in range(42, H):
+        w = 26 + (y - 41) * 3
+        L.put(cx - w, y, "/", "t"); L.put(cx + w, y, "\\", "t")
+        for x in range(cx - w + 1, cx + w):
+            L.put(x, y, " ", opaque=True)
+            over = (x - x0 - 2) % (colw + gapw)
+            if x0 < x < x1 and over in (1, 5) and (y + x) % 3:
+                L.put(x, y, "¦" if y < 44 else ":", "d")
+            elif rng.random() < .1:
+                L.put(x, y, "~-"[int(rng.integers(0, 2))], "f")
+        L.text(cx - 3 + (y % 2), y, "=-=" if y % 2 else "-=-", "y")
+    for x, y in [(30, 43), (120, 44), (112, 42), (44, 45)]:
+        L.text(x, y, "(__@_)", "g")
+    for x, y, i in [(22, 6, 0), (31, 8, 1), (120, 5, 1), (134, 9, 3), (44, 3, 0), (104, 2, 1)]:
+        L.text(x, y, GULL[i], "d")
+    grass(L, rng, 0, 30, lambda x: 44 + (x % 2), "d", p=.4)
+    grass(L, rng, 130, W, lambda x: 44 + (x % 2), "d", p=.4)
+    return L
