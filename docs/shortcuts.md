@@ -25,4 +25,4 @@
 
 **Shortcuts** in Settings changes the ones for tabs, windows, views, copy, paste, Settings and plugins.
 
-Alt keys stay with your shell, so Alt+D, Alt+T and the others edit the command line as usual. Some Linux desktops use Ctrl+Alt+arrow keys for workspaces, and then templebash does not receive them. Full-screen programs receive Shift+PageUp, PageDown, Home and End themselves. When a program uses the mouse, hold Shift to select text or to open the menu.
+Alt keys stay with your shell, so Alt+D, Alt+T and the others edit the command line as usual. On macOS, Option types a character such as `@` or `{` where your keyboard makes it with Option, as German and French ones do. Some Linux desktops use Ctrl+Alt+arrow keys for workspaces, and then templebash does not receive them. Full-screen programs receive Shift+PageUp, PageDown, Home and End themselves. When a program uses the mouse, hold Shift to select text or to open the menu.

@@ -55,29 +55,31 @@ esac
 PS0="${PS0-}"'\033]133;C\007'
 "#;
 
+/// `TB_ZDOTDIR` holds the user's `ZDOTDIR`, empty if they have none. Their files must then see none:
+/// `${ZDOTDIR:-...}` and `[[ -z $ZDOTDIR ]]` are how they set one.
 const ZSHENV: &str = r#"
 __tb_dir=$ZDOTDIR
-ZDOTDIR=${TB_ZDOTDIR:-$HOME}
-if [[ -r $ZDOTDIR/.zshenv ]]; then . $ZDOTDIR/.zshenv; fi
-TB_ZDOTDIR=$ZDOTDIR
+if [[ -n $TB_ZDOTDIR ]]; then ZDOTDIR=$TB_ZDOTDIR; else unset ZDOTDIR; fi
+if [[ -r ${ZDOTDIR:-$HOME}/.zshenv ]]; then . ${ZDOTDIR:-$HOME}/.zshenv; fi
+TB_ZDOTDIR=${ZDOTDIR-}
 ZDOTDIR=$__tb_dir
 "#;
 
 const ZPROFILE: &str = r#"
-ZDOTDIR=$TB_ZDOTDIR
-if [[ -r $ZDOTDIR/.zprofile ]]; then . $ZDOTDIR/.zprofile; fi
-TB_ZDOTDIR=$ZDOTDIR
+if [[ -n $TB_ZDOTDIR ]]; then ZDOTDIR=$TB_ZDOTDIR; else unset ZDOTDIR; fi
+if [[ -r ${ZDOTDIR:-$HOME}/.zprofile ]]; then . ${ZDOTDIR:-$HOME}/.zprofile; fi
+TB_ZDOTDIR=${ZDOTDIR-}
 ZDOTDIR=$__tb_dir
 "#;
 
 /// Leaves `ZDOTDIR` as the user had it, so zsh reads their `.zlogin` next.
 const ZSHRC: &str = r#"
-ZDOTDIR=$TB_ZDOTDIR
+if [[ -n $TB_ZDOTDIR ]]; then ZDOTDIR=$TB_ZDOTDIR; else unset ZDOTDIR; fi
 unset TB_ZDOTDIR
 # The system's zshrc may have put the history file in the temporary folder.
-if [[ $HISTFILE == $__tb_dir/* ]]; then HISTFILE=$ZDOTDIR/.zsh_history; fi
+if [[ $HISTFILE == $__tb_dir/* ]]; then HISTFILE=${ZDOTDIR:-$HOME}/.zsh_history; fi
 unset __tb_dir
-if [[ $ZDOTDIR == $HOME ]]; then unset ZDOTDIR; fi
+if [[ ${ZDOTDIR-} == $HOME ]]; then unset ZDOTDIR; fi
 if [[ -r ${ZDOTDIR:-$HOME}/.zshrc ]]; then . ${ZDOTDIR:-$HOME}/.zshrc; fi
 
 __tb_precmd() {
