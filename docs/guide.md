@@ -94,7 +94,7 @@ templebash drives the agents on your computer. The setup can install Claude Code
 - **Full-screen programs** such as `vim`, with colors and mouse input.
 - **Selection and scrollback.** Drag to select, double-click a word, triple-click a line, and scroll back through 10,000 lines.
 - **Safe paste and close.** templebash asks before it pastes several lines into a program that would run them one by one, and before it closes a view that is running a program.
-- **Cursor and window.** Choose the cursor's shape, blink, glide and trail. Set text size and, where your system supports it, transparency and blur.
+- **Cursor and window.** Choose the cursor's shape, blink, glide and trail, or an effect that takes the place of glide and trail: Sweep (the default), Fire, Ice or Forest. Effects follow the speed setting and are off when your system asks for reduced motion. Set text size and, where your system supports it, transparency and blur.
 
 ## Settings and log
 
