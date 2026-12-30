@@ -2,8 +2,9 @@
 //!
 //! # Prompt marks
 //!
-//! Bash and zsh started with no arguments but `-i`, `-l` or `--login` print OSC 133 and OSC 7 marks:
-//! a temporary startup file runs the user's own files and then adds them. Command Prompt started
+//! Bash, zsh and fish started with no arguments but `-i`, `-l` or `--login` print OSC 133 and OSC 7 marks:
+//! a temporary startup file runs the user's own files and then adds them; fish gets them after its own
+//! files. Command Prompt started
 //! with no arguments, and PowerShell with none but `-NoLogo` or `-NoProfile`, mark their prompt only:
 //! Enter at a prompt then stands for the start of a command, until the next prompt. Other shells, and
 //! shells that run a script, give no marks unless the user set them up. Without marks
@@ -18,6 +19,7 @@
 mod bundle;
 #[cfg(any(windows, test))]
 mod children;
+mod fish;
 mod foreign;
 mod input;
 mod integration;

@@ -1,5 +1,6 @@
 //! Which shell to run, and how it learns to print prompt marks. The user's files are not edited:
-//! bash and zsh get a temporary startup file that runs theirs first and then adds the marks, Command
+//! bash and zsh get a temporary startup file that runs theirs first and then adds the marks, fish
+//! runs its script after theirs, Command
 //! Prompt gets them around its `PROMPT` variable, and PowerShell is told to wrap its prompt function
 //! once the profile has run.
 
@@ -9,7 +10,7 @@ use std::path::PathBuf;
 
 use tempfile::TempDir;
 
-use crate::{ShellCommand, foreign};
+use crate::{ShellCommand, fish, foreign};
 
 /// The user's files as bash reads them, then the marks around what they set.
 const BASHRC: &str = r#"
@@ -193,6 +194,7 @@ pub(crate) fn inject(command: &ShellCommand) -> Option<(ShellCommand, TempDir)> 
         {
             &[("bashrc", BASHRC)]
         }
+        "fish" => &[],
         "zsh" => &[
             (".zshenv", ZSHENV),
             (".zprofile", ZPROFILE),
@@ -221,6 +223,9 @@ pub(crate) fn inject(command: &ShellCommand) -> Option<(ShellCommand, TempDir)> 
             .unwrap_or_default();
         out.env.push(("TB_ZDOTDIR".into(), user));
         out.env.push(("ZDOTDIR".into(), dir.path().into()));
+    } else if name(command) == "fish" {
+        out.args
+            .extend(["--init-command", fish::INIT].map(OsString::from));
     } else {
         // Bash ignores `--rcfile` in a login shell, so the startup file does the login part.
         if command.args.iter().any(|a| a != "-i") {
