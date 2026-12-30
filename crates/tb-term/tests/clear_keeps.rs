@@ -1,4 +1,5 @@
-//! What real shells leave on screen after `clear` and Ctrl+L (BH-term-16).
+//! What real shells leave on screen after `clear`, Ctrl+L and their own startup files (BH-term-16,
+//! BH-shell-16).
 
 // On Windows rows never move.
 #![cfg(unix)]
@@ -13,7 +14,7 @@ use std::time::{Duration, Instant};
 use tb_core::geom::GridSize;
 use tb_core::id::ViewId;
 use tb_core::input::{Key, KeyEvent, Modifiers};
-use tb_term::{ShellCommand, Space, View, ViewOptions};
+use tb_term::{ShellCommand, Space, View, ViewEvent, ViewOptions};
 
 const DEADLINE: Duration = Duration::from_secs(30);
 /// The start screen with the blank line under it, as it is followed by a prompt.
@@ -54,6 +55,7 @@ fn version(program: &Path) -> u32 {
 struct Shell {
     name: &'static str,
     view: View,
+    events: Vec<ViewEvent>,
     _home: tempfile::TempDir,
 }
 
@@ -100,6 +102,7 @@ impl Shell {
         Self {
             name,
             view,
+            events: Vec::new(),
             _home: home,
         }
     }
@@ -137,7 +140,8 @@ impl Shell {
     }
 
     fn poll(&mut self) {
-        self.view.poll_events();
+        let events = self.view.poll_events();
+        self.events.extend(events);
     }
 
     #[track_caller]
@@ -289,5 +293,61 @@ fn a_blank_screen_when_asked_or_when_there_is_no_room() {
         shell.run("clear");
         shell.type_text("y");
         shell.shows("$ y");
+    }
+}
+
+fn banner(rows: u8) -> String {
+    (1..=rows).map(|n| format!("echo banner{n}\n")).collect()
+}
+
+fn hidden(shell: &Shell) -> Vec<usize> {
+    let rows = shell.events.iter().filter_map(|e| match e {
+        ViewEvent::StartupOutputHidden { rows } => Some(*rows),
+        _ => None,
+    });
+    rows.collect()
+}
+
+// Bugs: another program's start screen stays; a short error is taken off; the setting and a view
+// without a start screen are not left alone.
+#[test]
+fn a_banner_of_the_shells_files_is_taken_off_at_the_first_prompt() {
+    for (name, program) in shells() {
+        let mut shell = Shell::start(name, &program, &banner(30), true);
+        shell.shows(&format!("{TOP}$"));
+        assert_eq!(hidden(&shell), [30], "{name}");
+        assert!(shell.view.at_empty_prompt(), "{name}");
+        shell.run("echo ran");
+        shell.shows(&format!("{TOP}$ echo ran\nran\n$"));
+
+        let mut short = Shell::start(name, &program, &banner(3), true);
+        short.shows(&format!("{TOP}banner1\nbanner2\nbanner3\n$"));
+        assert!(hidden(&short).is_empty(), "{name}");
+
+        let mut off = Shell::start(name, &program, &banner(4), true);
+        off.view.set_hide_startup_output(false);
+        off.shows(&format!("{TOP}banner1\nbanner2\nbanner3\nbanner4\n$"));
+
+        let mut bare = Shell::start(name, &program, &banner(4), false);
+        bare.shows("banner1\nbanner2\nbanner3\nbanner4\n$");
+    }
+}
+
+// Bugs: a question of the shell's files is taken off before it can be answered; files that clear
+// the screen take the start screen with them.
+#[test]
+fn a_question_stays_until_answered_and_a_clear_of_the_files_keeps_the_start_screen() {
+    for (name, program) in shells() {
+        // The `read` of fish marks a prompt of its own, so it is taken for the first one.
+        if name != "fish" {
+            let files = format!("{}read -r answer\n", banner(5));
+            let mut shell = Shell::start(name, &program, &files, true);
+            shell.shows(&format!("{TOP}banner1\nbanner2\nbanner3\nbanner4\nbanner5"));
+            shell.run("yes");
+            shell.shows(&format!("{TOP}$"));
+        }
+
+        let mut cleared = Shell::start(name, &program, "clear\necho left\n", true);
+        cleared.shows(&format!("{TOP}left\n$"));
     }
 }

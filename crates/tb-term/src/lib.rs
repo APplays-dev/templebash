@@ -113,6 +113,11 @@ pub enum ViewEvent {
     CopyToClipboard(String),
     /// Sent once. The view takes no more input.
     Exit(ExitStatus),
+    /// What the shell's own files printed before the first prompt has been taken off the screen:
+    /// this many rows that are not blank (BH-shell-16). Sent at most once.
+    StartupOutputHidden {
+        rows: usize,
+    },
 }
 
 /// Where a mouse event went.
@@ -320,6 +325,7 @@ impl View {
         events.extend(pending.bell.then_some(ViewEvent::Bell));
         events.extend(self.cwd.clone().filter(|_| pending.cwd).map(ViewEvent::Cwd));
         events.extend(pending.clipboard.map(ViewEvent::CopyToClipboard));
+        events.append(&mut self.keep.events);
         if let Some(&(status, at)) = self.pty.shared.exit.get()
             && !self.exit_sent
             && (drained || at.elapsed() > EXIT_PATIENCE)

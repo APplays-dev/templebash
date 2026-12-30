@@ -333,6 +333,19 @@ impl View {
         (on_screen && self.cursor_in_history().0 >= rows).then_some(rows)
     }
 
+    /// True when the view opened with a block that shows something.
+    pub(crate) fn opens_with_block(&self) -> bool {
+        self.opening.as_ref().is_some_and(|o| !o.drawn.is_empty())
+    }
+
+    /// How many rows the block takes, when it stands whole at the top of the scrollback.
+    pub(crate) fn standing_block(&self) -> Option<usize> {
+        let opening = self.opening.as_ref().filter(|o| !o.lost)?;
+        let grid = self.term.grid();
+        let rows = block_rows(grid);
+        (block_text(grid, rows) == opening.drawn).then_some(rows)
+    }
+
     /// Composes the block afresh and puts it in place of the first `over` rows of the scrollback
     /// and screen, to stand above a prompt of `prompt` rows. False when nothing changed: on
     /// Windows, without a block, or, with `must_fit`, when the view is too low for both.

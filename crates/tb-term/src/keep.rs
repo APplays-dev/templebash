@@ -1,13 +1,19 @@
-//! The block a view opens with stays through `clear` and Ctrl+L (BH-term-16).
+//! The block a view opens with stays through `clear` and Ctrl+L (BH-term-16). What the shell's own
+//! files print before the first prompt is taken off the screen there (BH-shell-16).
 
 use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::index::Line;
 
-use crate::View;
 use crate::limit::Cleared;
 use crate::marks::{Mark, Phase};
+use crate::{View, ViewEvent};
+
+/// Fewer rows than this are often errors of the shell's files, and stay.
+const BANNER: usize = 4;
 
 pub(crate) struct Keep {
     clear_keeps: bool,
+    hide_banner: bool,
     /// The first command line has started.
     started: bool,
     /// The row, from the top of the scrollback, where the newest prompt starts.
@@ -18,17 +24,20 @@ pub(crate) struct Keep {
     cleared: Cleared,
     /// The screen was cleared under a command line that was being edited, as Ctrl+L does.
     redrawn: bool,
+    pub(crate) events: Vec<ViewEvent>,
 }
 
 impl Keep {
     pub(crate) fn new() -> Self {
         Self {
             clear_keeps: true,
+            hide_banner: true,
             started: false,
             prompt_top: None,
             entered: false,
             cleared: Cleared::default(),
             redrawn: false,
+            events: Vec::new(),
         }
     }
 
@@ -54,6 +63,12 @@ impl View {
     /// (BH-term-16). On at first. Never on Windows: ConPTY places the cursor by row number.
     pub fn set_clear_keeps_opening(&mut self, keep: bool) {
         self.keep.clear_keeps = keep;
+    }
+
+    /// Whether what the shell's files print before the first prompt is taken off the screen
+    /// (BH-shell-16). On at first. Only under a block, and never on Windows.
+    pub fn set_hide_startup_output(&mut self, hide: bool) {
+        self.keep.hide_banner = hide;
     }
 
     /// Call after output has been drawn, before the mark that ends it is noted.
@@ -96,10 +111,43 @@ impl View {
         let alone = if first { cursor } else { history };
         let prompt = cursor.saturating_sub(top.unwrap_or(alone)) + 1;
 
-        if !first && keep.clear_keeps && (redrawn || cleared.screen && cleared.history) {
+        if first {
+            self.take_banner_off(cleared.screen, top.unwrap_or(cursor), prompt);
+        } else if keep.clear_keeps && (redrawn || cleared.screen && cleared.history) {
             // Ctrl+L leaves nothing in the scrollback. After `clear` what is there now is new.
             let over = if redrawn { history } else { 0 };
             self.lay_again(over, prompt, true);
+        }
+    }
+
+    /// `top` is the first row of the first prompt; `cleared`, that the shell's files cleared the
+    /// screen, which takes the block away.
+    fn take_banner_off(&mut self, cleared: bool, top: usize, prompt: usize) {
+        if !self.keep.hide_banner || !self.opens_with_block() {
+            return;
+        }
+        let history = self.term.grid().history_size();
+        let from = if cleared {
+            history
+        } else {
+            let Some(rows) = self.standing_block() else {
+                return;
+            };
+            rows
+        };
+        let grid = self.term.grid();
+        let printed = (from..top)
+            .filter(|&row| !grid[Line(row as i32 - history as i32)].is_clear())
+            .count();
+        let banner = printed >= BANNER;
+        let over = match (banner, cleared) {
+            (true, _) => top,
+            (false, true) => history,
+            (false, false) => return,
+        };
+        if self.lay_again(over, prompt, false) && banner {
+            let hidden = ViewEvent::StartupOutputHidden { rows: printed };
+            self.keep.events.push(hidden);
         }
     }
 }
