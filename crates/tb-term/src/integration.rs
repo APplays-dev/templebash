@@ -53,6 +53,11 @@ case $(declare -p PROMPT_COMMAND 2>/dev/null) in
   *) PROMPT_COMMAND=$'__tb_precmd\n'"${PROMPT_COMMAND-}"$'\n__tb_mark' ;;
 esac
 PS0="${PS0-}"'\033]133;C\007'
+# Vi mode leaves Alt+Backspace, which Ctrl+Backspace sends, unbound.
+case $(bind -m vi-insert -p 2>/dev/null) in
+  *'"\e\C-?":'*) ;;
+  *) bind -m vi-insert '"\e\C-?": backward-kill-word' 2>/dev/null ;;
+esac
 "#;
 
 /// `TB_ZDOTDIR` holds the user's `ZDOTDIR`, empty if they have none. Their files must then see none:
@@ -92,6 +97,10 @@ __tb_precmd() {
 __tb_preexec() { print -n '\e]133;C\a' }
 precmd_functions+=(__tb_precmd)
 preexec_functions+=(__tb_preexec)
+# Vi mode leaves Alt+Backspace, which Ctrl+Backspace sends, unbound.
+if [[ $(bindkey -M viins '^[^?') == *undefined-key ]]; then
+  bindkey -M viins '^[^?' backward-kill-word
+fi
 "#;
 
 /// Command Prompt's codes for the marks before and after the prompt; `$e` is Escape.
@@ -155,7 +164,7 @@ pub(crate) fn inject_prompt(command: &ShellCommand) -> Option<ShellCommand> {
     Some(out)
 }
 
-fn name(command: &ShellCommand) -> String {
+pub(crate) fn name(command: &ShellCommand) -> String {
     command
         .program
         .file_stem()

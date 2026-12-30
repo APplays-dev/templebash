@@ -24,6 +24,7 @@ mod limit;
 mod marks;
 mod opening;
 mod pty;
+mod shell;
 mod snapshot;
 
 use std::ffi::OsString;
@@ -49,6 +50,7 @@ use crate::marks::{Mark, OscLimit, Phase, Prompt, Scanner};
 use crate::opening::Opening;
 pub use crate::opening::Space;
 use crate::pty::Pty;
+pub use crate::shell::ShellKind;
 
 /// The longest one `poll_events` draws output, so that input stays quick in a flood (NF-scope-05).
 const POLL_BUDGET: Duration = Duration::from_millis(8);
@@ -206,6 +208,7 @@ pub struct View {
     prompt: Prompt,
     /// The shell does not mark the start of a command, so Enter at a prompt stands for it.
     enter_runs: bool,
+    shell: ShellKind,
     pending: Pending,
     title: Option<String>,
     cwd: Option<PathBuf>,
@@ -220,6 +223,7 @@ pub struct View {
 impl View {
     pub fn spawn(id: ViewId, options: ViewOptions, waker: Waker) -> Result<Self, TermError> {
         let size = Size::new(options.size);
+        let shell = ShellKind::of(&options.command);
         let mut enter_runs = false;
         let (command, integration) = match integration::inject(&options.command) {
             Some((command, dir)) => (command, Some(dir)),
@@ -256,6 +260,7 @@ impl View {
             paste_owner: None,
             prompt: Prompt::default(),
             enter_runs,
+            shell,
             pending: Pending::default(),
             title: None,
             cwd: None,
@@ -451,7 +456,7 @@ impl View {
 
     /// Encodes the key for the program, as its terminal modes require.
     pub fn send_key(&mut self, event: &KeyEvent) -> Result<(), TermError> {
-        match input::key(*self.term.mode(), event) {
+        match shell::key(self.shell, *self.term.mode(), event) {
             Some(bytes) => self.type_in(bytes),
             None => Ok(()),
         }
