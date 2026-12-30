@@ -66,6 +66,10 @@ fn theme_choices() -> Vec<(Option<ArtTheme>, &'static str)> {
 impl Filter {
     /// Every word of the search is in what is said about the piece, and it is of the kinds chosen.
     pub fn takes(&self, art: &TextArt) -> bool {
+        // A master is what other sizes are drawn from, not a picture to pick.
+        if art.id.as_str().ends_with("-master") {
+            return false;
+        }
         let chosen = self.size.is_none_or(|size| art.size == size)
             && self.theme.is_none_or(|theme| art.theme == theme)
             && self.kind.is_none_or(|kind| is_kind(art, kind));
