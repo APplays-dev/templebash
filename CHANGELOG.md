@@ -2,7 +2,7 @@
 
 0.4.0 is the first version you can download. Versions 0.1.0 to 0.3.0 are steps on the way to it and were not released.
 
-## Unreleased
+## 0.7.0 (pre-release)
 
 ### Added
 
