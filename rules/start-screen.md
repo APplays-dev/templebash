@@ -1,6 +1,6 @@
-Rev: 4 | Updated: 2026-12-30
+Rev: 5 | Updated: 2026-12-30
 
-# Start screen, text art, themes (U-03, U-13, U-15, U-17, U-19 to U-22, U-28, U-40 to U-42, U-57)
+# Start screen, text art, themes (U-03, U-13, U-15, U-17, U-19 to U-22, U-28, U-40 to U-42, U-57, U-60)
 
 - BR-start-01 The start screen shows only in the first view of a new window, never in splits or new tabs.
 - BH-start-02 It scrolls away like normal output and can be turned off.
@@ -12,7 +12,7 @@ Rev: 4 | Updated: 2026-12-30
 - BH-start-08 The library has small, large and full pieces for each theme and a neutral set, and takes its colours from the theme.
 - BR-start-09 A piece that does not fit is replaced by its smaller version; it is never cut off, except where the user crops it (BR-start-20).
 - BR-start-10 The default start screen of each theme is minimal.
-- BH-start-11 Built-in themes: Daylight, Midnight, Organic, Mars, Forest, each with its own default template and art. Midnight is neutral black, with no blue tint.
+- BH-start-11 Built-in themes: Daylight, Midnight, Organic, Mars, Forest, Ocean, Dusk, Blossom, each with its own default template and art, and colours that are easy to tell from the others. Midnight is neutral black, with no blue tint. (U-60)
 - NF-start-12 In built-in themes, text colours have a contrast of at least 4.5:1 on the background.
 - BR-start-13 Each size keeps its own alignment, layout setting (responsive, maximum width, stacked), and for each piece its own place, width, height, visibility, text and art. Editing one size never changes another size the user has edited; automatic sizes follow the wide one. (U-41)
 - BH-start-14 A size the user has not edited is arranged automatically from the wide one. "Reset this size" brings that back, also in a copy of a built-in template, whose medium and small sizes count as edited. ASSUMED 2026-12-30
@@ -24,4 +24,4 @@ Rev: 4 | Updated: 2026-12-30
 - BR-start-20 Each side of a picture can be cropped, by dragging on the canvas, with the keyboard or with numbers. At least one cell stays. A smaller version of the same picture shows the same part; another picture that stands in for it is shown whole. (U-57)
 - BR-start-21 Text art can move. It plays only with motion on (the switch in Layout, and the system's wish for less motion), and only while it can be seen. A frame never moves a row, the cursor, the selection or the line being typed. (U-57)
 - BH-start-22 Text art can be searched by words and filtered by kind, size and theme, on the Text art page and in the list in Layout. (U-57)
-- BH-start-23 The library has at least three moving pieces, and three minimal ones of at most 20 by 8 cells. (U-57)
+- BH-start-23 The library has at least seven moving pieces, each in a large and a small size, and three minimal ones of at most 20 by 8 cells. (U-57, U-60)
