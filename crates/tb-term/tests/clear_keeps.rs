@@ -357,8 +357,15 @@ fn a_banner_of_the_shells_files_is_taken_off_at_the_first_prompt() {
 #[test]
 fn a_question_stays_until_answered_and_a_clear_of_the_files_keeps_the_start_screen() {
     for (name, program) in shells() {
-        // The `read` of fish marks a prompt of its own, so it is taken for the first one.
-        if name != "fish" {
+        if name == "fish" {
+            // Its `read` marks a prompt of its own, which is taken for the first one: what was
+            // printed above goes while it asks, and its own question stays (docs/known-limits.md).
+            let files = format!("{}read -P 'Continue? ' answer\n", banner(5));
+            let mut shell = Shell::start(name, &program, &files, true);
+            shell.shows(&format!("{TOP}Continue?"));
+            shell.run("yes");
+            shell.shows(&format!("{TOP}Continue? yes\n$"));
+        } else {
             let files = format!("{}read -r answer\n", banner(5));
             let mut shell = Shell::start(name, &program, &files, true);
             shell.shows(&format!("{TOP}banner1\nbanner2\nbanner3\nbanner4\nbanner5"));
