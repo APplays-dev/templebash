@@ -110,13 +110,12 @@ impl Answerer {
         true
     }
 
-    /// The folder's listing as it is held, which the reader is asked to check.
-    /// A folder seen for the first time is waited for.
-    fn listing(&mut self, folder: &Path) -> Option<&Listing> {
+    /// Asks the reader to check the folder's listing. A folder that none is
+    /// held for yet is waited for.
+    fn look_at(&mut self, folder: &Path) {
         let held = self.folders.get(folder).map(|listing| listing.changed);
         self.reader.folder(folder, held);
         while !self.folders.contains_key(folder) && self.receive() {}
-        self.folders.get(folder)
     }
 
     pub(crate) fn answer(&mut self, question: &Question) -> Answer {
@@ -319,12 +318,13 @@ impl Answerer {
         let Some(aim) = aim else {
             return Vec::new();
         };
-        let found = match self.listing(&aim.folder) {
-            Some(listing) => files::matching(&aim, listing),
-            None => Vec::new(),
-        };
-        found
+        self.look_at(&aim.folder);
+        let found = self
+            .folders
+            .get(&aim.folder)
             .into_iter()
+            .flat_map(|listing| files::matching(&aim, listing));
+        found
             .filter(|found| found.folder || !folders_only)
             .filter_map(|found| {
                 let mut insert = match found.value.strip_prefix("~/") {
@@ -356,6 +356,8 @@ impl Answerer {
                 };
                 Some((found.inside, item))
             })
+            // The list holds no more, and one of them may repeat the line.
+            .take(ITEMS + 1)
             .collect()
     }
 

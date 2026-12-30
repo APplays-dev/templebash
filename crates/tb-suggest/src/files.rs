@@ -12,6 +12,7 @@ const ENTRY_LIMIT: usize = 5000;
 
 struct Entry {
     name: String,
+    lower: String,
     folder: bool,
 }
 
@@ -28,7 +29,7 @@ pub(crate) fn changed(folder: &Path) -> Option<SystemTime> {
 /// A folder that cannot be read lists as empty.
 pub(crate) fn read(folder: &Path, changed: Option<SystemTime>) -> Listing {
     let entries = fs::read_dir(folder).into_iter().flatten();
-    let entries = entries
+    let mut entries: Vec<Entry> = entries
         .take(ENTRY_LIMIT)
         .flatten()
         .filter_map(|entry| {
@@ -36,9 +37,15 @@ pub(crate) fn read(folder: &Path, changed: Option<SystemTime>) -> Listing {
             let folder = entry
                 .file_type()
                 .is_ok_and(|kind| kind.is_dir() || kind.is_symlink() && entry.path().is_dir());
-            printable(&name).then_some(Entry { name, folder })
+            printable(&name).then(|| Entry {
+                lower: name.to_lowercase(),
+                name,
+                folder,
+            })
         })
         .collect();
+    // Sorted here once, so that matching only has to pick.
+    entries.sort_by(|a, b| (!a.folder, &a.lower).cmp(&(!b.folder, &b.lower)));
     Listing { changed, entries }
 }
 
@@ -113,33 +120,36 @@ pub(crate) fn aim(
     })
 }
 
-/// Folders before files, names that start like the typed one before the rest.
-pub(crate) fn matching(aim: &Aim, listing: &Listing) -> Vec<Found> {
+impl Aim {
+    fn found(&self, entry: &Entry) -> Found {
+        let mut name = entry.name.clone();
+        if entry.folder {
+            name.push(self.slash);
+        }
+        // A name like `-rf` must not be read as an option.
+        let dashed = self.flag.is_empty() && self.parent.is_empty() && name.starts_with('-');
+        let guard = if dashed { "./" } else { "" };
+        Found {
+            value: format!("{}{guard}{}{name}", self.flag, self.parent),
+            inside: !entry.lower.starts_with(&self.start),
+            path: self.folder.join(&entry.name),
+            folder: entry.folder,
+            label: name,
+        }
+    }
+}
+
+/// Names that start like the typed one before the rest, folders before files.
+pub(crate) fn matching<'a>(aim: &'a Aim, listing: &'a Listing) -> impl Iterator<Item = Found> + 'a {
     let hidden = aim.start.starts_with('.');
-    let mut found: Vec<Found> = listing
+    let shown = listing
         .entries
         .iter()
-        .filter_map(|entry| {
-            let lower = entry.name.to_lowercase();
-            if !lower.contains(&aim.start) || lower.starts_with('.') && !hidden {
-                return None;
-            }
-            let mut name = entry.name.clone();
-            if entry.folder {
-                name.push(aim.slash);
-            }
-            // A name like `-rf` must not be read as an option.
-            let dashed = aim.flag.is_empty() && aim.parent.is_empty() && name.starts_with('-');
-            let guard = if dashed { "./" } else { "" };
-            Some(Found {
-                value: format!("{}{guard}{}{name}", aim.flag, aim.parent),
-                inside: !lower.starts_with(&aim.start),
-                path: aim.folder.join(&entry.name),
-                folder: entry.folder,
-                label: name,
-            })
-        })
-        .collect();
-    found.sort_by_cached_key(|f| (f.inside, !f.folder, f.label.to_lowercase()));
-    found
+        .filter(move |entry| hidden || !entry.name.starts_with('.'));
+    let starts = shown
+        .clone()
+        .filter(|entry| entry.lower.starts_with(&aim.start));
+    let holds = shown
+        .filter(|entry| !entry.lower.starts_with(&aim.start) && entry.lower.contains(&aim.start));
+    starts.chain(holds).map(|entry| aim.found(entry))
 }

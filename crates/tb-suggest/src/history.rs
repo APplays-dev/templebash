@@ -20,7 +20,7 @@ pub(crate) struct Line {
     pub text: String,
     lower: String,
     in_file: u32,
-    here: Option<Here>,
+    here: Option<Box<Here>>,
     /// Its place among all runs; higher is newer.
     used: u64,
     pub time: Option<u64>,
@@ -36,15 +36,18 @@ impl Line {
         self.in_file.max(here)
     }
 
-    /// After the folder: recency, where each further use is worth twenty
-    /// commands.
+    /// Recency, where each further use is worth twenty commands.
+    fn score(&self) -> u64 {
+        self.used + 20 * u64::from((self.count() - 1).min(50))
+    }
+
+    /// The folder first, then the score.
     fn rank(&self, cwd: Option<&Path>) -> Rank {
         let in_folder = self.here.as_ref().zip(cwd).and_then(|(here, cwd)| {
             let folder = here.folders.iter().find(|(folder, _)| folder == cwd)?;
             Some(folder.1)
         });
-        let score = self.used + 20 * u64::from((self.count() - 1).min(50));
-        (in_folder, score)
+        (in_folder, self.score())
     }
 }
 
@@ -67,8 +70,15 @@ pub(crate) struct Source {
 
 #[derive(Default)]
 pub(crate) struct History {
+    /// First those of the file, the best in front, then those that only the
+    /// session knows.
     lines: Vec<Line>,
+    from_file: usize,
+    /// Where the lines run in this session are.
+    ran: Vec<usize>,
     index: HashMap<String, usize>,
+    /// How often each first word was run, kept up to date as lines come in.
+    commands: HashMap<String, u32>,
     in_file: u64,
     /// The newest run of the session that `lines` knows of.
     seen: u64,
@@ -129,6 +139,7 @@ impl Source {
                 history.add(&used.line, used.time);
             }
         }
+        history.arrange();
         history.sync();
         history
     }
@@ -141,6 +152,34 @@ impl Source {
 }
 
 impl History {
+    /// Puts the file's lines best first, so that a search can stop early.
+    fn arrange(&mut self) {
+        self.lines
+            .sort_unstable_by_key(|line| Reverse((line.score(), line.used)));
+        for (at, line) in self.lines.iter().enumerate() {
+            if let Some(known) = self.index.get_mut(&line.text) {
+                *known = at;
+            }
+        }
+        self.from_file = self.lines.len();
+    }
+
+    /// Every line, the best for this folder first.
+    fn ranked<'a>(&'a self, cwd: Option<&'a Path>) -> impl Iterator<Item = &'a Line> {
+        let mut ran: Vec<&Line> = self.ran.iter().map(|&at| &self.lines[at]).collect();
+        ran.sort_by_key(|line| Reverse(line.rank(cwd)));
+        let mut ran = ran.into_iter().peekable();
+        let mut rest = self.lines[..self.from_file]
+            .iter()
+            .filter(|line| line.here.is_none())
+            .peekable();
+        std::iter::from_fn(move || match (ran.peek(), rest.peek()) {
+            (Some(run), Some(other)) if run.rank(cwd) < other.rank(cwd) => rest.next(),
+            (Some(_), _) => ran.next(),
+            (None, _) => rest.next(),
+        })
+    }
+
     /// Takes in what was run since the last look, in any engine.
     pub(crate) fn sync(&mut self) {
         let (ran, newest) = session::since(self.seen);
@@ -150,85 +189,100 @@ impl History {
         self.seen = newest;
     }
 
-    fn line(&mut self, text: &str) -> &mut Line {
-        let at = match self.index.get(text) {
-            Some(&at) => at,
-            None => {
-                self.index.insert(text.to_owned(), self.lines.len());
-                self.lines.push(Line {
-                    text: text.to_owned(),
-                    lower: text.to_lowercase(),
-                    in_file: 0,
-                    here: None,
-                    used: 0,
-                    time: None,
-                });
-                self.lines.len() - 1
-            }
-        };
-        &mut self.lines[at]
+    /// Where the line is, adding it if it is new.
+    fn place(&mut self, text: &str) -> usize {
+        if let Some(&at) = self.index.get(text) {
+            return at;
+        }
+        self.index.insert(text.to_owned(), self.lines.len());
+        self.lines.push(Line {
+            text: text.to_owned(),
+            lower: text.to_lowercase(),
+            in_file: 0,
+            here: None,
+            used: 0,
+            time: None,
+        });
+        self.lines.len() - 1
     }
 
     fn add(&mut self, text: &str, time: Option<u64>) {
         let Some(text) = offered(text) else { return };
         self.in_file += 1;
         let used = self.in_file;
-        let line = self.line(text);
+        let at = self.place(text);
+        let line = &mut self.lines[at];
         line.in_file = line.in_file.saturating_add(1);
         line.used = used;
         line.time = time.or(line.time);
+        self.count_command(text, 1);
     }
 
     fn apply(&mut self, text: &str, here: Here) {
         let used = self.in_file + here.last;
-        let line = self.line(text);
+        let at = self.place(text);
+        let line = &mut self.lines[at];
+        if line.here.is_none() {
+            self.ran.push(at);
+        }
+        let before = line.count();
         line.used = used;
         line.time = Some(here.time);
-        line.here = Some(here);
+        line.here = Some(Box::new(here));
+        let more = line.count() - before;
+        self.count_command(text, more);
     }
 
-    /// How often each first word was run.
-    pub(crate) fn command_counts(&self) -> HashMap<&str, u32> {
-        let mut counts = HashMap::new();
-        for line in &self.lines {
-            if let Some(command) = line.text.split_whitespace().next() {
-                let count: &mut u32 = counts.entry(command).or_default();
-                *count = count.saturating_add(line.count());
+    fn count_command(&mut self, line: &str, more: u32) {
+        let Some(command) = line.split_whitespace().next() else {
+            return;
+        };
+        match self.commands.get_mut(command) {
+            Some(count) => *count = count.saturating_add(more),
+            None => {
+                self.commands.insert(command.to_owned(), more);
             }
         }
-        counts
+    }
+
+    pub(crate) fn command_counts(&self) -> &HashMap<String, u32> {
+        &self.commands
     }
 
     /// The best lines that hold every typed word, those that start like
     /// `typed` first. Case does not count.
-    pub(crate) fn matching(&self, typed: &str, cwd: Option<&Path>, limit: usize) -> Vec<&Line> {
+    pub(crate) fn matching<'a>(
+        &'a self,
+        typed: &str,
+        cwd: Option<&'a Path>,
+        limit: usize,
+    ) -> Vec<&'a Line> {
         let typed_lower = typed.to_lowercase();
         let words: Vec<&str> = typed_lower.split_whitespace().collect();
-        let mut found: Vec<(bool, Reverse<Rank>, usize)> = self
-            .lines
-            .iter()
-            .enumerate()
-            .filter(|(_, line)| line.text != typed)
-            .filter(|(_, line)| words.iter().all(|word| line.lower.contains(word)))
-            .map(|(at, line)| {
-                let inside = !line.lower.starts_with(&typed_lower);
-                (inside, Reverse(line.rank(cwd)), at)
-            })
-            .collect();
-        if found.len() > limit {
-            found.select_nth_unstable(limit);
-            found.truncate(limit);
+        let mut starts = Vec::new();
+        let mut holds = Vec::new();
+        for line in self.ranked(cwd).filter(|line| line.text != typed) {
+            if line.lower.starts_with(&typed_lower) {
+                starts.push(line);
+                if starts.len() == limit {
+                    break;
+                }
+            // The last word typed is the likeliest to be missing.
+            } else if holds.len() < limit
+                && words.iter().rev().all(|word| line.lower.contains(word))
+            {
+                holds.push(line);
+            }
         }
-        found.sort_unstable();
-        found.iter().map(|&(_, _, at)| &self.lines[at]).collect()
+        starts.extend(holds);
+        starts.truncate(limit);
+        starts
     }
 
     /// The rest of the best line that starts with `typed`.
     pub(crate) fn ghost(&self, typed: &str, cwd: Option<&Path>) -> Option<String> {
-        self.lines
-            .iter()
-            .filter(|line| line.text.len() > typed.len() && line.text.starts_with(typed))
-            .max_by_key(|line| line.rank(cwd))
+        self.ranked(cwd)
+            .find(|line| line.text.len() > typed.len() && line.text.starts_with(typed))
             .map(|line| line.text[typed.len()..].to_owned())
     }
 }
