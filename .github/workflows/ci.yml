@@ -43,7 +43,10 @@ jobs:
 
       - name: Install the shells the tests drive (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y zsh fish
+        # Ubuntu's /etc/zsh/zshrc runs compinit, which stops at a question about the runner's folders.
+        run: |
+          sudo apt-get install -y zsh fish
+          echo skip_global_compinit=1 >> "$GITHUB_ENV"
 
       - name: Install the shells the tests drive (macOS)
         if: runner.os == 'macOS'
@@ -56,4 +59,4 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Test
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
