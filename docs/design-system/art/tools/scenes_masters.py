@@ -230,3 +230,63 @@ def temple_master(W, H):
     grass(L, rng, 0, 30, lambda x: 44 + (x % 2), "d", p=.4)
     grass(L, rng, 130, W, lambda x: 44 + (x % 2), "d", p=.4)
     return L
+
+
+# ---------- moon over mountains ----------
+@master("midnight-moon-mountains")
+def moon_master(W, H):
+    rng = rngs(151)
+    L = Layer(W, H)
+    dust(L, rng, lambda x: 20 - x * .13, 0, 24, 340)
+    stars(L, rng, 150, 0, 28)
+    for x, y, c in [(18, 4, 1), (47, 9, 0), (12, 14, 1), (139, 6, 0), (70, 4, 1), (150, 17, 0), (33, 17, 0)]:
+        sparkle(L, x, y) if c else L.put(x, y, "*", "t")
+    L.text(52, 3, "-------=*", "t"); L.text(52, 3, "----", "f")
+    L.over(moon_face(106, 24, 17, CRATERS))
+    for x, y, a in [(66, 11, CLOUD_L), (122, 15, CLOUD_M), (24, 7, CLOUD_S)]:
+        L.sprite(x, y, a, "f")
+    for y, x0, n in [(13, 84, 24), (15, 92, 34), (10, 112, 18)]:
+        for x in range(x0, x0 + n):
+            L.put(x, y, "~" if x % 7 < 2 else "-", "d")
+    shore = 35
+    ridges = [
+        (jag(rng, W, 15, 27, (14, 24)), "f", "f", 8, 4, 19),
+        (jag(rng, W, 20, 30, (12, 21)), "d", "f", 9, 3, 23),
+        (jag(rng, W, 25, 33, (10, 18)), "d", "d", 8, 3, 0),
+        (jag(rng, W, 29, 35, (9, 15)), "t", "d", 6, 2, 0),
+    ]
+    for pts, edge, fill, fade, gap, snow in ridges:
+        mountains(L, pts, shore, edge=edge, fill=fill, fade=fade, gap=gap, snow=snow, lit_dots=edge == "t")
+    # the forest along the water
+    x = 1
+    while x < W - 1:
+        h = int(rng.integers(3, 7))
+        if not (92 < x < 118):
+            pine(L, x, shore - 1, h, "d" if h < 5 else "t", fill=":", trunk=1, hwmax=2)
+        x += int(rng.integers(3, 8))
+    # a cabin with a lit window in the clearing
+    solid(L, 97, shore - 6, spr(r"""
+     __ (
+   _|  |_)___
+  /__________\
+  |  _   __  |
+  | |#| |::| |
+  |_|_|_|__|_|
+"""))
+    L.text(101, shore - 2, "#", "y"); L.text(105, shore - 2, "::", "y")
+    L.hline(0, W - 1, shore + 1, "¯", "d")
+    reflect(L, shore + 1, rng)
+    for y in range(shore + 2, H):
+        k = y - shore - 2
+        for x in range(104 - 3 - k, 104 + 6 + k):
+            if rng.random() < .55 - .03 * k:
+                L.put(x, y, "=" if k < 4 else "-", "t")
+    L.sprite(58, 40, ["     |\\", "     |_\\", "  ___|_____", "  \\  o o  /", "~~~\\_____/~~~"], "t")
+    for x, b, h in [(5, 45, 17), (13, 46, 12), (20, 45, 8), (150, 45, 18), (142, 46, 11), (156, 46, 13)]:
+        pine(L, x, b - 1, h, "t", fill=":;", trunk=1)
+    for x, y, w in [(28, 45, 7), (37, 45, 5), (126, 44, 8), (135, 45, 4)]:
+        rock(L, x, y, w, "d")
+    for x in list(range(24, 36)) + list(range(112, 126)):
+        if rng.random() < .6:
+            L.put(x, 44, "|", "d"); L.put(x, 43, "!,'"[int(rng.integers(0, 3))], "d")
+    return L
