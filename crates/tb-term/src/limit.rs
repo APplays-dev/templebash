@@ -25,6 +25,8 @@ pub(crate) struct Limited<'a, T> {
     term: &'a mut Term<T>,
     /// Through this.
     pub(crate) cleared: Cleared,
+    /// The cursor was last sent to the top left corner by its address, as `clear` does.
+    homed: bool,
 }
 
 impl<'a, T> Limited<'a, T> {
@@ -32,6 +34,7 @@ impl<'a, T> Limited<'a, T> {
         Self {
             term,
             cleared: Cleared::default(),
+            homed: false,
         }
     }
 }
@@ -88,9 +91,21 @@ impl<T: EventListener> Handler for Limited<'_, T> {
         }
     }
 
+    fn goto(&mut self, line: i32, col: usize) {
+        self.term.goto(line, col);
+        self.homed = line == 0 && col == 0;
+    }
+
     fn clear_screen(&mut self, mode: ansi::ClearMode) {
         let primary = !self.term.mode().contains(TermMode::ALT_SCREEN);
-        let screen = primary && matches!(mode, ansi::ClearMode::All);
+        // Erasing from there to the end clears all of it, as some `clear`s do. A line editor
+        // erases from where it is, without an address first.
+        let cursor = self.term.grid().cursor.point;
+        let from_home = matches!(mode, ansi::ClearMode::Below)
+            && self.homed
+            && cursor.line.0 == 0
+            && cursor.column.0 == 0;
+        let screen = primary && (matches!(mode, ansi::ClearMode::All) || from_home);
         let history = primary && matches!(mode, ansi::ClearMode::Saved);
         self.term.clear_screen(mode);
         self.cleared.screen |= screen;
@@ -105,7 +120,6 @@ impl<T: EventListener> Handler for Limited<'_, T> {
     // nothing here until they are listed.
     forward! {
         decaln();
-        goto(line: i32, col: usize);
         goto_line(line: i32);
         goto_col(col: usize);
         insert_blank(count: usize);
