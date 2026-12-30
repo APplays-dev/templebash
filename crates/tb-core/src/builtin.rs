@@ -27,7 +27,7 @@ pub fn default_template() -> &'static Template {
     found.expect("the default template is built in")
 }
 
-/// Daylight, Midnight, Organic, Mars, Forest, Ocean.
+/// Daylight, Midnight, Organic, Mars, Forest, Ocean, Dusk.
 pub fn themes() -> &'static [Theme] {
     static THEMES: LazyLock<Vec<Theme>> = LazyLock::new(build_themes);
     &THEMES
@@ -302,6 +302,50 @@ fn build_themes() -> Vec<Theme> {
             art: ArtId::new("minimal-boat"),
             cursor: CursorStyle {
                 shape: CursorShape::Underline,
+                blink: true,
+                glide: true,
+                trail: true,
+            },
+        },
+        Theme {
+            id: ThemeId::new("dusk"),
+            name: "Dusk".into(),
+            description: "violet plum, warm cream, coral".into(),
+            colors: ThemeColors {
+                background: Rgb::hex(0x1e102b),
+                surface: Rgb::hex(0x291839),
+                surface_high: Rgb::hex(0x37234a),
+                text: Rgb::hex(0xf4e3da),
+                dim: Rgb::hex(0xbda2c4),
+                faint: Rgb::hex(0x563e6e),
+                accent: Rgb::hex(0xff9a8c),
+                accent_text: Rgb::hex(0x1e102b),
+                cursor: Rgb::hex(0xff9a8c),
+                selection: Rgb::hex(0x52306b),
+                settings_accent: Rgb::hex(0xff9a8c),
+                ansi: [
+                    Rgb::hex(0x37234a),
+                    Rgb::hex(0xff7593),
+                    Rgb::hex(0xa6da8e),
+                    Rgb::hex(0xf3cc78),
+                    Rgb::hex(0x93aeff),
+                    Rgb::hex(0xda9cf2),
+                    Rgb::hex(0x7fd5d6),
+                    Rgb::hex(0xf4e3da),
+                    Rgb::hex(0xbda2c4),
+                    Rgb::hex(0xff9aaf),
+                    Rgb::hex(0xbfe4ad),
+                    Rgb::hex(0xf7da9d),
+                    Rgb::hex(0xb3c5ff),
+                    Rgb::hex(0xe6bbf6),
+                    Rgb::hex(0xa5e1e2),
+                    Rgb::hex(0xffffff),
+                ],
+            },
+            template: TemplateId::new("twin-cards"),
+            art: ArtId::new("minimal-peaks"),
+            cursor: CursorStyle {
+                shape: CursorShape::Bar,
                 blink: true,
                 glide: true,
                 trail: true,

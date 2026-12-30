@@ -124,5 +124,26 @@
   "magenta": "#d0a8ea",
   "cyan": "#5cd3e6",
   "light": false
+ },
+ "dusk": {
+  "page": "#12091a",
+  "pagefg": "#dccbd2",
+  "bg": "#1e102b",
+  "bg2": "#291839",
+  "bg3": "#37234a",
+  "fg": "#f4e3da",
+  "dim": "#bda2c4",
+  "faint": "#563e6e",
+  "acc": "#ff9a8c",
+  "accfg": "#1e102b",
+  "cur": "#ff9a8c",
+  "sacc": "#ff9a8c",
+  "red": "#ff7593",
+  "green": "#a6da8e",
+  "yellow": "#f3cc78",
+  "blue": "#93aeff",
+  "magenta": "#da9cf2",
+  "cyan": "#7fd5d6",
+  "light": false
  }
 }
