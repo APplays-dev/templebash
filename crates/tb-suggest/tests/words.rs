@@ -95,9 +95,9 @@ fn nothing_twice_and_at_most_fifty() {
         fs::write(cwd.path().join(format!("f{n:02}")), "").unwrap();
     }
     let s = session(cwd.path());
-    s.engine.ran("cat f00", None);
-    s.engine.ran("cat f00 f01", None);
-    let answer = s.ask("cat f", Some(cwd.path()));
+    s.engine.ran("wc f00", None);
+    s.engine.ran("wc f00 f01", None);
+    let answer = s.ask("wc f", Some(cwd.path()));
     assert_eq!(answer.items.len(), 50);
     let history: Vec<_> = answer
         .items
@@ -105,8 +105,8 @@ fn nothing_twice_and_at_most_fifty() {
         .filter(|item| item.kind == ItemKind::History)
         .map(|item| item.insert.as_str())
         .collect();
-    // `cat f00` is already there as the file.
-    assert_eq!(history, ["cat f00 f01"]);
+    // `wc f00` is already there as the file.
+    assert_eq!(history, ["wc f00 f01"]);
 }
 
 #[cfg(unix)]

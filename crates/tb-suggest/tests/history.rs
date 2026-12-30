@@ -112,11 +112,11 @@ fn the_shells_usual_file_under_home_is_read() {
 
 #[test]
 fn what_ran_in_this_folder_comes_first() {
-    let (folder, s) = with(HistoryKind::Bash, b"make all\nmake all\n");
+    let (folder, s) = with(HistoryKind::Bash, b"ninja all\nninja all\n");
     let (here, there) = (folder.path().join("a"), folder.path().join("b"));
-    s.engine.ran("make here", Some(&here));
-    s.engine.ran("make there", Some(&there));
-    let ghost = |cwd| s.ask("make ", cwd).ghost.unwrap();
+    s.engine.ran("ninja here", Some(&here));
+    s.engine.ran("ninja there", Some(&there));
+    let ghost = |cwd| s.ask("ninja ", cwd).ghost.unwrap();
     assert_eq!(ghost(Some(here.as_path())), "here");
     assert_eq!(ghost(Some(there.as_path())), "there");
     assert_eq!(ghost(None), "all");
@@ -125,11 +125,11 @@ fn what_ran_in_this_folder_comes_first() {
 #[test]
 fn a_line_that_starts_with_a_space_is_not_remembered_and_nothing_is_written() {
     let (folder, s) = with(HistoryKind::Bash, b"ls\n");
-    s.engine.ran(" export TOKEN=1", None);
-    s.engine.ran("export PATH=x", None);
-    assert_eq!(s.ask("export ", None).ghost, Some("PATH=x".into()));
-    assert_eq!(s.ask(" export T", None).ghost, None);
-    assert_eq!(s.ask("export T", None).ghost, None);
+    s.engine.ran(" secret TOKEN=1", None);
+    s.engine.ran("secret --show", None);
+    assert_eq!(s.ask("secret ", None).ghost, Some("--show".into()));
+    assert_eq!(s.ask(" secret T", None).ghost, None);
+    assert_eq!(s.ask("secret T", None).ghost, None);
     let history = fs::read_to_string(folder.path().join("history")).unwrap();
     assert_eq!(history, "ls\n");
 }
@@ -161,4 +161,13 @@ fn whole_lines_holding_the_typed_words_are_listed_with_their_use() {
             ("sudo git push", 6, "used 2 times, 2 days ago"),
         ]
     );
+}
+
+#[test]
+fn a_command_run_in_one_view_is_offered_in_every_other_at_once() {
+    let (_one, first) = with(HistoryKind::Bash, b"");
+    let (_two, second) = with(HistoryKind::Fish, b"");
+    assert_eq!(second.ask("terraform ", None).ghost, None);
+    first.engine.ran("terraform plan", None);
+    assert_eq!(second.ask("terraform ", None).ghost, Some("plan".into()));
 }

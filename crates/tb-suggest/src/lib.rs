@@ -4,6 +4,7 @@ mod answer;
 mod files;
 mod history;
 mod quote;
+mod session;
 mod tokens;
 
 use std::ffi::OsString;
@@ -88,7 +89,6 @@ struct Shared {
 #[derive(Default)]
 struct Inbox {
     question: Option<Question>,
-    ran: Vec<(String, Option<PathBuf>)>,
     closed: bool,
 }
 
@@ -118,11 +118,10 @@ impl Engine {
         lock(&self.shared.answer).take()
     }
 
-    /// Remembers a line the user ran, for this session only.
+    /// Remembers a line the user ran, for every engine of this process and
+    /// until it ends.
     pub fn ran(&self, line: &str, cwd: Option<&Path>) {
-        let ran = (line.to_owned(), cwd.map(Path::to_path_buf));
-        lock(&self.shared.inbox).ran.push(ran);
-        self.shared.arrived.notify_one();
+        session::ran(line, cwd);
     }
 }
 
@@ -141,9 +140,9 @@ fn printable(text: &str) -> bool {
 fn work(shared: &Shared, sources: Sources, wake: &dyn Fn()) {
     let mut answerer = Answerer::new(sources);
     loop {
-        let (ran, question) = {
+        let question = {
             let mut inbox = lock(&shared.inbox);
-            while !inbox.closed && inbox.question.is_none() && inbox.ran.is_empty() {
+            while !inbox.closed && inbox.question.is_none() {
                 inbox = shared
                     .arrived
                     .wait(inbox)
@@ -152,11 +151,8 @@ fn work(shared: &Shared, sources: Sources, wake: &dyn Fn()) {
             if inbox.closed {
                 return;
             }
-            (std::mem::take(&mut inbox.ran), inbox.question.take())
+            inbox.question.take()
         };
-        for (line, cwd) in ran {
-            answerer.ran(&line, cwd.as_deref());
-        }
         let Some(question) = question else { continue };
         *lock(&shared.answer) = Some(answerer.answer(&question));
         wake();

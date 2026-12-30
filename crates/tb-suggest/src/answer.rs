@@ -1,9 +1,9 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::history::History;
 use crate::quote::quote;
+use crate::session::now;
 use crate::tokens::{self, Context, Dialect, Place};
 use crate::{Answer, Item, ItemKind, Question, Sources, files, printable};
 
@@ -34,12 +34,9 @@ impl Answerer {
         }
     }
 
-    pub(crate) fn ran(&mut self, line: &str, cwd: Option<&Path>) {
-        self.history.ran(line, cwd, now());
-    }
-
     pub(crate) fn answer(&mut self, question: &Question) -> Answer {
         self.history.refresh();
+        self.history.sync();
         let cursor = question.line.floor_char_boundary(question.cursor);
         let typed = &question.line[..cursor];
         let at_end = cursor == question.line.len();
@@ -179,12 +176,6 @@ impl Answerer {
             })
             .collect()
     }
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
 }
 
 /// `used 12 times, 2 days ago`

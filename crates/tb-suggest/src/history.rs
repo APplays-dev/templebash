@@ -9,6 +9,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::session::{self, Here};
 use crate::{HistoryKind, printable};
 
 /// Only the end of a longer file is read.
@@ -24,15 +25,6 @@ pub(crate) struct Line {
     /// Its place among all runs; higher is newer.
     used: u64,
     pub time: Option<u64>,
-}
-
-/// The runs of one line in this session. Nothing of it is written anywhere.
-#[derive(Clone, Default)]
-struct Here {
-    count: u32,
-    last: u64,
-    time: u64,
-    folders: Vec<(PathBuf, u64)>,
 }
 
 /// Lines run in this folder during the session come before all others.
@@ -58,7 +50,7 @@ impl Line {
 }
 
 /// A line worth keeping, as it is kept.
-fn offered(line: &str) -> Option<&str> {
+pub(crate) fn offered(line: &str) -> Option<&str> {
     let line = line.trim_end();
     let kept =
         !line.is_empty() && !line.starts_with(' ') && line.len() <= LINE_LIMIT && printable(line);
@@ -76,8 +68,8 @@ pub(crate) struct History {
     lines: Vec<Line>,
     index: HashMap<String, usize>,
     in_file: u64,
-    session: HashMap<String, Here>,
-    runs: u64,
+    /// The newest run of the session that `lines` knows of.
+    seen: u64,
 }
 
 fn default_file(kind: HistoryKind, home: &Path) -> Option<PathBuf> {
@@ -125,8 +117,7 @@ impl History {
             lines: Vec::new(),
             index: HashMap::new(),
             in_file: 0,
-            session: HashMap::new(),
-            runs: 0,
+            seen: 0,
         };
         history.load(history.file.as_deref().and_then(stamp));
         history
@@ -155,11 +146,17 @@ impl History {
                 self.add(&used.line, used.time);
             }
         }
-        let session = std::mem::take(&mut self.session);
-        for (text, here) in &session {
-            self.apply(text, here.clone());
+        self.seen = 0;
+        self.sync();
+    }
+
+    /// Takes in what was run since the last look, in any engine.
+    pub(crate) fn sync(&mut self) {
+        let (ran, newest) = session::since(self.seen);
+        for (text, here) in ran {
+            self.apply(&text, here);
         }
-        self.session = session;
+        self.seen = newest;
     }
 
     fn line(&mut self, text: &str) -> &mut Line {
@@ -197,21 +194,6 @@ impl History {
         line.used = used;
         line.time = Some(here.time);
         line.here = Some(here);
-    }
-
-    pub(crate) fn ran(&mut self, text: &str, cwd: Option<&Path>, now: u64) {
-        let Some(text) = offered(text) else { return };
-        self.runs += 1;
-        let here = self.session.entry(text.to_owned()).or_default();
-        here.count = here.count.saturating_add(1);
-        here.last = self.runs;
-        here.time = now;
-        if let Some(cwd) = cwd {
-            here.folders.retain(|(folder, _)| folder != cwd);
-            here.folders.push((cwd.to_path_buf(), self.runs));
-        }
-        let here = here.clone();
-        self.apply(text, here);
     }
 
     /// The best lines that hold every typed word, those that start like
