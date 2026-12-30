@@ -296,3 +296,18 @@ fn a_folder_that_keeps_changing_does_not_keep_the_answer_coming() {
     });
     assert!(answers <= 3, "{answers} answers to one question");
 }
+
+#[test]
+fn a_program_installed_while_templebash_runs_is_offered() {
+    let bin = folder(&[]);
+    let s = Session::new(Sources {
+        path: Some(bin.path().into()),
+        ..Sources::default()
+    });
+    assert_eq!(inserts(&s.ask("zzfre", None)), []);
+    program(bin.path(), "zzfresh");
+    // PATH is looked at again after two seconds, well within the five allowed.
+    std::thread::sleep(Duration::from_millis(2100));
+    let answer = s.ask("zzfre", None);
+    assert_eq!(inserts(&answer), [("zzfresh", 5, ItemKind::Command)]);
+}
