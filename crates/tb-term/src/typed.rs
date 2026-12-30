@@ -37,8 +37,17 @@ impl View {
         let grid = self.term.grid();
         let (columns, cursor) = (grid.columns(), grid.cursor.point);
         let end = cursor.column.0 + usize::from(grid.cursor.input_needs_wrap);
-        let (row, column) = self.prompt.start;
-        let first = Line(row as i32 - grid.history_size() as i32);
+        let (row, mut column) = self.prompt.start;
+        let mut first = Line(row as i32 - grid.history_size() as i32);
+        // The mark of a prompt as wide as the view lands on the prompt's own last cell. The shell
+        // then breaks the row, or wraps it with a blank, and the line starts on the next one.
+        if column + 1 == columns && first < cursor.line {
+            let last = &grid[first][Column(column)];
+            let nothing_typed = self.prompt.untouched && (cursor.line, end) == (first + 1, 0);
+            if !last.flags.contains(Flags::WRAPLINE) || last.c == ' ' || nothing_typed {
+                (first, column) = (first + 1, 0);
+            }
+        }
         let on_screen = first.0 + grid.display_offset() as i32;
         if (first, column) > (cursor.line, end)
             || !(0..grid.screen_lines() as i32).contains(&on_screen)
