@@ -95,7 +95,8 @@ fn program_name(entry: &DirEntry) -> Option<String> {
     let file = entry.file_name().into_string().ok()?;
     let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
     let name = without_extension(&file, &pathext)?;
-    entry.file_type().ok()?.is_file().then(|| name.to_owned())
+    // winget installs links, so anything but a folder counts.
+    (!entry.file_type().ok()?.is_dir()).then(|| name.to_owned())
 }
 
 /// The name Windows runs a file by, if its extension is in `PATHEXT`.
