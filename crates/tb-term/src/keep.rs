@@ -1,12 +1,16 @@
 //! The block a view opens with stays through `clear` and Ctrl+L (BH-term-16). What the shell's own
-//! files print before the first prompt is taken off the screen there (BH-shell-16).
+//! files print before the first prompt is taken off the screen there (BH-shell-16), and a
+//! full-screen program of theirs is named (BR-shell-17).
+
+use std::path::Path;
 
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::Line;
+use alacritty_terminal::term::TermMode;
 
 use crate::limit::Cleared;
 use crate::marks::{Mark, Phase};
-use crate::{View, ViewEvent};
+use crate::{ShellCommand, View, ViewEvent};
 
 /// Fewer rows than this are often errors of the shell's files, and stay.
 const BANNER: usize = 4;
@@ -14,6 +18,10 @@ const BANNER: usize = 4;
 pub(crate) struct Keep {
     clear_keeps: bool,
     hide_banner: bool,
+    /// The name of the shell, when the view runs one to type into.
+    shell: Option<String>,
+    /// The shell has been told to mark its prompts.
+    marked: bool,
     /// The first command line has started.
     started: bool,
     /// The row, from the top of the scrollback, where the newest prompt starts.
@@ -24,19 +32,23 @@ pub(crate) struct Keep {
     cleared: Cleared,
     /// The screen was cleared under a command line that was being edited, as Ctrl+L does.
     redrawn: bool,
+    taken_over: bool,
     pub(crate) events: Vec<ViewEvent>,
 }
 
 impl Keep {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(shell: Option<String>, marked: bool) -> Self {
         Self {
             clear_keeps: true,
             hide_banner: true,
+            shell,
+            marked,
             started: false,
             prompt_top: None,
             entered: false,
             cleared: Cleared::default(),
             redrawn: false,
+            taken_over: false,
             events: Vec::new(),
         }
     }
@@ -56,6 +68,36 @@ impl Keep {
             self.redrawn = false;
         }
     }
+}
+
+/// The name of the program, when it is a shell that will read what is typed.
+pub(crate) fn interactive_shell(command: &ShellCommand) -> Option<String> {
+    let interactive = |a: &std::ffi::OsString| a == "-i" || a == "-l" || a == "--login";
+    command
+        .args
+        .iter()
+        .all(interactive)
+        .then(|| file_name(&command.program))
+        .flatten()
+}
+
+fn file_name(path: &Path) -> Option<String> {
+    Some(path.file_name()?.to_string_lossy().into_owned())
+}
+
+/// The last child that the process started and that still runs.
+fn newest_child(pid: u32) -> Option<u32> {
+    let children = std::fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")).ok()?;
+    children.split_whitespace().next_back()?.parse().ok()
+}
+
+/// Only Linux says it without running another program.
+fn process_name(pid: u32) -> Option<String> {
+    let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
+    // A program may add to its name, as `tmux: client` does.
+    let name = name.split(':').next()?.trim();
+    let name: String = name.chars().filter(|c| !c.is_control()).collect();
+    (!name.is_empty()).then_some(name)
 }
 
 impl View {
@@ -149,5 +191,35 @@ impl View {
             let hidden = ViewEvent::StartupOutputHidden { rows: printed };
             self.keep.events.push(hidden);
         }
+    }
+
+    /// Call after a poll has drawn.
+    pub(crate) fn watch_takeover(&mut self) {
+        let keep = &self.keep;
+        // Without marks, what the user has started looks like what the files started.
+        if keep.started
+            || keep.taken_over
+            || (!keep.marked && keep.entered)
+            || !self.term.mode().contains(TermMode::ALT_SCREEN)
+        {
+            return;
+        }
+        let Some(shell) = &keep.shell else {
+            return;
+        };
+        let mut front = self.pty.front();
+        // Bash runs its files without job control: what they start stays in the shell's group.
+        let shares = !self.pty.other_program_in_front();
+        if shares {
+            front = front.map(|shell| newest_child(shell).unwrap_or(shell));
+        }
+        // With no child, the shell's own name says only that nothing took its place.
+        let program = front
+            .and_then(process_name)
+            .filter(|name| !(shares && name == shell));
+        self.keep.taken_over = true;
+        self.keep
+            .events
+            .push(ViewEvent::StartupTakenOver { program });
     }
 }

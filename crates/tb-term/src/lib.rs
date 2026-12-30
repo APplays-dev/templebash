@@ -118,6 +118,11 @@ pub enum ViewEvent {
     StartupOutputHidden {
         rows: usize,
     },
+    /// A full-screen program took the view before the first prompt, named where the system says
+    /// (BR-shell-17). Sent at most once.
+    StartupTakenOver {
+        program: Option<String>,
+    },
 }
 
 /// Where a mouse event went.
@@ -229,6 +234,7 @@ impl View {
     pub fn spawn(id: ViewId, options: ViewOptions, waker: Waker) -> Result<Self, TermError> {
         let size = Size::new(options.size);
         let mut enter_runs = false;
+        let shell = keep::interactive_shell(&options.command);
         let (command, integration) = match integration::inject(&options.command) {
             Some((command, dir)) => (command, Some(dir)),
             None => match integration::inject_prompt(&options.command) {
@@ -239,6 +245,7 @@ impl View {
                 None => (options.command, None),
             },
         };
+        let marked = enter_runs || integration.is_some();
         let pty = Pty::spawn(&command, size.0, waker)?;
         let (sender, events) = mpsc::channel();
         let config = Config {
@@ -271,7 +278,7 @@ impl View {
             last_motion: None,
             exit_sent: false,
             opening: None,
-            keep: Keep::new(),
+            keep: Keep::new(shell, marked),
             _integration: integration,
         })
     }
@@ -313,6 +320,9 @@ impl View {
         }
         if !drained {
             self.pty.shared.wake();
+        }
+        if drew {
+            self.watch_takeover();
         }
         drew |= self.settle_opening(drew || !drained);
 

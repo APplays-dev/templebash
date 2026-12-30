@@ -587,7 +587,9 @@ impl Terminal {
             match event {
                 ViewEvent::OutputReady => self.dirty |= shown,
                 ViewEvent::Title(_) | ViewEvent::Cwd(_) => self.dirty = true,
-                ViewEvent::Bell | ViewEvent::StartupOutputHidden { .. } => {}
+                ViewEvent::Bell
+                | ViewEvent::StartupOutputHidden { .. }
+                | ViewEvent::StartupTakenOver { .. } => {}
                 ViewEvent::CopyToClipboard(text) => effects.push(Effect::Copy(text)),
                 ViewEvent::Exit(status) => {
                     if let Some(session) = self.tabs.sessions.get_mut(&id) {

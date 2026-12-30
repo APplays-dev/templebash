@@ -1,5 +1,5 @@
 //! What real shells leave on screen after `clear`, Ctrl+L and their own startup files (BH-term-16,
-//! BH-shell-16).
+//! BH-shell-16, BR-shell-17).
 
 // On Windows rows never move.
 #![cfg(unix)]
@@ -70,6 +70,8 @@ impl Shell {
         let fish = "set -g fish_greeting\nset -g fish_autosuggestion_enabled 0\n\
                     function fish_prompt; echo -n '$ '; end\n";
         fs::write(at("fish/config.fish"), format!("{fish}{files}")).unwrap();
+        let full = "printf '\\033[?1049hfull'; read -r line; printf '\\033[?1049l'\n";
+        fs::write(at("full"), full).unwrap();
         // Absolute positions, and the cursor left where the prompt is to come.
         let draw = "printf '\\033[H\\033[2J\\033[3J\\033[3;1Hthird\\033[Htop'\n\
                     read -r line; printf '\\033[5;1H'\n";
@@ -308,14 +310,23 @@ fn hidden(shell: &Shell) -> Vec<usize> {
     rows.collect()
 }
 
+fn takeovers(shell: &Shell) -> Vec<Option<String>> {
+    let programs = shell.events.iter().filter_map(|e| match e {
+        ViewEvent::StartupTakenOver { program } => Some(program.clone()),
+        _ => None,
+    });
+    programs.collect()
+}
+
 // Bugs: another program's start screen stays; a short error is taken off; the setting and a view
-// without a start screen are not left alone.
+// without a start screen are not left alone; the shell's own look at the terminal is reported.
 #[test]
 fn a_banner_of_the_shells_files_is_taken_off_at_the_first_prompt() {
     for (name, program) in shells() {
         let mut shell = Shell::start(name, &program, &banner(30), true);
         shell.shows(&format!("{TOP}$"));
         assert_eq!(hidden(&shell), [30], "{name}");
+        assert_eq!(takeovers(&shell), [], "{name}");
         assert!(shell.view.at_empty_prompt(), "{name}");
         shell.run("echo ran");
         shell.shows(&format!("{TOP}$ echo ran\nran\n$"));
@@ -349,5 +360,22 @@ fn a_question_stays_until_answered_and_a_clear_of_the_files_keeps_the_start_scre
 
         let mut cleared = Shell::start(name, &program, "clear\necho left\n", true);
         cleared.shows(&format!("{TOP}left\n$"));
+    }
+}
+
+// Bug: a multiplexer that the shell's files start takes the view over and nothing says so.
+#[test]
+fn a_full_screen_program_of_the_files_is_named_once() {
+    for (name, program) in shells() {
+        let mut shell = Shell::start(name, &program, "sh ~/full\n", true);
+        shell.wait("the warning", |s| !takeovers(s).is_empty());
+        shell.key(Key::Enter, Modifiers::empty(), None);
+        shell.shows(&format!("{TOP}$"));
+        shell.run("sh ./full");
+        shell.wait("the full screen", |s| s.view.snapshot().alt_screen);
+        shell.key(Key::Enter, Modifiers::empty(), None);
+        shell.wait("the prompt", |s| s.view.at_empty_prompt());
+        let program = cfg!(target_os = "linux").then(|| "sh".to_owned());
+        assert_eq!(takeovers(&shell), [program], "{name}");
     }
 }
