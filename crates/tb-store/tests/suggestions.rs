@@ -70,3 +70,34 @@ fn an_unknown_list_style_is_skipped_and_kept() {
         serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(saved["suggestions"]["list"]["small"], "sidebar");
 }
+
+/// Bug: a change is not saved, or undo puts back more than the last one.
+#[test]
+fn the_changes_survive_a_restart_and_are_undone_one_by_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let (mut store, _) = open(&path);
+    let mut suggestions = Suggestions {
+        ghost: false,
+        ..Suggestions::default()
+    };
+    suggestions.list.medium = ListStyle::Strip;
+    store.apply(Change::SetSuggestions(suggestions)).unwrap();
+    store
+        .apply(Change::SetClearKeepsStartScreen(false))
+        .unwrap();
+    store.apply(Change::SetHideStartupOutput(false)).unwrap();
+
+    let (restarted, problem) = open(&path);
+    assert!(problem.is_none(), "{problem:?}");
+    let saved = restarted.snapshot();
+    assert_eq!(saved.suggestions, suggestions);
+    assert!(!saved.clear_keeps_start_screen && !saved.hide_startup_output);
+
+    store.undo().unwrap();
+    let after = store.snapshot();
+    assert!(after.hide_startup_output && !after.clear_keeps_start_screen);
+    store.undo().unwrap();
+    store.undo().unwrap();
+    assert_eq!(store.snapshot().suggestions, Suggestions::default());
+}

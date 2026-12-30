@@ -4,7 +4,7 @@ use crate::action::{Action, KeyChord};
 use crate::art::TextArt;
 use crate::color::Rgb;
 use crate::id::{ArtId, PieceId, TemplateId, ThemeId};
-use crate::settings::{CursorSettings, PaneStyle, ShellChoice, WindowSettings};
+use crate::settings::{CursorSettings, PaneStyle, ShellChoice, Suggestions, WindowSettings};
 use crate::template::{Layout, Piece, SizeClass};
 use crate::theme::{CursorStyle, Theme};
 
@@ -84,6 +84,9 @@ pub enum Change {
     SetWindow(WindowSettings),
     SetPaneStyle(PaneStyle),
     SetShell(ShellChoice),
+    SetSuggestions(Suggestions),
+    SetClearKeepsStartScreen(bool),
+    SetHideStartupOutput(bool),
     /// Replaces the action's chords. `None` removes them.
     SetShortcut(Action, Option<KeyChord>),
     SetSetupDone(bool),
