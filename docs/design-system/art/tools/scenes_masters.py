@@ -794,3 +794,103 @@ _|__|          |___|_
                     L.put(x, y, ".", "d", opaque=False)
         rock(L, x0, H - 1, 9, "t")
     return L
+
+
+# ---------- river valley ----------
+FARM = spr(r"""
+     __[]_
+    /     \
+   /_______\
+   | [] [] |
+   |  _    |
+   |_|_|___|
+""")
+CHAPEL = spr(r"""
+    +
+   /_\
+   |o|___
+  /| |   \
+ /_|_|____\
+ |  _  [] |
+ |_|_|____|
+""")
+MILL = spr(r"""
+ \\      //
+  \\    //
+   \\  //
+     @@
+   //  \\
+  //_||_\\
+ //|    |\\
+   | [] |
+   |  _ |
+  /__|_|_\
+""")
+
+
+@master("organic-river-valley")
+def valley_master(W, H):
+    rng = rngs(158)
+    L = Layer(W, H)
+    VH = 2 * H
+    sky_gradient(L, 0, 20, "y", ".", p0=17, p1=7)
+    L.over(sun_disc(W, H, 126, 15, 9, "y", ramp=" .:-=+*#"))
+    rays(L, 126, 15, 11, 17, 18, "y", 0, 2 * math.pi)
+    for x, y, a in [(12, 2, CLOUD_L), (48, 6, CLOUD_M), (80, 1, CLOUD_M), (100, 9, CLOUD_S), (142, 12, CLOUD_S), (6, 11, CLOUD_S)]:
+        L.sprite(x, y, a, "d" if a is not CLOUD_S else "f")
+    far = [(-5, 20), (12, 14), (24, 19), (40, 12), (58, 21), (74, 16), (92, 22), (112, 17), (131, 21), (148, 13), (W + 5, 19)]
+    mountains(L, far, 27, edge="d", fill="f", fade=7, gap=3, snow=16)
+    F = Field(W, H)
+
+    def hill(a, b, ph, fr):
+        return lambda u: VH * a + VH * b * (np.sin(u * fr + ph) * .6 + np.sin(u * fr * 2.3 + ph * 2) * .25)
+    patch = np.floor(fbm(F.U * .09, F.V * .2, 4, 3) * 5) / 5.0
+    for a, b, ph, fr, role, k in [(.50, .06, 1.0, .05, "f", .42), (.60, .07, 2.5, .038, "d", .52), (.74, .06, 4.0, .033, "g", .68)]:
+        fn = hill(a, b, ph, fr)
+        yy = fn(F.U)
+        furrow = ((F.U + (F.V - yy) * (1.6 if role == "d" else -1.2)) % 7 < 2.2) & (patch > .4)
+        ink = np.clip(k * (.3 + 1.1 * patch) * (1 - .3 * np.clip((F.V - yy) / 18, 0, 1)), 0, 1)
+        F.paint(F.V >= yy, ink=np.where(furrow, ink * .2, ink), role=role)
+        us = np.linspace(0, W, 320)
+        F.paint(F.stroke(list(zip(us, fn(us))), .55), 1.0, role)
+    L.over(F.braille(dither=True))
+    # the river winds toward the viewer and passes under a stone bridge
+    top = 24
+    for y in range(top, H):
+        t = (y - top) / (H - top)
+        xc = 72 + 30 * math.sin(t * 5.6 + .5) * (.2 + t) - 6 * t
+        w = 1 + 19 * t ** 1.4
+        for x in range(int(xc - w), int(xc + w) + 1):
+            flow = (x + y * 2 + int(3 * math.sin(x * .2))) % 7
+            L.put(x, y, "~" if flow < 3 else "-" if flow < 5 else " ", "b" if (x * 7 + y) % 5 else "c", opaque=True)
+        L.put(int(xc - w) - 1, y, "," if y % 2 else ";", "g"); L.put(int(xc + w) + 1, y, "," if y % 2 else ";", "g")
+        if y == 35:
+            bx0, bx1 = int(xc - w) - 6, int(xc + w) + 6
+    L.hline(bx0, bx1, 33, "┬", "t")
+    for x in range(bx0, bx1 + 1):
+        L.put(x, 34, "═", "t", opaque=True)
+        L.put(x, 35, " ╭──╮ "[(x - bx0) % 6] if (x - bx0) % 6 else "█", "t", opaque=True)
+        L.put(x, 36, "│    │"[(x - bx0) % 6] if (x - bx0) % 6 else "█", "t", opaque=True)
+    # village, mill and farms
+    for x, y, sprite in [(96, 23, CHAPEL), (84, 25, FARM), (110, 25, FARM), (14, 28, FARM), (27, 30, FARM), (134, 30, FARM)]:
+        solid(L, x, y, sprite)
+    solid(L, 142, 17, MILL)
+    for x, y in [(96, 30), (101, 29), (122, 30), (78, 29)]:
+        pine(L, x, y, 4, "g", trunk=1)
+    # an orchard in rows, a fenced meadow with sheep, hay
+    for row in range(3):
+        for i in range(6):
+            x, y = 4 + i * 8 + row * 3, 37 + row * 3
+            L.sprite(x - 2, y - 1, [" .--.", "(o:o:)", "  ||"], "g")
+            L.put(x + (row % 2), y, "o", "r")
+    for x in range(100, W):
+        L.put(x, 38, "┼" if x % 5 == 0 else "-", "d", opaque=True)
+    for x, y in [(106, 40), (118, 42), (130, 40), (142, 43), (113, 44), (151, 40)]:
+        L.sprite(x, y, [" .-~~-.o", "(_____)\"", "  \" \""], "t")
+    for x, y in [(125, 44), (136, 44), (154, 44)]:
+        L.sprite(x, y, [" .---.", "(_@___)"], "y")
+    for x, y, s in [(58, 8, 0), (64, 11, 1), (40, 3, 3), (110, 5, 0), (33, 13, 1)]:
+        L.text(x, y, GULL[s], "t")
+    for x, seed in [(48, 5), (8, 8)]:
+        tree_round(L, x, 32, 9, 6, "g", seed=seed, trunk_role="d")
+    return L
