@@ -11,8 +11,11 @@ use tb_core::theme::{CursorShape, ThemeColors};
 
 use crate::atlas::{Key, Picture, Sprite};
 use crate::cursor::{Animator, Motion, Pose, Target};
+use crate::effects::{self, Dot, Shape};
 use crate::fonts::{Cluster, Fonts, Metrics};
-use crate::gpu::{Gpu, MASK, PICTURE, Quad, SOLID, SWEEP, SWEEP_SLANTED, Scene};
+use crate::gpu::{
+    CRYSTAL, FLAME, GLOW, Gpu, LEAF, LINE, MASK, PICTURE, Quad, SOLID, SWEEP, SWEEP_SLANTED, Scene,
+};
 use crate::shapes::{self, Mask};
 use crate::{Frame, Layer, RenderStyle};
 
@@ -151,12 +154,7 @@ impl Painter<'_> {
     pub fn frame(&mut self, frame: &Frame<'_>) {
         self.scene.clear = rgba(self.style.theme.colors.background, self.alpha);
         self.gpu.atlas.trim();
-        let settings = self.style.cursor;
-        self.cursors.begin(if self.still() {
-            CursorEffect::None
-        } else {
-            settings.effect
-        });
+        self.cursors.begin(self.effect());
         for (number, layer) in frame.layers.iter().enumerate() {
             let size = layer.grid.size();
             let place = Place {
@@ -183,6 +181,7 @@ impl Painter<'_> {
             }
             if let Some(cursor) = &cursor {
                 self.trails(place, &cursor.pose, cursor.shape, cursor.span);
+                self.particles(place, &cursor.pose);
                 self.cursor_body(place, cursor, layer.focused);
             }
         }
@@ -451,6 +450,19 @@ impl Painter<'_> {
         self.style.reduced_motion && self.style.cursor.respect_reduced_motion
     }
 
+    fn effect(&self) -> CursorEffect {
+        if self.still() {
+            CursorEffect::None
+        } else {
+            self.style.cursor.effect
+        }
+    }
+
+    /// Whether the theme is a light one, for colours that must stand out from it.
+    fn light(&self) -> bool {
+        self.style.theme.colors.background.luminance() > 0.2
+    }
+
     /// Where the layer's cursor is this frame, or `None` when it shows none.
     fn follow<'g>(
         &mut self,
@@ -519,14 +531,14 @@ impl Painter<'_> {
         } else {
             0.0
         };
-        let color = self.style.theme.colors.cursor;
-        self.carried(
-            from,
-            to,
-            (width / 2.0, height / 2.0),
-            lean,
-            rgba(color, 0.9),
-        );
+        let cursor_color = self.style.theme.colors.cursor;
+        let (color, front) = effects::sweep_colors(self.effect(), self.light(), cursor_color);
+        let half = (width / 2.0, height / 2.0);
+        self.carried(from, to, half, lean, rgba(color, 0.9));
+        if let Some(front) = front {
+            let middle = ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
+            self.carried(middle, to, half, lean, rgba(front, 0.9));
+        }
     }
 
     /// A box of `half` size carried from the middle `from` to the middle `to`, leaning by `lean`.
@@ -558,6 +570,81 @@ impl Painter<'_> {
                 color,
                 kind: if lean == 0.0 { SWEEP } else { SWEEP_SLANTED },
                 params: [half.0, half.1, way.0 + lean * way.1, way.1],
+            },
+        );
+    }
+
+    fn particles(&mut self, place: Place<'_>, pose: &Pose) {
+        let light = self.light();
+        for (particle, age) in &pose.particles {
+            if let Some(dot) = effects::dot(particle, *age, light) {
+                self.dot(place, &dot);
+            }
+        }
+    }
+
+    /// One particle, cut off at the edges of its view.
+    fn dot(&mut self, place: Place<'_>, dot: &Dot) {
+        let (cw, ch) = (
+            self.metrics.cell.width as f32,
+            self.metrics.cell.height as f32,
+        );
+        let pixels = |(col, row): (f32, f32), (right, down): (f32, f32)| {
+            (
+                place.x as f32 + col * cw + right * ch,
+                place.y as f32 + row * ch + down * ch,
+            )
+        };
+        // The thinnest a stroke can be and still show.
+        let stroke = |half: f32| (half * ch).max(0.6);
+        let at = pixels(dot.at, dot.off);
+        let (kind, middle, reach, params) = match dot.shape {
+            Shape::Glow { radius } => {
+                let r = radius * ch;
+                (GLOW, at, (r, r), [r, 0.0, 0.0, 0.0])
+            }
+            Shape::Flame { half } => {
+                let half = (half.0 * ch, half.1 * ch);
+                (FLAME, at, half, [half.0, half.1, 0.0, 0.0])
+            }
+            Shape::Crystal { radius, angle } => {
+                let r = radius * ch;
+                (CRYSTAL, at, (r, r), [r, angle, stroke(0.035), 0.0])
+            }
+            Shape::Leaf { half, angle } => {
+                let (long, wide) = (half.0 * ch, half.1 * ch);
+                (LEAF, at, (long, long), [long, wide, angle, 0.0])
+            }
+            Shape::Line { to, off, thick } => {
+                let end = pixels(to, off);
+                let way = ((end.0 - at.0) / 2.0, (end.1 - at.1) / 2.0);
+                let thick = stroke(thick);
+                (
+                    LINE,
+                    (at.0 + way.0, at.1 + way.1),
+                    (way.0.abs() + thick, way.1.abs() + thick),
+                    [way.0, way.1, thick, 0.0],
+                )
+            }
+        };
+        // A pixel more for the soft edge.
+        let left = (middle.0 - reach.0 - 1.0).max(place.x as f32);
+        let top = (middle.1 - reach.1 - 1.0).max(place.y as f32);
+        let right = (middle.0 + reach.0 + 1.0).min(place.x as f32 + f32::from(place.cols) * cw);
+        let bottom = (middle.1 + reach.1 + 1.0).min(place.y as f32 + f32::from(place.rows) * ch);
+        if right <= left || bottom <= top {
+            return;
+        }
+        let (width, height) = (right - left, bottom - top);
+        self.scene.push(
+            false,
+            None,
+            Quad {
+                rect: [left, top, width, height],
+                uv: [left - middle.0, top - middle.1, width, height],
+                color: rgba(dot.color, dot.alpha),
+                kind,
+                params,
             },
         );
     }

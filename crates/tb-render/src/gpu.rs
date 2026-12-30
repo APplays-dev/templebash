@@ -22,6 +22,16 @@ pub const PICTURE: u32 = 2;
 pub const SWEEP: u32 = 3;
 /// The same for the slanted cursor, whose box leans.
 pub const SWEEP_SLANTED: u32 = 4;
+/// A soft round light: radius.
+pub const GLOW: u32 = 5;
+/// A soft flame pointed upwards: half width, half height.
+pub const FLAME: u32 = 6;
+/// A star of six arms: radius, angle, half the thickness of an arm.
+pub const CRYSTAL: u32 = 7;
+/// A leaf: half length, half width, angle.
+pub const LEAF: u32 = 8;
+/// A line with round ends: the way from its middle to one end, half its thickness.
+pub const LINE: u32 = 9;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
@@ -146,6 +156,49 @@ fn sweep(at: vec2f, params: vec4f) -> f32 {
     return edge(distance) * fade;
 }
 
+fn flame(at: vec2f, half: vec2f) -> f32 {
+    let p = at / half;
+    // Narrow at the top.
+    let width = mix(0.2, 1.0, smoothstep(-1.0, 0.45, p.y));
+    return 1.0 - smoothstep(0.45, 1.0, length(vec2f(p.x / width, p.y)));
+}
+
+fn crystal(at: vec2f, params: vec4f) -> f32 {
+    let radius = params.x;
+    let sector = 1.0471976;
+    var angle = atan2(at.y, at.x + 0.0001) - params.y;
+    angle = abs(angle - sector * round(angle / sector));
+    let p = length(at) * vec2f(cos(angle), sin(angle));
+    let arm = length(vec2f(max(p.x - radius, 0.0), p.y));
+    let root = p - vec2f(radius * 0.5, 0.0);
+    let way = vec2f(0.6, 0.8);
+    let barb = length(root - way * clamp(dot(root, way), 0.0, radius * 0.38));
+    return edge(min(arm, barb) - params.z);
+}
+
+fn turned(at: vec2f, angle: f32) -> vec2f {
+    let c = cos(angle);
+    let s = sin(angle);
+    return vec2f(c * at.x + s * at.y, c * at.y - s * at.x);
+}
+
+fn leaf(at: vec2f, params: vec4f) -> vec2f {
+    let p = turned(at, params.z);
+    let u = p.x / max(params.x, 0.001);
+    // Blunt at the stem, pointed at the tip.
+    let width = params.y * max(1.0 - u * u, 0.0) * (1.0 - 0.25 * u);
+    let cover = edge(abs(p.y) - width) * edge((abs(u) - 1.0) * params.x);
+    // The rib down its middle.
+    let rib = edge(abs(p.y) - 0.45) * (1.0 - smoothstep(0.3, 0.8, u));
+    return vec2f(cover, rib);
+}
+
+fn line(at: vec2f, params: vec4f) -> f32 {
+    let way = params.xy;
+    let along = clamp(dot(at, way) / max(dot(way, way), 0.001), -1.0, 1.0);
+    return edge(length(at - way * along) - params.z);
+}
+
 @fragment
 fn fragment(in: Out) -> @location(0) vec4f {
     let texel = textureSampleLevel(atlas, smooth_sampler, in.uv, 0.0);
@@ -162,7 +215,14 @@ fn fragment(in: Out) -> @location(0) vec4f {
                 let upright = in.local + vec2f(0.286745 * in.local.y, 0.0);
                 color.a *= sweep(upright, in.params);
             }
-            default: {}
+            case 5u: { color.a *= 1.0 - smoothstep(0.25, 1.0, length(in.local) / in.params.x); }
+            case 6u: { color.a *= flame(in.local, in.params.xy); }
+            case 7u: { color.a *= crystal(in.local, in.params); }
+            case 8u: {
+                let found = leaf(in.local, in.params);
+                color = vec4f(color.rgb * (1.0 - 0.3 * found.y), color.a * found.x);
+            }
+            default: { color.a *= line(in.local, in.params); }
         }
     }
     if globals.linear == 1u {
