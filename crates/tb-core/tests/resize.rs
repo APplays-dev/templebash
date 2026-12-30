@@ -57,7 +57,11 @@ fn own(lines: &[&str]) -> TextArt {
     art.columns = lines[0].chars().count() as u16;
     art.rows = lines.len() as u16;
     art.lines = lines.iter().map(|l| (*l).to_owned()).collect();
-    let roles = |l: &&str| l.chars().map(|c| if c == ' ' { '.' } else { 't' }).collect();
+    let roles = |l: &&str| {
+        l.chars()
+            .map(|c| if c == ' ' { '.' } else { 't' })
+            .collect()
+    };
     art.roles = lines.iter().map(roles).collect();
     art
 }
