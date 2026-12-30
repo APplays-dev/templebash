@@ -109,13 +109,14 @@ fn places(stops: &[String], names: &[&str]) -> Vec<usize> {
 
 #[test]
 fn a_narrow_window_keeps_the_sections_in_one_row() {
-    const SECTIONS: [&str; 7] = [
+    const SECTIONS: [&str; 8] = [
         "Layout",
         "Templates",
         "Text art",
         "Themes",
         "Cursor",
         "Window",
+        "Suggestions",
         "Shortcuts",
     ];
     // Narrow, and narrow and low.
