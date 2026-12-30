@@ -22,6 +22,7 @@
 - On Windows, with a shell that sends no prompt marks, the paste question can stay off after a program ends without switching bracketed paste off.
 - With WSL, templebash always asks before it closes a view, and the `/` menu needs a distribution whose shell sends prompt marks.
 - Plugin changes can fail when npm's global folder is on a Windows network share.
+- Lettering, box and block wordmarks, curves drawn in braille and very small drawings look poor when resized.
 - Some SVG images are refused: those with filter effects, patterns, markers or text references, clip paths or masks inside each other, two elements with the same ID, a path with more than 50,000 segments, or very many elements.
 - Suggestions need a shell that marks its prompt, so `sh`, `dash` and other shells have none.
 - With a prompt exactly as wide as the view that does not end in a blank, bash asks for suggestions with the prompt's last character in front, and finds none. fish has none after such a prompt.
