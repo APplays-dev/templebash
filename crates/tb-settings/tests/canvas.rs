@@ -42,6 +42,7 @@ fn art() -> Piece {
             charset: Charset::Ascii,
             color: ArtColor::Theme,
             crop: Crop::default(),
+            size: None,
         },
         ..words("art", 0)
     }

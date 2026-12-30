@@ -26,6 +26,7 @@ fn art(id: &str, x: u16, y: u16, width: u16, height: u16) -> Piece {
             charset: Charset::Ascii,
             color: ArtColor::Theme,
             crop: Crop::default(),
+            size: None,
         },
     }
 }
