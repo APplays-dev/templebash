@@ -19,8 +19,14 @@ fn a_filled_template_keeps_its_large_picture_in_a_common_window() {
         (Field::Os, "Ubuntu 24.04.4 LTS x86_64"),
         (Field::Kernel, "6.8.0-45-generic"),
         (Field::Shell, "bash 5.2"),
-        (Field::Cpu, "AMD Ryzen 7 7840U w/ Radeon 780M Graphics, 16 cores"),
-        (Field::Gpu, "Advanced Micro Devices, Inc. [AMD/ATI] Phoenix1"),
+        (
+            Field::Cpu,
+            "AMD Ryzen 7 7840U w/ Radeon 780M Graphics, 16 cores",
+        ),
+        (
+            Field::Gpu,
+            "Advanced Micro Devices, Inc. [AMD/ATI] Phoenix1",
+        ),
         (Field::Memory, "7.2 / 31.2 GiB (23%)"),
         (Field::Disk, "214 / 931 GiB (23%)"),
         (Field::Uptime, "12 days, 23 hours"),
