@@ -52,14 +52,6 @@ def reflect(L, shore, rng, roles=("d", "f"), keep=.6, ripple="~-"):
                 L.put(x, y, ripple[int(rng.integers(0, len(ripple)))], roles[1], opaque=False)
 
 
-def scatter(L, rng, x0, x1, y0, y1, n, chars, role):
-    """marks on the empty cells of a patch"""
-    for _ in range(n):
-        x, y = int(rng.integers(x0, x1)), int(rng.integers(y0, y1))
-        if 0 <= x < L.W and 0 <= y < L.H and not L.cover[y, x]:
-            L.put(x, y, chars[int(rng.integers(0, len(chars)))], role, opaque=False)
-
-
 def moon_face(cx, cy, r, craters, ramp=" .:-=+*#%", role="t"):
     """a moon or planet lit from the upper left, with craters and a faint halo; cy in units"""
     F = Field(W, H)
@@ -407,7 +399,6 @@ def night_master(W, H):
 def shop(L, x, w, y, sign):
     """a ground floor with a sign, a striped awning, a window and a door"""
     for yy in range(y, y + 4):
-        L.text(x + 1, yy, " " * (w - 2), "t") if False else None
         for xx in range(x + 1, x + w - 1):
             L.put(xx, yy, " ", opaque=True)
     L.text(x + (w - len(sign)) // 2, y, sign, "t")
