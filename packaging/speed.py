@@ -37,8 +37,10 @@ PROMPT_HOOK = {
     "win32": "PROMPT_COMMAND=': >\"$TB_MARK\"'\n",
 }
 
-# The flood runs behind a `read`, so each Enter can be answered during it.
+# The flood runs behind a `read`, so each Enter can be answered during it. templebash also starts a
+# shell without a terminal, to ask for its PATH: that one must leave the marks alone.
 FLOOD_HOOK = """\
+[ -t 0 ] || return 0
 { cat "$TB_FLOOD"; : >"$TB_MARK.done"; } &
 : >"$TB_MARK"
 n=0
