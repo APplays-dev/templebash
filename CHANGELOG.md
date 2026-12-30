@@ -10,6 +10,7 @@
 - Cursor effects: Sweep, Fire, Ice and Forest. They are off when your system asks for reduced motion.
 - Four filled start screen templates: Panorama, Control room, Magazine and Gallery. There are nineteen templates now.
 - Resize and crop pictures freely. In Settings, Layout, drag an edge or a corner of a picture and see it change as you drag. A corner keeps the proportions unless you hold Shift.
+- The Mars base sends radio waves from its antenna, and the ringed planet turns, in Control room and Magazine.
 - Ten detailed scenes, among them the temple, an ocean wave and a night city. A larger size of one is drawn from a detailed master.
 
 ### Changed

@@ -1,6 +1,7 @@
 import numpy as np
 from kit import *
-from build import piece
+from build import live, piece
+from scenes_live import FRAMES, MS
 
 
 def temple(W, H, cols=8, steps=3):
@@ -157,7 +158,28 @@ piece("temple-small", "Temple", "neutral", "small", "line-drawing",
       ["line-drawing"], bg="any")(temple_small)
 
 
-def ringed_planet(W, H):
+def planet_turn(F, nx, ny, nz, tilt, f):
+    """tone of the surface in frame f: bands and spots turn about the axis, which leans with the ring.
+    All repeats every half turn, which is what one loop turns, so the loop has no seam."""
+    ct, st = math.cos(tilt), math.sin(tilt)
+    ax, ay = nx * ct + ny * st, ny * ct - nx * st
+    lat = np.arcsin(np.clip(ay, -1, 1))
+    lon = np.arctan2(ax, nz) - math.pi * f / FRAMES
+    tone = .78 + .22 * np.sin(ay * 9 + .5 * np.sin(2 * lon + 1))
+    tone += .07 * np.sin(6 * lon + ay * 5) * np.cos(lat * 3)
+
+    def spot(lat0, lon0, rlat, rlon):
+        away = np.mod(lon - lon0 + math.pi / 2, math.pi) - math.pi / 2
+        return (away * np.cos(lat) / rlon) ** 2 + ((lat - lat0) / rlat) ** 2 <= 1
+
+    for oval in ((-.5, 1.9, .2, .34), (.5, .9, .18, .3)):  # two dark ovals
+        tone = np.where(spot(*oval), tone * .3, tone)
+    storm = spot(.02, .25, .27, .5)  # and a great bright storm in a dark rim
+    tone = np.where(spot(.02, .25, .4, .68) & ~storm, tone * .35, tone)
+    return np.where(storm, 1.15, tone), storm & (nx ** 2 + ny ** 2 <= 1)
+
+
+def ringed_planet(W, H, f):
     rng = rngs(60)
     L = Layer(W, H)
     s = W / 72.0
@@ -187,14 +209,37 @@ def ringed_planet(W, H):
     nx = (F.U - cx) / r; ny = (F.V - cy) / r
     nz = np.sqrt(np.clip(1 - nx ** 2 - ny ** 2, 0, 1))
     lit = np.clip(.12 + 1.0 * (nx * -.55 + ny * -.3 + nz * .8), 0, 1)
-    band = .8 + .2 * np.sin(ny * 8 + .9 * fbm(F.U * .05, F.V * .2, 5, 3))
-    F.paint(d <= r, ink=np.clip(lit * band, 0, 1) * .85, role="t")
-    F.paint((d <= r) & (d > r - 1.0), ink=.55, role="d")
-    L.over(F.ascii(ramp=" .:-=+*#", gain=1.2, floor=.04))
+    ramp = " .:-=+*#"
+
+    def ball(tone):
+        F.paint(d <= r, ink=np.clip(lit * tone, 0, 1) * .85, role="t")
+        F.paint((d <= r) & (d > r - 1.0), ink=.55, role="d")
+        return F.ascii(ramp=ramp, gain=1.2, floor=.04)
+
+    # the outline is that of the plain ball, whatever has turned to the front
+    shape = ball(.8 + .2 * np.sin(ny * 8 + .9 * fbm(F.U * .05, F.V * .2, 5, 3)))
+    tone, storm = planet_turn(F, nx, ny, nz, tilt, f)
+    globe = ball(tone)
+    globe.role[(F._cells(storm.astype(float)).mean((1, 3)) >= .5) & (globe.role == "t")] = "a"
+    lost = (shape.ch != " ") & (globe.ch == " ")
+    globe.ch[lost], globe.role[lost] = ".", "t"
+    gone = shape.ch == " "
+    globe.ch[gone], globe.role[gone] = " ", "."
+    globe.cover = shape.cover
+    L.over(globe)
     Fr = Field(W, H)
     for rho, ink, role, w in rings:
         Fr.paint(Fr.stroke(ring_pts(rho, "front"), w), ink, role, occ=False)
     L.over(Fr.braille(dither=False))
+    # a glint goes once round the ring, and behind the planet
+    at = 2 * math.pi * (f / FRAMES + .36)
+    ex, ey = 1.95 * r * math.cos(at), 1.95 * r / flat * math.sin(at)
+    gx, gy = cx + ex * ct - ey * st, cy + ex * st + ey * ct
+    for y in range(H):
+        for x in range(W):
+            braille = "\u2800" <= L.ch[y, x] <= "\u28ff"
+            if braille and (x + .5 - gx) ** 2 + (2 * y + 1 - gy) ** 2 <= (1.2 + r * .12) ** 2:
+                L.role[y, x] = "y"
     L.over(moon_like(W, H, int(W * .86), int(H * .6), 3.4, rng))
     for k in range(7):
         L.put(int(W * .1) + k, int(H * .14) + k // 3, "-" if k < 5 else "=", "d" if k < 4 else "t", opaque=False)
@@ -213,10 +258,10 @@ def moon_like(W, H, cx, cy, r, rng):
     return F.ascii(ramp=" .:-=+*#", gain=1.1)
 
 
-piece("ringed-planet", "Ringed planet", "neutral", "large", "ascii-shading",
-      ["ascii-shading"], fallback="ringed-planet-small", bg="dark")(ringed_planet)
-piece("ringed-planet-small", "Ringed planet", "neutral", "small", "ascii-shading",
-      ["ascii-shading"], bg="dark")(ringed_planet)
+live("ringed-planet", "Ringed planet", "neutral", "large", "ascii-shading",
+     fallback="ringed-planet-small", bg="dark", frames=FRAMES, ms=MS)(ringed_planet)
+live("ringed-planet-small", "Ringed planet", "neutral", "small", "ascii-shading",
+     bg="dark", frames=FRAMES, ms=MS)(ringed_planet)
 
 
 def chip(L, x, y, w, h, label, role="t", pins="both"):

@@ -49,7 +49,7 @@ To resize a picture, select it and drag an edge or corner; a corner keeps the pr
 
 The **Text art** page has a library of pieces, and turns your own SVG, PNG, JPEG, WebP, GIF or BMP images into characters. Search it by name, or filter it by kind, size and theme.
 
-Aquarium, Rainy city, Lighthouse, Campfire, Night train, Windmill and Orbiting planets move. They stand still when your system asks for less motion, and **Let moving text art move** in **Layout** turns the movement off.
+Aquarium, Rainy city, Lighthouse, Campfire, Night train, Windmill, Orbiting planets, Mars base and Ringed planet move. They stand still when your system asks for less motion, and **Let moving text art move** in **Layout** turns the movement off.
 
 ## Eight themes
 

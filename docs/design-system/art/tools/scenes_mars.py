@@ -1,6 +1,7 @@
 import numpy as np
 from kit import *
-from build import piece
+from build import live, piece
+from scenes_live import FRAMES, MS
 
 ROVER = spr(r"""
                           _
@@ -196,7 +197,26 @@ BASE_DOME = spr(r"""
 """)
 
 
-def mars_base(W, H):
+def radio(W, H, x, y, f):
+    """waves from the antenna's tip: three arcs, one after the other, then a pause"""
+    F = Field(W, H)
+    u, v = x + .5, y * 2 + 1
+    beat = (f + 7) % (FRAMES // 2)  # frame 0 has all three arcs out
+    for age in (beat, beat - 3, beat - 6):
+        if not 0 <= age < 10:
+            continue
+        r = 3.5 + 1.25 * age
+        role = "t" if age < 3 else "a" if age < 6 else "d"
+        for side in (0, math.pi):
+            t = side + np.linspace(-.72, .72, 60)
+            arc = F.stroke(list(zip(u + r * np.cos(t), v + r * np.sin(t))), .5)
+            if age >= 7:  # the farthest ones break up
+                arc &= (np.floor(F.U * 2) + np.floor(F.V)) % 3 != 0
+            F.paint(arc, 1.0, role)
+    return F.braille(dither=False), beat in (1, 2, 4, 5, 7, 8)
+
+
+def mars_base(W, H, f):
     rng = rngs(13)
     L = Layer(W, H)
     s = W / 72.0
@@ -260,8 +280,15 @@ def mars_base(W, H):
     # lamps and ground ties
     for x in (int(W * .1), int(W * .45), int(W * .93)):
         L.vline(x, ground - 1, ground, "|", "d"); L.put(x, ground - 2, "o", "y")
+    # the signal fills only empty sky, so it passes behind the stars and everything else
+    air, pulse = radio(W, H, mx, ground - 15, f)
+    for y, x in zip(*np.nonzero(air.ch != " ")):
+        if L.ch[y, x] == " ":
+            L.put(x, y, air.ch[y, x], air.role[y, x])
+    if not pulse:
+        L.put(mx, ground - 15, "•", "d")
     return L
 
 
-piece("mars-base", "Mars base", "mars", "large", "braille",
-      ["braille", "line-drawing"], fallback="mars-planet", bg="dark")(mars_base)
+live("mars-base", "Mars base", "mars", "large", "braille", techniques=["braille", "line-drawing"],
+     fallback="mars-planet", bg="dark", frames=FRAMES, ms=MS)(mars_base)
