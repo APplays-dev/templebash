@@ -373,7 +373,12 @@ impl Terminal {
     }
 
     /// Erases the last `erased` characters of the line in `view`, then types `added`.
-    fn edit_line(&mut self, view: ViewId, erased: usize, added: impl Iterator<Item = char>) {
+    pub(super) fn edit_line(
+        &mut self,
+        view: ViewId,
+        erased: usize,
+        added: impl Iterator<Item = char>,
+    ) {
         let session = self.tabs.sessions.get_mut(&view);
         let Some(view) = session.and_then(Session::view_mut) else {
             return;
@@ -466,6 +471,10 @@ impl Terminal {
             size: GridSize::new(cols, rows),
             first: (selected + 1).saturating_sub(usize::from(shown)),
         })
+    }
+
+    pub(super) fn command_menu_shown(&self) -> bool {
+        self.placed().is_some()
     }
 
     /// The box and where it goes.

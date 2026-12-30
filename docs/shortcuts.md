@@ -22,6 +22,13 @@
 | Scroll one page | Shift+PageUp, Shift+PageDown | Shift+PageUp, Shift+PageDown |
 | Jump to the start or end of scrollback | Shift+Home, Shift+End | Shift+Home, Shift+End |
 | Quit | Close the window | Command+Q |
+| Take the gray suggestion | Right or End | Right or End |
+| Take its next word | Ctrl+Right | Option+Right |
+| Enter the list of suggestions, then move in it | Down, then Up and Down | Down, then Up and Down |
+| Put the chosen line of the list on the command line | Enter or Tab, or a click | Enter or Tab, or a click |
+| Close the list until the next command | Esc | Esc |
+
+The suggestion keys act only while a suggestion is on screen, and the list takes Enter, Tab, Up and Esc only after Down. Otherwise each key does what your shell does with it.
 
 **Shortcuts** in Settings changes the ones for tabs, windows, views, copy, paste, Settings and plugins.
 

@@ -183,6 +183,7 @@ impl Terminal {
     /// The shell's `PATH` is known: opens the screen that waited, if its view is still in front.
     pub fn path_known(&mut self) {
         self.looking = false;
+        self.renew_suggestions();
         if let Some((view, page, only)) = self.screen_waits.take()
             && view == self.tabs.panes.focused()
         {
