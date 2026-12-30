@@ -2,6 +2,20 @@
 
 0.4.0 is the first version you can download. Versions 0.1.0 to 0.3.0 are steps on the way to it and were not released.
 
+## 1.0.0-beta.1 (beta)
+
+### Added
+
+- Three themes: Ocean (dark blue-teal with aqua), Dusk (dark violet with coral) and Blossom (light rose with raspberry).
+- Four pieces of text art that move: Campfire, Night train, Windmill and Orbiting planets, each in a large and a small size.
+
+### Fixed
+
+- Agents installed with npm, nvm or Homebrew are found, and start, when templebash is opened from the desktop. It now asks your shell for its `PATH` once at each start.
+- On a Mac, `@ [ ] { } | \` and other ASCII characters that your keyboard makes with Option can be typed at the prompt and in programs.
+- zsh reads your files when `~/.zshenv` sets `ZDOTDIR` only if it is empty.
+- Removing a Codex or Grok server keeps your own comments in a `config.toml` with Windows line endings.
+
 ## 0.7.0 (pre-release)
 
 ### Added

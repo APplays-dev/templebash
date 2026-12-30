@@ -7,7 +7,7 @@ every piece is characters on a grid, coloured by theme role.
 ```
 art/
   index.json          list of every piece (small, no lines)
-  palettes.json       the five theme palettes the contact sheets use (a copy, the app owns the real ones)
+  palettes.json       the eight theme palettes the contact sheets use (a copy, the app owns the real ones)
   pieces/<id>.json    one piece each
   tools/              the generator, validator and contact-sheet scripts
 ```

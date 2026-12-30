@@ -1,8 +1,10 @@
-# Known limits of 0.7.0
+# Known limits of 1.0.0-beta.1
 
 - The files are unsigned, so Windows and macOS warn you.
 - Windows and macOS have not been tried by hand. Only the automatic tests run there.
 - The `/plugins`, `/mcp`, `/skills` and setup screens have not been tried by hand on any system yet.
+- `/plugins`, `/mcp`, `/skills` and the first setup can open up to about five seconds late when your shell is slow to start, without a message.
+- On a Mac, characters outside ASCII that Option makes, such as `€` on a German keyboard, still cannot be typed at the prompt. The fields of `/plugins`, `/mcp` and `/skills` still drop `@ [ ] { } | \` made with Option.
 - For Grok and Cursor, only listing, adding and removing MCP servers was tried with the real programs. Gemini CLI, Antigravity, Copilot CLI and Devin follow their documents and were never tried.
 - Servers with headers can be added to Claude Code, Codex and Grok only.
 - A skill cannot come from a private `https` git address. An `ssh` address works. A source with one broken skill is refused whole.
