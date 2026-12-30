@@ -268,3 +268,64 @@ def windmill(W, H, f):
 
 
 register("windmill", "Windmill", "Turning sails over a meadow in the breeze.", windmill)
+
+
+# ---------- orbiting planets ----------
+def planets(W, H, f):
+    """planets on tilted rings, behind the sun on the far side and in front of it on the near one"""
+    L = Layer(W, H)
+    small = W < 50
+    cx, cy = (16, 5) if small else (35, 10)
+    sun = (["  _", "/***\\", "\\***/", "  \u00af"] if small else
+           ["   _____", " .'*****`.", "/*********\\", "\\*********/", " `._____.'"])
+    sx, sy = cx - (2 if small else 5), cy - (1 if small else 2)
+    # ring: (half width, half height, turns a loop, phases, far mark, near mark, role)
+    orbits = ([(7, 1.4, 2, (.1,), ["o"], ["(o)"], "c"), (15, 4.6, .5, (.3, .8), ["o"], ["(O)"], "m")] if small else
+              [(12, 2.1, 2, (.1,), ["o"], ["(o)"], "c"),
+               (22, 5.5, 1, (.55,), ["()"], [" .--.", "(::::)", " `--'"], "r"),
+               (33, 9.4, .5, (.2, .7), ["-o-"], ["--(O)--"], "m")])
+    for rx, ry, *_ in orbits:
+        last = None
+        for i in range(720):
+            a = i * math.pi / 360
+            x, y = round(cx + rx * math.cos(a)), round(cy + ry * math.sin(a))
+            if last is None or abs(x - last[0]) >= 2 or abs(y - last[1]) >= 2:
+                L.put(x, y, "\u00b7", "d")
+                last = x, y
+    twinkle(L, f, 4, 8 if small else 18, H,
+            lambda x, y: (x - cx) ** 2 / (W / 2 - 1) ** 2 + (y - cy) ** 2 / (H / 2) ** 2 > 1.05)
+
+    def planet(rx, ry, turns, phase, far, near, role):
+        a = 2 * math.pi * (turns * f / FRAMES + phase)
+        mark = near if math.sin(a) > .25 else far
+        x = round(cx + rx * math.cos(a) - (len(mark[-1]) - 1) / 2)
+        y = round(cy + ry * math.sin(a)) - len(mark) // 2
+        return math.sin(a) >= 0, x, y, mark, role
+
+    def solid(x, y, rows, role):
+        """nothing shows through between the first and last mark of a row"""
+        for j, row in enumerate(rows):
+            lead = len(row) - len(row.lstrip())
+            L.clear(x + lead, y + j, x + len(row.rstrip()) - 1, y + j)
+            L.text(x, y + j, row, role)
+
+    bodies = [planet(rx, ry, turns, p, far, near, role)
+              for rx, ry, turns, phases, far, near, role in orbits for p in phases]
+    # the far side first, then the sun over it, then the near side over the sun
+    for near_side in (False, True):
+        for front, x, y, mark, role in bodies:
+            if front == near_side:
+                solid(x, y, mark, role)
+        if not near_side:
+            solid(sx, sy, sun, "y")
+            # its rays shimmer, every other one in turn
+            out = (f // 5) % 2
+            rays = ([(-4, 0, "-"), (4, 0, "-")] if small else
+                    [(-8, 0, "-"), (-6, -3, "\\"), (0, -3, "|"), (6, -3, "/"),
+                     (8, 0, "-"), (6, 3, "\\"), (0, 3, "|"), (-6, 3, "/")])
+            for i, (dx, dy, c) in enumerate(rays):
+                L.put(cx + dx, cy + dy, c, "y" if i % 2 == out else "d")
+    return L
+
+
+register("orbiting-planets", "Orbiting planets", "Planets circle a sun, passing before and behind it.", planets)
