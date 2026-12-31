@@ -112,7 +112,13 @@ fn character(
     if alt {
         out.push(0x1b);
     }
-    let control = if ctrl { control_code(c) } else { None };
+    let control = if ctrl {
+        // Where a layout needs AltGr for these, the key that was pressed is another one.
+        let made = typed.filter(|t| ["[", "\\", "]", "^", "_", "@"].contains(t));
+        control_code(made.and_then(|t| t.chars().next()).unwrap_or(c))
+    } else {
+        None
+    };
     match control {
         Some(code) => out.push(code),
         // With Alt, macOS puts symbols such as `∫` in the text; the program wants Esc and the key.
@@ -135,6 +141,16 @@ fn made_by_modifiers(c: char, text: &str, ctrl: bool, alt: bool, macos: bool) ->
     alt && (ctrl || (macos && text.is_ascii()))
         && !text.chars().eq(c.to_lowercase())
         && !text.chars().eq(c.to_uppercase())
+        && !other_alphabet(c, text)
+}
+
+/// True for a letter of another alphabet on a letter key, such as Cyrillic on R: the key types it by
+/// itself there, so no modifier made it. Not told on Windows, where Ctrl+Alt is also AltGr, which
+/// makes such letters.
+fn other_alphabet(c: char, text: &str) -> bool {
+    // From Greek on, without the Latin letters with accents that come later.
+    let other = |t: char| t >= '\u{370}' && !('\u{1e00}'..='\u{1eff}').contains(&t);
+    !cfg!(windows) && c.is_ascii_alphabetic() && text.chars().all(|t| t.is_alphabetic() && other(t))
 }
 
 fn control_code(c: char) -> Option<u8> {
@@ -266,6 +282,29 @@ mod tests {
             let event = press(Key::Char(c), mods, Some(text));
             let got = key_on(macos, TermMode::empty(), &event);
             assert_eq!(got.as_deref(), Some(want.as_bytes()), "{macos} {c}");
+        }
+    }
+
+    // Bugs (issue 112): where a layout makes `[`, `]` or `\` with AltGr, Ctrl with them types the
+    // character or deletes one; Ctrl+Alt with a letter of another alphabet types that letter.
+    #[test]
+    fn control_follows_the_character_the_layout_made() {
+        let ctrl = Modifiers::CTRL;
+        let alt = ctrl | Modifiers::ALT;
+        let mut cases = vec![
+            ('8', ctrl, "[", "\x1b"),
+            ('\u{df}', ctrl, "\\", "\x1c"),
+            ('9', ctrl, "]", "\x1d"),
+            // AltGr, which Windows reports as Ctrl+Alt, still types its letter.
+            ('a', alt, "\u{105}", "\u{105}"),
+        ];
+        // Not on Windows, where Ctrl+Alt is how a letter made with AltGr arrives.
+        if !cfg!(windows) {
+            cases.push(('r', alt, "\u{43a}", "\x1b\x12"));
+        }
+        for (c, mods, text, want) in cases {
+            let got = key(TermMode::empty(), &press(Key::Char(c), mods, Some(text)));
+            assert_eq!(got.as_deref(), Some(want.as_bytes()), "{text}");
         }
     }
 

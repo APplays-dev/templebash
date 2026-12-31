@@ -157,7 +157,7 @@ fn closing_a_window_does_not_wait_for_its_shells() {
         shell.join().unwrap();
     }
     assert!(
-        started.elapsed() < Duration::from_millis(2500),
+        started.elapsed() < Duration::from_millis(4500),
         "{:?}",
         started.elapsed()
     );

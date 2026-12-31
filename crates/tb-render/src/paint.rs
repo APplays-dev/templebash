@@ -22,6 +22,8 @@ use crate::{Frame, Layer, RenderStyle};
 
 /// The backdrop is unknown, so text must stay readable over the worst one. As in the preview.
 const READABLE: f64 = 4.6;
+/// A cursor with less contrast than this against what is under it cannot be seen.
+const SEEN: f64 = 1.5;
 /// The most combining marks drawn on one character. Real scripts stack only a few.
 const MARKS: usize = 32;
 
@@ -175,11 +177,13 @@ impl Painter<'_> {
             if let Some(cursor) = &cursor {
                 self.sweep(place, cursor);
             }
-            for row in 0..place.rows {
-                for col in 0..place.cols {
-                    self.cell(place, col, row);
-                }
+            // A thin outline in the background colour grows with transparency. All outlines come
+            // before all text: one reaches into the cells round its own, and would notch the
+            // lines and blocks drawn there.
+            if 1.0 - self.alpha >= 0.03 {
+                self.cells(place, true);
             }
+            self.cells(place, false);
             if let Some(cursor) = &cursor {
                 self.trails(place, &cursor.pose, cursor.shape, cursor.span);
                 self.particles(place, &cursor.pose);
@@ -260,7 +264,16 @@ impl Painter<'_> {
         }
     }
 
-    fn cell(&mut self, place: Place<'_>, col: u16, row: u16) {
+    /// The outlines of the layer's characters, or the characters themselves.
+    fn cells(&mut self, place: Place<'_>, outlines: bool) {
+        for row in 0..place.rows {
+            for col in 0..place.cols {
+                self.cell(place, col, row, outlines);
+            }
+        }
+    }
+
+    fn cell(&mut self, place: Place<'_>, col: u16, row: u16, outline: bool) {
         let Some(cell) = place.grid.cell(CellPos::new(col, row)) else {
             return;
         };
@@ -273,13 +286,15 @@ impl Painter<'_> {
         let span = if cell.width == CellWidth::Wide { 2 } else { 1 };
         let x = place.x + i32::from(col) * self.metrics.cell.width as i32;
         let y = place.y + i32::from(row) * self.metrics.cell.height as i32;
-        // A thin outline in the background colour grows with transparency.
-        let thin = 1.0 - self.alpha;
-        if thin >= 0.03 && ink.bg_alpha < 1.0 {
-            let d = self.metrics.px(1.0) as i32;
-            for (dx, dy) in [(d, 0), (-d, 0), (0, d), (0, -d)] {
-                self.text(cell, x + dx, y + dy, span, rgba(ink.bg, thin), true);
+        if outline {
+            if ink.bg_alpha < 1.0 {
+                let d = self.metrics.px(1.0) as i32;
+                let color = rgba(ink.bg, 1.0 - self.alpha);
+                for (dx, dy) in [(d, 0), (-d, 0), (0, d), (0, -d)] {
+                    self.text(cell, x + dx, y + dy, span, color, true);
+                }
             }
+            return;
         }
         self.text(cell, x, y, span, rgba(ink.fg, 1.0), false);
         self.decorations(cell, x, y, span, ink.fg);
@@ -703,7 +718,17 @@ impl Painter<'_> {
         let y = place.y + (pose.at.1 * m.cell.height as f32).round() as i32;
         let (width, height) = (m.cell.width * span, m.cell.height);
         let colors = &self.style.theme.colors;
-        let (cursor, behind) = (colors.cursor, colors.background);
+        // Where the cursor colour is that of the cell, as on reverse video in Midnight, the cursor
+        // takes the cell's own colours. On the way to its cell it keeps its own.
+        let pos = place.grid.cursor.pos;
+        let arrived = (pose.at.0 - f32::from(pos.col)).abs() < 0.5
+            && (pose.at.1 - f32::from(pos.row)).abs() < 0.5;
+        let under = self.ink(place.grid, pos.col, pos.row);
+        let (cursor, behind) = if !arrived || colors.cursor.contrast_ratio(under.bg) >= SEEN {
+            (colors.cursor, colors.background)
+        } else {
+            (standing_out(under.fg, under.bg), under.bg)
+        };
         let opacity = if focused { pose.opacity } else { 1.0 };
         match shape {
             CursorShape::Block | CursorShape::Slanted if !focused => {
@@ -742,6 +767,19 @@ impl Painter<'_> {
                 self.fill(x, top, width, thick, rgba(cursor, alpha));
             }
         }
+    }
+}
+
+/// `color` where it can be seen on `behind`, else black or white, whichever is seen better.
+fn standing_out(color: Rgb, behind: Rgb) -> Rgb {
+    if color.contrast_ratio(behind) >= SEEN {
+        return color;
+    }
+    let (black, white) = (Rgb::hex(0), Rgb::hex(0xff_ffff));
+    if black.contrast_ratio(behind) > white.contrast_ratio(behind) {
+        black
+    } else {
+        white
     }
 }
 

@@ -33,7 +33,6 @@ pub(super) struct State {
     engine: Option<Engine>,
     /// The shell shows a ghost itself.
     own_ghost: bool,
-    fish: bool,
     line: Option<TypedLine>,
     /// The number of the last question, and its line and folder.
     id: u64,
@@ -439,7 +438,7 @@ impl Terminal {
                 let wake = Arc::clone(&self.spawner.wake);
                 let engine = Engine::new(sources(self, view), Box::new(move || wake(id)));
                 let facts = view.shell_facts();
-                Some((engine, facts.own_ghost, facts.kind == ShellKind::Fish))
+                Some((engine, facts.own_ghost))
             }
             _ => None,
         };
@@ -447,8 +446,8 @@ impl Terminal {
             return;
         };
         let state = &mut session.suggest;
-        if let Some((engine, own_ghost, fish)) = made {
-            (state.engine, state.own_ghost, state.fish) = (Some(engine), own_ghost, fish);
+        if let Some((engine, own_ghost)) = made {
+            (state.engine, state.own_ghost) = (Some(engine), own_ghost);
         }
         let gone = state.entered.as_ref().is_some_and(|(start, ran)| {
             line.as_ref().is_none_or(|line| {
@@ -751,12 +750,10 @@ impl Terminal {
                 state.ahead = None;
                 state.hide();
             }
+            // The shell lists its completions where the list would lie over them.
             Does::Completes => {
                 state.ahead = None;
-                // fish lists its completions below the line, where the list would lie over them.
-                if state.fish {
-                    state.hide();
-                }
+                state.hide();
             }
             Does::End => {
                 if state.line.as_ref().is_some_and(|line| line.cells_after) {

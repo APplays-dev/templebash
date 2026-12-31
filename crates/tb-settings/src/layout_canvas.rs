@@ -64,9 +64,12 @@ pub(crate) fn cells(
     Some((own, at))
 }
 
-/// Gives the picture of `kind` the size at which the part that its crop leaves, now `shown`, is
-/// `wanted`.
+/// Gives the picture of `kind`, whose part that shows is drawn in `shown` cells, the size at which
+/// that part is `wanted`.
 pub(crate) fn resize(settings: &Settings, kind: &mut PieceKind, shown: GridSize, wanted: GridSize) {
+    if wanted == shown {
+        return;
+    }
     let PieceKind::Art {
         source, crop, size, ..
     } = kind
@@ -76,17 +79,27 @@ pub(crate) fn resize(settings: &Settings, kind: &mut PieceKind, shown: GridSize,
     let Some((own, at)) = cells(settings, source, *size) else {
         return;
     };
-    let by = |whole: u16, wanted: u16, shown: u16| {
-        let v =
-            (u32::from(whole) * u32::from(wanted) + u32::from(shown) / 2) / u32::from(shown.max(1));
-        u16::try_from(v).unwrap_or(u16::MAX)
-    };
+    // Not `shown`: a smaller version, or a picture shrunk to the window, is drawn in fewer cells
+    // than the part that the crop leaves of `at`.
+    let part = crop.of(at);
     let next = ArtSize::new(
-        by(at.cols, wanted.cols, shown.cols),
-        by(at.rows, wanted.rows, shown.rows),
+        by(at.cols, wanted.cols, part.cols),
+        by(at.rows, wanted.rows, part.rows),
     );
-    *crop = crop.scaled(at, next.cells());
+    let cut = crop.scaled(at, next.cells());
+    // Rounding the crop can take or leave a cell. The size gives it, so that the part is as asked.
+    let next = ArtSize::new(
+        wanted.cols.saturating_add(cut.left + cut.right),
+        wanted.rows.saturating_add(cut.top + cut.bottom),
+    );
+    *crop = cut;
     *size = (next.cells() != own).then_some(next);
+}
+
+/// `whole * wanted / part`, rounded.
+fn by(whole: u16, wanted: u16, part: u16) -> u16 {
+    let v = (u32::from(whole) * u32::from(wanted) + u32::from(part) / 2) / u32::from(part.max(1));
+    u16::try_from(v).unwrap_or(u16::MAX)
 }
 
 /// The part wanted of a picture of `at` cells that shows `shown`, after dragging the grip
@@ -190,7 +203,13 @@ fn changed(
             // The picture is resized so that the rectangle round it follows the pointer.
             let shown = piece.kind.inner(from.size);
             let widest = piece.kind.inner(GridSize::new(columns, 0)).cols;
-            let wanted = dragged_to(at, shown, (gx, gy), (dcol, drow), keep, widest);
+            // The size the picture is drawn at, which the limits of a corner drag count in.
+            let part = crop.of(at);
+            let drawn = GridSize::new(
+                by(at.cols, shown.cols, part.cols),
+                by(at.rows, shown.rows, part.rows),
+            );
+            let wanted = dragged_to(drawn, shown, (gx, gy), (dcol, drow), keep, widest);
             resize(settings, &mut next.kind, shown, wanted);
             let PieceKind::Art {
                 source, crop, size, ..

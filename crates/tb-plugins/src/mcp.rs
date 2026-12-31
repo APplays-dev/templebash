@@ -95,7 +95,7 @@ impl fmt::Debug for NewMcpTarget {
         match self {
             Self::Command { program, args, env } => f
                 .debug_struct("Command")
-                .field("program", program)
+                .field("program", &shown_program(program))
                 .field("argument_count", &args.len())
                 .field("env", &names(env))
                 .finish(),
@@ -121,9 +121,15 @@ pub enum McpAction {
         scope: McpScope,
     },
     /// Codex only.
-    Enable(String),
+    Enable {
+        name: String,
+        scope: McpScope,
+    },
     /// Codex only.
-    Disable(String),
+    Disable {
+        name: String,
+        scope: McpScope,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -246,12 +252,13 @@ impl Saved {
         raw: Raw,
     ) -> Option<Self> {
         let mut keys = keys_of(&raw.args, raw.url.as_deref(), &raw.values);
+        keys.extend(raw.command.as_deref().map(program_keys).unwrap_or_default());
         let target = match (raw.url, raw.command) {
             (Some(url), _) => McpTarget::Web {
                 address: shown_address(&url),
             },
             (None, Some(program)) => McpTarget::Command {
-                program,
+                program: shown_program(&program),
                 argument_count: raw.args.len(),
             },
             (None, None) => return None,
@@ -281,7 +288,11 @@ pub(crate) fn physical(folder: &Path) -> PathBuf {
 }
 
 /// Every text in a server that can be a key, whole and in the parts a tool might quote.
-fn keys_of(args: &[String], url: Option<&str>, values: &[(String, String)]) -> Vec<String> {
+pub(crate) fn keys_of(
+    args: &[String],
+    url: Option<&str>,
+    values: &[(String, String)],
+) -> Vec<String> {
     let mut keys = Vec::new();
     for text in args.iter().chain(values.iter().map(|(_, value)| value)) {
         keys.push(text.clone());
@@ -323,6 +334,31 @@ fn keys_of(args: &[String], url: Option<&str>, values: &[(String, String)]) -> V
         }
     }
     keys
+}
+
+/// A server's program as it can be shown. A whole line, or a variable, written where the program
+/// goes can hold a key, so nothing after its first space or `=` is shown (BR-mcp-06), unless all
+/// of it is the path of a file on this computer.
+pub fn shown_program(program: &str) -> String {
+    let after = |c: char| c.is_whitespace() || c == '=';
+    let whole = Path::new(program.trim());
+    if whole.is_absolute() && whole.is_file() {
+        return program.trim().to_owned();
+    }
+    match program.trim().split_inclusive(after).next() {
+        Some(first) if first.ends_with(after) => format!("{first}…"),
+        first => first.unwrap_or_default().to_owned(),
+    }
+}
+
+/// The keys of a program that is not shown whole, which a tool's error can quote.
+fn program_keys(program: &str) -> Vec<String> {
+    if shown_program(program) == program.trim() {
+        return Vec::new();
+    }
+    let mut words: Vec<String> = program.split_whitespace().map(str::to_owned).collect();
+    words.push(program.to_owned());
+    keys_of(&words, None, &[])
 }
 
 /// A password holding `/`, `?` or `#` written plain ends the host early: what then stands where
@@ -481,18 +517,9 @@ pub(crate) fn change(
     let before = all()?;
     let (name, scope) = match action {
         McpAction::Add(new) => (&new.name, new.scope),
-        McpAction::Remove { name, scope } => (name, *scope),
-        // Codex only, which has no local scope: the project's entry of this name is changed when
-        // there is one, else the user's. Claude Code's adapter refuses both before this.
-        McpAction::Enable(name) | McpAction::Disable(name) => {
-            let project = find(&before, name, McpScope::Project).is_some();
-            let scope = if project {
-                McpScope::Project
-            } else {
-                McpScope::User
-            };
-            (name, scope)
-        }
+        McpAction::Remove { name, scope }
+        | McpAction::Enable { name, scope }
+        | McpAction::Disable { name, scope } => (name, *scope),
     };
     let found = find(&before, name, scope);
     let there = found.is_some();
@@ -508,7 +535,9 @@ pub(crate) fn change(
     let mut keys: Vec<String> = before.into_iter().flat_map(|s| s.keys).collect();
     if let McpAction::Add(new) = action {
         keys.extend(match &new.target {
-            NewMcpTarget::Command { args, env, .. } => keys_of(args, None, env),
+            NewMcpTarget::Command { program, args, env } => {
+                [keys_of(args, None, env), program_keys(program)].concat()
+            }
             NewMcpTarget::Web {
                 address, headers, ..
             } => keys_of(&[], Some(address), headers),
@@ -523,8 +552,8 @@ pub(crate) fn change(
         McpAction::Add(_) => after.is_some(),
         // Gone, or the same name in a file further up has come to light.
         McpAction::Remove { .. } => after.is_none_or(|(_, now)| now != file),
-        McpAction::Enable(_) => after.is_some_and(|(on, _)| on == Some(true)),
-        McpAction::Disable(_) => after.is_some_and(|(on, _)| on == Some(false)),
+        McpAction::Enable { .. } => after.is_some_and(|(on, _)| on == Some(true)),
+        McpAction::Disable { .. } => after.is_some_and(|(on, _)| on == Some(false)),
     };
     if confirmed {
         Ok(())

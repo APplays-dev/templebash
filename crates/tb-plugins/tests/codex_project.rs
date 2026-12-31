@@ -46,7 +46,12 @@ fn a_project_may_set_only_part_of_a_server() {
         ]
     );
 
-    codex.run(&McpAction::Enable("docs".into())).unwrap();
+    codex
+        .run(&McpAction::Enable {
+            name: "docs".into(),
+            scope: Project,
+        })
+        .unwrap();
     codex
         .run(&McpAction::Remove {
             name: "docs".into(),

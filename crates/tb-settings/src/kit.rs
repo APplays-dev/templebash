@@ -2,7 +2,7 @@
 
 use egui::{
     Align2, Color32, CornerRadius, FontId, Frame, Margin, Rect, Response, Role, Sense, Stroke,
-    StrokeKind, TextEdit, Ui, Vec2, WidgetInfo, pos2, vec2,
+    StrokeKind, TextEdit, Ui, Vec2, WidgetInfo, pos2, vec2, widgets::text_edit::TextEditState,
 };
 use tb_core::color::Rgb;
 
@@ -343,6 +343,14 @@ impl Typing {
             edit = edit.hint_text(hint);
         }
         let response = ui.add(edit);
+        // The field of this name is shown for every box, size and template. What was typed there
+        // before the focus came is not this one's to undo (BR-start-13).
+        if response.gained_focus()
+            && let Some(mut state) = TextEditState::load(ui.ctx(), id)
+        {
+            state.clear_undoer();
+            state.store(ui.ctx(), id);
+        }
         response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name));
         ring(ui, &response);
         if response.has_focus() {

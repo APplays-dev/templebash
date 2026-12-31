@@ -205,3 +205,51 @@ fn each_agent_gets_a_scope_it_has() {
     assert_eq!(scope_in(Tool::Claude, McpScope::Local), McpScope::Local);
     assert_eq!(scope_in(Tool::Codex, McpScope::Local), McpScope::User);
 }
+
+// Bug: a variable written in front of the command is taken for the program, so its key is shown,
+// and the server saved can never start (#134).
+#[test]
+fn a_variable_in_front_of_the_command_is_a_variable() {
+    let mut library = form(&[Tool::Codex]);
+    type_in(&mut library, "docs");
+    press(&mut library, Key::Enter);
+    press(&mut library, Key::Enter);
+    type_in(&mut library, "API_KEY=hunter2 npx -y server");
+    let typed = shown(&mut library);
+    assert!(
+        typed.contains("API_KEY=") && !typed.contains("hunter2"),
+        "{typed}"
+    );
+    // The command, no more variables, then the scope.
+    press(&mut library, Key::Enter);
+    press(&mut library, Key::Enter);
+    press(&mut library, Key::Enter);
+    let review = shown(&mut library);
+    assert!(
+        review.contains("Target: npx") && !review.contains("hunter2"),
+        "{review}"
+    );
+    press(&mut library, Key::Enter);
+
+    let (_, target, _) = added(&mut library);
+    let expected = NewMcpTarget::Command {
+        program: "npx".into(),
+        args: vec!["-y".into(), "server".into()],
+        env: vec![("API_KEY".into(), "hunter2".into())],
+    };
+    assert_eq!(target, expected);
+}
+
+// Bug: pasted JSON whose `command` holds the whole line shows the key in it (#134).
+#[test]
+fn a_key_in_a_pasted_command_line_is_not_shown() {
+    let mut library = json(&[Tool::Codex]);
+    library.paste(r#"{"mcpServers":{"docs":{"command":"npx -y server --api-key hunter2"}}}"#);
+    // The scope, then the review.
+    press(&mut library, Key::Enter);
+    let review = shown(&mut library);
+    assert!(
+        review.contains("Target: npx") && !review.contains("hunter2"),
+        "{review}"
+    );
+}

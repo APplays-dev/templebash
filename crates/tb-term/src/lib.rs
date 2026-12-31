@@ -227,6 +227,9 @@ pub struct View {
     /// The program that was in front when bracketed paste was last turned on.
     paste_owner: Option<u32>,
     prompt: Prompt,
+    /// What stood after the cursor when input last went to an empty prompt: empty without a right
+    /// prompt.
+    right_prompt: String,
     /// The shell does not mark the start of a command, so Enter at a prompt stands for it.
     enter_runs: bool,
     shell: ShellKind,
@@ -284,6 +287,7 @@ impl View {
             osc_limit: OscLimit::default(),
             paste_owner: None,
             prompt: Prompt::default(),
+            right_prompt: String::new(),
             enter_runs,
             shell,
             facts: OnceCell::new(),
@@ -496,6 +500,10 @@ impl View {
         {
             opening.command_ran(false);
         }
+        // Here nothing after the cursor can be part of the command.
+        if self.empty_prompt() {
+            self.right_prompt = self.after_cursor().0.trim().to_owned();
+        }
         self.pty.write(bytes)?;
         self.prompt.sent();
         if enter {
@@ -511,10 +519,14 @@ impl View {
 
     /// Encodes the key for the program, as its terminal modes require.
     pub fn send_key(&mut self, event: &KeyEvent) -> Result<(), TermError> {
-        match shell::key(self.shell, *self.term.mode(), event) {
-            Some(bytes) => self.type_in(bytes),
-            None => Ok(()),
+        let Some(bytes) = shell::key(self.shell, *self.term.mode(), event) else {
+            return Ok(());
+        };
+        self.type_in(bytes)?;
+        if let Some(aside) = shell::reads_aside(self.shell, event) {
+            self.prompt.aside = aside;
         }
+        Ok(())
     }
 
     pub fn send_mouse(&mut self, event: &MouseEvent) -> Result<MouseOutcome, TermError> {
@@ -756,11 +768,12 @@ impl View {
         self.term.selection = None;
     }
 
-    /// The shell shows a prompt with nothing typed, outside a full screen program (BR-term-10).
+    /// The shell shows a prompt with nothing typed, outside a full screen program (BR-term-10),
+    /// and no key has gone to it that may have started a history search.
     ///
     /// On Windows this can list the processes: ask when the user does something, not every frame.
     pub fn at_empty_prompt(&self) -> bool {
-        self.empty_prompt() && !self.pty.other_program_in_front()
+        self.empty_prompt() && !self.prompt.aside && !self.pty.other_program_in_front()
     }
 
     /// What the marks and the screen say about an empty prompt. Any output can forge a mark.

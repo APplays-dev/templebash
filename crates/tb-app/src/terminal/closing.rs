@@ -54,8 +54,8 @@ impl Terminal {
         Vec::new()
     }
 
-    /// Ends every shell of a window that is going, each on a thread of its own: one that is slow
-    /// to die takes up to a second. Join them before the program ends; those of views closed just
+    /// Ends every shell of a window that is going, each on a thread of its own: one that stays
+    /// takes about 3 seconds. Join them before the program ends; those of views closed just
     /// before, such as the last one, are among them.
     pub fn shut_down(&mut self) -> Vec<JoinHandle<()>> {
         self.end_screens();

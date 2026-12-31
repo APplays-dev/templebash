@@ -4,6 +4,7 @@ use tb_plugins::{
     McpScope, McpState, McpTarget, NewMcpTarget, Origin, Plugin, Support, Tool, agent,
 };
 
+use super::command::shown_command;
 use super::state::{
     Act, Load, RowId, Screen, Side, Step, Tab, new_target_line, scope_in, target_line, tool_name,
 };
@@ -16,7 +17,7 @@ const CHECK_NOTICE: &str = "A check connects to each server through the tool its
 /// The most of an unknown answer that is shown.
 const RAW_SHOWN: usize = 2000;
 /// What stands for a value: always as wide, so that its length is not told.
-const MASK: &str = "••••••••";
+pub(super) const MASK: &str = "••••••••";
 
 const PLUGIN_TABS: [Tab; 3] = [Tab::Installed, Tab::Discover, Tab::Marketplaces];
 const MCP_TABS: [Tab; 2] = [Tab::Servers, Tab::Add];
@@ -655,7 +656,7 @@ impl Library {
                         "The program and its arguments. Quotes keep spaces.",
                     )
                 };
-                page.field = Some((field, form.target.0.clone()));
+                page.field = Some((field, shown_command(&form.target.0)));
                 page.help(refusal, help);
             }
             Step::Key => {

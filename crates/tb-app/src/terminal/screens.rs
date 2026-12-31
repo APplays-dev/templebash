@@ -25,7 +25,7 @@ pub(super) struct Panel {
     asked: (Page, Option<Tool>),
     pub(super) library: RefCell<Library>,
     runner: Runner,
-    folder: Option<PathBuf>,
+    pub(super) folder: Option<PathBuf>,
     /// A sign-in opened in another tab: list again when the user is back.
     away: bool,
     /// The end of the view's shell, held back for this screen's change (BR-plug-17).
@@ -144,19 +144,20 @@ impl Terminal {
             return;
         }
         let asked = (page, only);
-        let kept = self
-            .screens
-            .iter_mut()
-            .find(|p| !p.shown && p.view == view && p.asked == asked && !p.runner.closed());
+        let folder = self.tabs.sessions.get(&view);
+        let folder = folder.and_then(|s| s.view()).and_then(View::cwd);
+        let folder = folder.filter(|f| views::is_local(f)).map(Path::to_owned);
+        // One left in another folder works there still: it finishes its change by itself.
+        let kept = self.screens.iter_mut().find(|p| {
+            let same = p.view == view && p.asked == asked && p.folder == folder;
+            !p.shown && same && !p.runner.closed()
+        });
         if let Some(panel) = kept {
             panel.shown = true;
             panel.library.get_mut().refresh();
             panel.send();
             return;
         }
-        let folder = self.tabs.sessions.get(&view);
-        let folder = folder.and_then(|s| s.view()).and_then(View::cwd);
-        let folder = folder.filter(|f| views::is_local(f)).map(Path::to_owned);
         let wake = Arc::clone(&self.spawner.wake);
         let runner = Runner::new(self.tools.clone(), folder.clone(), move || wake(view));
         match runner {

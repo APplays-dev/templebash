@@ -20,6 +20,13 @@ fn clean(name: &str) -> String {
     printable.collect::<String>().trim().to_owned()
 }
 
+/// The part of a folder's name that a tab shows: the last one, and the whole name for `/` and the
+/// top of a drive.
+fn last_part(folder: &str) -> &str {
+    let part = folder.rsplit(['/', '\\']).find(|part| !part.is_empty());
+    part.filter(|part| !part.ends_with(':')).unwrap_or(folder)
+}
+
 /// The lines of the question about pasting `text` in a window of `rows`. `None` when not even the
 /// first pasted line and how many more there are fit: such a paste is not taken.
 pub(super) fn paste_lines(text: &str, rows: u16) -> Option<Vec<String>> {
@@ -123,7 +130,7 @@ impl Terminal {
         }
         if let Some(folder) = view.and_then(View::cwd) {
             let name = self.folder_name(folder);
-            return clean(name.rsplit(['/', '\\']).next().unwrap_or(&name));
+            return clean(last_part(&name));
         }
         clean(&session.program)
     }
@@ -232,5 +239,18 @@ impl Terminal {
             panes.push(Pane::chrome(origin, question.grid));
         }
         panes
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Bug: a tab whose shell is in `/`, or at the top of a drive, has no name (#116).
+    #[test]
+    fn the_top_folder_names_its_tab() {
+        assert_eq!(last_part("/"), "/");
+        assert_eq!(last_part("C:/"), "C:/");
+        assert_eq!(last_part("~/work/notes"), "notes");
     }
 }

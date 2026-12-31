@@ -55,3 +55,24 @@ fn closing_a_tab_asks_about_every_view_in_it() {
     assert!(effects.is_empty() && window.terminal.tabs.len() == 2);
     assert!(window.screen().contains("still running in this tab"));
 }
+
+// Bug: a drag into the next view keeps the half of the cell the pointer is in over there, and the
+// first or last character of the row is left out of the selection (#111).
+#[test]
+fn a_pointer_beside_a_view_is_on_the_far_half_of_its_edge() {
+    use crate::terminal::splits::in_cells;
+    use tb_core::geom::{CellRect, GridSize};
+    use tb_core::input::CellSide::{Left, Right};
+
+    let cells = CellRect {
+        origin: CellPos::new(10, 1),
+        size: GridSize::new(20, 5),
+    };
+    let at = |col, side| in_cells(CellPos::new(col, 3), side, cells);
+    for side in [Left, Right] {
+        assert_eq!(at(9, side), (CellPos::new(0, 2), Left));
+        assert_eq!(at(30, side), (CellPos::new(19, 2), Right));
+        assert_eq!(at(10, side), (CellPos::new(0, 2), side));
+        assert_eq!(at(29, side), (CellPos::new(19, 2), side));
+    }
+}

@@ -104,3 +104,4 @@ the project uses them), constraint (scope, limits).
 | U-95 | "MAKE. BREAK. SHIP. 2027" "this is great." | business | promoted, supersedes the wording of U-94: the New Year picture's lettering is MAKE. BREAK. SHIP. over 2027 | rules/start-screen.md |
 | U-96 | "now start development." | working | active; THE GO for 1.0.0 as last proposed: layout A, the 30 issues, issue 208, the five features | docs/session/state.md |
 | U-97 | "add some drones text, drones animations and homes like a good city of celebration or parks area like things" | business | promoted, refines U-89 and U-95: drones write text in the sky over homes and a park, in the New Year picture and in Fireworks (ASSUMED for both) | rules/start-screen.md |
+| U-98 | "make agents for working on them too" | working | active, supersedes the two-at-once limit of U-86 for the New Year features: feature agents work beside the two fix agents | docs/session/state.md |

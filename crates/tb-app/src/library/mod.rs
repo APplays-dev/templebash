@@ -5,6 +5,7 @@
 mod agents;
 #[cfg(test)]
 mod agents_tests;
+mod command;
 mod draw;
 mod input;
 mod jobs;

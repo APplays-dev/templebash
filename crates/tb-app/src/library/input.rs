@@ -465,10 +465,10 @@ impl Library {
                 let (tool, name, scope) = (*tool, name.clone(), *scope);
                 match act {
                     Act::TurnOn => {
-                        self.change(tool, Change::Server(McpAction::Enable(name)));
+                        self.change(tool, Change::Server(McpAction::Enable { name, scope }));
                     }
                     Act::TurnOff => {
-                        self.change(tool, Change::Server(McpAction::Disable(name)));
+                        self.change(tool, Change::Server(McpAction::Disable { name, scope }));
                     }
                     Act::SignIn => {
                         self.jobs.push(Job::McpSignIn(tool, name));

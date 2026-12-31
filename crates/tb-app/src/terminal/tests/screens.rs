@@ -421,3 +421,33 @@ fn a_view_whose_shell_ends_stays_for_its_change() {
         w.effects.contains(&Effect::CloseWindow)
     });
 }
+
+// Bug: a screen left while its change runs is shown again after `cd`, and works in the folder that
+// was left (#129).
+#[cfg(unix)]
+#[test]
+fn a_screen_asked_for_in_another_folder_works_in_that_folder() {
+    let (mut window, _go) = open(false, &[(Tool::Claude, "notes")]);
+    let view = window.terminal.tabs.panes.focused();
+    let went = |window: &mut Window, folder: &str| {
+        // As a shell with the integration reports its folder.
+        window.run(&format!(
+            "cd {folder}; printf '\\033]7;file://{folder}\\007'"
+        ));
+        window.wait(folder, |w| {
+            let cwd = w.terminal.view().and_then(View::cwd);
+            cwd == Some(std::path::Path::new(folder))
+        });
+    };
+    went(&mut window, "/usr");
+    add_from_screen(&mut window);
+    leave_screen(&mut window);
+    went(&mut window, "/tmp");
+    window.act(Action::OpenPlugins);
+    let shown = window.terminal.screen_of(view);
+    let shown = shown.and_then(|at| window.terminal.screens.get(at));
+    assert_eq!(
+        shown.and_then(|p| p.folder.as_deref()),
+        Some(std::path::Path::new("/tmp"))
+    );
+}

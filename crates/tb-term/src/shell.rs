@@ -46,6 +46,27 @@ pub(crate) fn key(shell: ShellKind, mode: TermMode, event: &KeyEvent) -> Option<
     input::key(mode, event)
 }
 
+/// What `event` says about where the text typed next goes, at a prompt. `Some(true)`: the shell
+/// may now read something other than its command line, such as a history search, with the cursor
+/// still where the line starts. `Some(false)`: it is back at an empty line. `None`: neither.
+pub(crate) fn reads_aside(shell: ShellKind, event: &KeyEvent) -> Option<bool> {
+    let ctrl = event.mods.contains(Modifiers::CTRL);
+    // AltGr counts as Ctrl with Alt on Windows and types text; either one alone makes a chord.
+    let chord = ctrl != event.mods.contains(Modifiers::ALT);
+    match event.key {
+        // The Windows shells clear the line on Escape.
+        Key::Escape => Some(!matches!(shell, ShellKind::Cmd | ShellKind::PowerShell)),
+        Key::Char(c) if chord => match c.to_ascii_lowercase() {
+            'c' | 'u' if ctrl => Some(false),
+            // These only move, delete, give up or draw again.
+            'a' | 'b' | 'd' | 'e' | 'f' | 'g' | 'h' | 'k' | 'l' | 'w' if ctrl => None,
+            'b' | 'd' | 'f' if !ctrl => None,
+            _ => Some(true),
+        },
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
