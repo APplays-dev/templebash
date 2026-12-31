@@ -179,6 +179,8 @@ pub enum Field {
     ColorDots,
     #[serde(alias = "cpu_use")]
     CpuUse,
+    #[serde(alias = "cpu_temp")]
+    CpuTemp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

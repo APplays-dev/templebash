@@ -67,6 +67,7 @@ fn sample_values() -> HashMap<Field, String> {
         (Shell, "bash 5.2"),
         (Cpu, "Sample CPU (8)"),
         (CpuUse, "7%"),
+        (CpuTemp, "48 °C"),
         (Gpu, "Sample GPU"),
         (Memory, "3.1 GiB / 16 GiB"),
         (Disk, "120 GiB / 512 GiB"),

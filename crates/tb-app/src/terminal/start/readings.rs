@@ -2,7 +2,8 @@
 //! computer. Linux only: what is asked of macOS and Windows for the other values has none of them.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use tb_core::template::Field;
@@ -64,6 +65,7 @@ pub(super) fn value(field: Field) -> Option<String> {
     }
     match field {
         Field::CpuUse => cpu_times(&file("/proc/stat")?).map(|_| waiting(4)),
+        Field::CpuTemp => cpu_temperature(),
         _ => None,
     }
 }
@@ -76,6 +78,43 @@ fn waiting(width: usize) -> String {
 
 fn percent(value: u64) -> String {
     format!("{:4}", format!("{value}%"))
+}
+
+fn degrees(path: &Path) -> Option<String> {
+    let millis: i64 = fs::read_to_string(path).ok()?.trim().parse().ok()?;
+    Some(format!("{:6}", format!("{} °C", millis / 1000)))
+}
+
+/// The folders in `path`, in the order of their names.
+fn entries(path: impl AsRef<Path>) -> Vec<PathBuf> {
+    let found = fs::read_dir(path).into_iter().flatten().flatten();
+    let mut found: Vec<PathBuf> = found.map(|entry| entry.path()).collect();
+    found.sort();
+    found
+}
+
+/// Of the sensor of the processor itself. The others, such as that of the board, are left.
+fn cpu_temperature() -> Option<String> {
+    entries("/sys/class/hwmon").iter().find_map(|sensor| {
+        let name = fs::read_to_string(sensor.join("name")).ok()?;
+        let labelled = |label: &str| {
+            let of_label = |path: &PathBuf| {
+                let file = path.file_name()?.to_str()?.strip_suffix("_label")?;
+                let said = fs::read_to_string(path).ok()?;
+                (said.trim() == label).then(|| sensor.join(format!("{file}_input")))
+            };
+            entries(sensor).iter().find_map(of_label)
+        };
+        let input = match name.trim() {
+            "coretemp" => labelled("Package id 0")?,
+            "k10temp" | "zenpower" => labelled("Tdie")
+                .or_else(|| labelled("Tctl"))
+                .unwrap_or_else(|| sensor.join("temp1_input")),
+            "cpu_thermal" => sensor.join("temp1_input"),
+            _ => return None,
+        };
+        degrees(&input)
+    })
 }
 
 /// The time the processors were busy and all their time, from the first line of `/proc/stat`.
