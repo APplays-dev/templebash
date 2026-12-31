@@ -18,6 +18,7 @@ mod themes;
 mod window;
 
 mod art_filter;
+mod commands;
 pub mod context_menu;
 pub use context_menu::ContextMenu;
 
@@ -43,6 +44,7 @@ pub enum Section {
     Templates,
     TextArt,
     Text,
+    Commands,
     Themes,
     Cursor,
     Window,
@@ -53,11 +55,12 @@ pub enum Section {
 type Show = fn(&mut Ui, &mut SettingsUi, &Settings, &mut Vec<Request>);
 
 /// The sections there are, in the order of the list. A new one is a line here.
-const SECTIONS: [(Section, &str, Show); 9] = [
+const SECTIONS: [(Section, &str, Show); 10] = [
     (Section::Layout, "Layout", layout::show),
     (Section::Templates, "Templates", templates::show),
     (Section::TextArt, "Text art", text_art::show),
     (Section::Text, "Text", text_boxes::show),
+    (Section::Commands, "Commands", commands::show),
     (Section::Themes, "Themes", themes::show),
     (Section::Cursor, "Cursor", cursor::show),
     (Section::Window, "Window", window::show),
@@ -93,6 +96,12 @@ pub enum Request {
     OpenInstallPage,
     /// Open Anthropic's page on the policies of Claude Code.
     OpenPolicies,
+    /// Ask which commands are allowed, for [`SettingsUi::set_allowed_commands`].
+    ReadAllowedCommands,
+    /// Let a start screen run exactly this command (BR-start-40). Only the user's click on the
+    /// Commands page asks for it.
+    AllowCommand(String),
+    TakeBackCommand(String),
 }
 
 /// What the system and the program around Settings allow.
@@ -127,6 +136,7 @@ pub struct SettingsUi {
     templates: templates::State,
     art: text_art::State,
     text_boxes: text_boxes::State,
+    commands: commands::State,
     /// The shortcut that waits for its new keys.
     capture: Option<Action>,
     /// What happened last, and whether it is a warning.
@@ -152,6 +162,7 @@ impl SettingsUi {
         self.layout = layout::State::default();
         self.templates = templates::State::default();
         self.text_boxes = text_boxes::State::default();
+        self.commands.asked = false;
         self.capture = None;
         self.message = None;
         self.moved = Vec2::ZERO;
@@ -236,6 +247,11 @@ impl SettingsUi {
         }
         let ctx = ui.ctx().clone();
         kit::apply_style(&ctx);
+        // Not before they matter: to the page that lists them, or to a preview of a start screen.
+        if !self.commands.asked && (self.section == Section::Commands || commands::any(settings)) {
+            self.commands.asked = true;
+            out.push(Request::ReadAllowedCommands);
+        }
         let screen = ctx.content_rect();
         let margin = if screen.width() < 620.0 { 8.0 } else { 20.0 };
         let size = vec2(
@@ -458,6 +474,7 @@ impl SettingsUi {
             }
             if response.clicked() && !current {
                 self.section = section;
+                self.commands.asked = false;
                 self.capture = None;
                 self.message = None;
             }

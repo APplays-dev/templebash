@@ -171,6 +171,7 @@ fn lines(ui: &mut Ui, page: &mut SettingsUi, lines: &mut Vec<BoxLine>) {
     }
     kit::hint(
         ui,
-        "Each line is a label and a value: a field of this computer, or your own text.",
+        "Each line is a label and a value: a field of this computer, your own text, or what \
+         a command prints. A command runs only after you allow it on the Commands page.",
     );
 }

@@ -431,6 +431,24 @@ pub fn carry_out(
             | Request::OpenPolicies => Ok(None),
             // Done by the window, which has the dialog's parent.
             Request::ChooseImages => Ok(None),
+            Request::ReadAllowedCommands => {
+                ui.set_allowed_commands(tb_store::allowed_commands(store.path()));
+                Ok(None)
+            }
+            Request::AllowCommand(command) => tb_store::allow_command(store.path(), &command)
+                .map(|()| {
+                    ui.set_allowed_commands(tb_store::allowed_commands(store.path()));
+                    Some("Allowed.".into())
+                })
+                .map_err(|e| format!("The command was not allowed: {e}.")),
+            Request::TakeBackCommand(command) => {
+                tb_store::take_back_command(store.path(), &command)
+                    .map(|()| {
+                        ui.set_allowed_commands(tb_store::allowed_commands(store.path()));
+                        Some("Taken back.".into())
+                    })
+                    .map_err(|e| format!("The command is still allowed: {e}."))
+            }
         };
         match done {
             Ok(Some(message)) => ui.say(message, false),
