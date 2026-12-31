@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use tb_core::id::ViewId;
 use tb_core::settings::Settings;
-use tb_core::start;
+use tb_core::start::{self, CommandValues};
 use tb_core::template::Field;
 
 use crate::terminal::{Session, Terminal};
@@ -21,6 +21,8 @@ pub(super) struct Shared {
     pub(super) in_place: AtomicBool,
     /// The newest of the values that change.
     pub(super) live: Mutex<HashMap<Field, String>>,
+    /// What the lines with a command show.
+    pub(super) commands: Mutex<CommandValues>,
 }
 
 pub(super) fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {

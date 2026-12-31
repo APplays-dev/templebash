@@ -298,16 +298,6 @@ pub fn compose_in_place(screen: &Screen<'_>, laid: &HashMap<Field, String>) -> C
     compose_in_place_with(screen, laid, &none, &none)
 }
 
-/// [`compose_in_place`] with `narrowest` as the narrowest text box, in columns (BH-start-44).
-pub fn compose_narrowest(
-    screen: &Screen<'_>,
-    laid: &HashMap<Field, String>,
-    narrowest: u16,
-) -> Canvas {
-    let none = CommandValues::new();
-    compose_narrowest_with(screen, laid, &none, &none, narrowest)
-}
-
 /// [`compose_in_place`] for a screen that [`compose_with`] laid out: `laid_commands` is what it was
 /// given then, `commands` what the lines with a command show now.
 pub fn compose_in_place_with(
@@ -320,7 +310,7 @@ pub fn compose_in_place_with(
     compose_narrowest_with(screen, laid, laid_commands, commands, narrowest)
 }
 
-/// [`compose_in_place_with`] with `narrowest` as the narrowest text box, in columns.
+/// [`compose_in_place_with`] with `narrowest` as the narrowest text box, in columns (BH-start-44).
 pub fn compose_narrowest_with(
     screen: &Screen<'_>,
     laid: &HashMap<Field, String>,

@@ -8,7 +8,7 @@ use tb_core::builtin;
 use tb_core::geom::{CellRect, GridSize};
 use tb_core::id::{ArtId, PieceId, TemplateId};
 use tb_core::layout::{self, Placed};
-use tb_core::start::{Screen, WIDE_REST, compose, compose_narrowest};
+use tb_core::start::{CommandValues, Screen, WIDE_REST, compose, compose_narrowest_with};
 use tb_core::template::{
     Anchor, ArtColor, ArtSize, ArtSource, BoxLine, Charset, Crop, Field, Layout, LineStyle,
     LineValue, Piece, PieceKind, Template, TextBox,
@@ -66,7 +66,8 @@ fn drawn(template: &Template, own_art: &[TextArt], columns: u16, narrowest: u16)
         values: &values,
         time_ms: 0,
     };
-    let canvas = compose_narrowest(&screen, &values, narrowest);
+    let none = CommandValues::new();
+    let canvas = compose_narrowest_with(&screen, &values, &none, &none, narrowest);
     let row = |cells: &Vec<tb_core::start::Cell>| {
         let text = cells.iter().map(|c| c.ch).filter(|&c| c != WIDE_REST);
         text.collect::<String>().trim_end().to_owned()

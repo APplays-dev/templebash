@@ -9,6 +9,11 @@
 - Fireworks, a picture that moves: rockets burst over a city with homes and a park, with drones in the sky.
 - New Year, a picture that moves: drones write 2027 over homes and a park, under the words MAKE. BREAK. SHIP.
 - A New Year template, first in the list, with that picture on top and boxes about this computer and the day below. There are 28 templates now.
+- On Linux, text boxes can show processor and graphics use and temperature, network speed and totals, and the name of the disk. A value that your computer does not report is left out.
+- On Linux and macOS, readings, the time and the uptime refresh every two seconds while the start screen is in view.
+- On Linux and macOS, a line of a text box can show what a command of yours prints. The command runs only after you allow its exact text in Settings, Commands, and a template from someone else never brings that permission with it.
+- A scrollbar in views, splits, plugin screens, Settings and menus, in the colors of the theme (#163).
+- A scroll speed from 0.25x to 4x, in Settings, Window (#162).
 
 ### Fixed
 
@@ -42,6 +47,11 @@
 - In a subfolder of a project, `/mcp` shows the project's Claude Code and Codex servers, and changes them in the file where they are (#100).
 - After `cd`, `/mcp` works on the new folder, so a server is no longer added to the project you left (#129).
 - A key written as `NAME=value` in front of a server's command is no longer shown on the screen: it becomes a hidden variable, and a command pasted as one line is split into its parts. A tool's error also hides the keys of servers that are not in the list (#134).
+- `/` and Enter in a history search, such as the one of Ctrl+R, go to the shell and no longer open the `/` menu (#115).
+- A tab in the folder `/` is named `/`, not left without a name (#116).
+- A change of theme shows on the open start screen at once, except on Windows (#179).
+- In bash and zsh, after Tab hands a word to the shell, the suggestion list stays away until you type the next letter (#184).
+- The first window opens in the folder that you started templebash from. From the desktop's menu it still opens in your home folder (#202).
 
 ## 1.0.0-beta.3 (beta)
 
