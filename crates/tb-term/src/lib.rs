@@ -519,10 +519,14 @@ impl View {
 
     /// Encodes the key for the program, as its terminal modes require.
     pub fn send_key(&mut self, event: &KeyEvent) -> Result<(), TermError> {
-        match shell::key(self.shell, *self.term.mode(), event) {
-            Some(bytes) => self.type_in(bytes),
-            None => Ok(()),
+        let Some(bytes) = shell::key(self.shell, *self.term.mode(), event) else {
+            return Ok(());
+        };
+        self.type_in(bytes)?;
+        if let Some(aside) = shell::reads_aside(self.shell, event) {
+            self.prompt.aside = aside;
         }
+        Ok(())
     }
 
     pub fn send_mouse(&mut self, event: &MouseEvent) -> Result<MouseOutcome, TermError> {
@@ -764,11 +768,12 @@ impl View {
         self.term.selection = None;
     }
 
-    /// The shell shows a prompt with nothing typed, outside a full screen program (BR-term-10).
+    /// The shell shows a prompt with nothing typed, outside a full screen program (BR-term-10),
+    /// and no key has gone to it that may have started a history search.
     ///
     /// On Windows this can list the processes: ask when the user does something, not every frame.
     pub fn at_empty_prompt(&self) -> bool {
-        self.empty_prompt() && !self.pty.other_program_in_front()
+        self.empty_prompt() && !self.prompt.aside && !self.pty.other_program_in_front()
     }
 
     /// What the marks and the screen say about an empty prompt. Any output can forge a mark.

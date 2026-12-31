@@ -287,12 +287,19 @@ pub(crate) struct Prompt {
     pub(crate) unanswered: bool,
     /// Nothing was sent since the command line started.
     pub(crate) untouched: bool,
+    /// A key was sent after which the shell may read something else than the command line.
+    pub(crate) aside: bool,
 }
 
 impl Prompt {
     pub(crate) fn mark(&mut self, mark: &Mark, cursor: (usize, usize)) {
         self.phase = match mark {
-            Mark::Prompt => Phase::Prompt,
+            Mark::Prompt => {
+                // A prompt that is drawn again while the line is read, for a change of mode, is
+                // not a new one.
+                self.aside &= self.phase == Phase::Input;
+                Phase::Prompt
+            }
             Mark::Input => {
                 self.start = cursor;
                 self.untouched = true;
