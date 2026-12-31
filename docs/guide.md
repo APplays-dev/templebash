@@ -96,6 +96,23 @@ The box goes to a free place in the template you use, and you can undo it. If th
   <img src="images/text-boxes.png" width="800" alt="The Text page of Settings: the choice of wide, medium or small size, and ready-made text boxes, among them the System card and Hardware, each with an Add to start screen button">
 </p>
 
+### Live readings
+
+On Linux and macOS, the readings, the time and the uptime in a text box refresh every two seconds while the start screen is in view.
+
+On Linux a line can also show processor or graphics use and temperature, network speed, the network total since the system started, or the name of the disk. Pick one for the line in **Layout**. A reading that your computer does not report is left out together with its label.
+
+### Show what a command prints
+
+On Linux and macOS, a line can show the first line of what a command of yours prints:
+
+1. In **Layout**, select the text box, set the line to **Command** and type the command.
+2. Open **Settings**, **Commands**, read the command and press **Allow**. Until then the line says that the command is not allowed.
+
+The command runs in your home folder, at most once every 30 seconds in each view, and only while the start screen is in view. After two seconds it is stopped and the line is left out. **Take back** ends the permission.
+
+You allow the exact text, so a changed command has to be allowed again. The permission stays on this computer: a template that you import can ask to run a command, but cannot allow it.
+
 ## Eight themes
 
 Midnight (the default), Daylight, Organic, Mars, Forest, Ocean, Dusk and Blossom, each with its own art. In **Themes** you can copy one, change its colors, and import or export it as a file.
