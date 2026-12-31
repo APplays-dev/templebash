@@ -336,6 +336,14 @@ impl Prompt {
         self.untouched = false;
     }
 
+    /// The shell itself started to read a line. While a command "runs" that is a prompt without
+    /// marks: a shell that was `exec`ed, or one that read its files again and lost our hooks.
+    pub(crate) fn reads_a_line(&mut self) {
+        if self.phase == Phase::Running {
+            self.phase = Phase::Unknown;
+        }
+    }
+
     /// Enter went to a shell that does not mark when a command runs: at its prompt, one runs now,
     /// until the next prompt.
     pub(crate) fn entered(&mut self) {
