@@ -11,6 +11,7 @@
 - A New Year template, first in the list, with that picture on top and boxes about this computer and the day below. There are 28 templates now.
 - On Linux, text boxes can show processor and graphics use and temperature, network speed and totals, and the name of the disk. A value that your computer does not report is left out.
 - On Linux and macOS, readings, the time and the uptime refresh every two seconds while the start screen is in view.
+- On Linux and macOS, a line of a text box can show what a command of yours prints. The command runs only after you allow its exact text in Settings, Commands, and a template from someone else never brings that permission with it.
 
 ### Fixed
 
