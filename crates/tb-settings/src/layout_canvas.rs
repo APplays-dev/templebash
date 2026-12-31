@@ -163,6 +163,14 @@ fn changed(
     // What stays of the picture keeps its place when a left or top edge moves.
     let moved = |now: u16, was: u16| i32::from(now) - i32::from(was);
     let last = area.left + area.width.saturating_sub(1);
+    // A frame is part of the piece's rectangle, not of the picture in it.
+    let frame = piece.kind.frame_cells();
+    let outer = |part: GridSize| {
+        (
+            (part.cols + frame.cols).min(MAX_PIECE_WIDTH),
+            (part.rows + frame.rows).min(MAX_PIECE_HEIGHT),
+        )
+    };
     let mut next = piece.clone();
     if let PieceKind::Art {
         source, crop, size, ..
@@ -175,13 +183,18 @@ fn changed(
                 row = plus(row, moved(cut.top, crop.top), 0, MAX_PIECE_Y);
             }
             *crop = cut;
-            let part = cut.of(at);
-            (next.width, next.height) = (part.cols, part.rows);
+            (next.width, next.height) = outer(cut.of(at));
             return screen::settle(template, settings, columns, &next, col, row);
         }
         if let Handle::Size(gx, gy) = handle {
-            let wanted = dragged_to(at, from.size, (gx, gy), (dcol, drow), keep, columns);
-            resize(settings, &mut next.kind, from.size, wanted);
+            // The picture is resized so that the rectangle round it follows the pointer.
+            let shown = GridSize::new(
+                from.size.cols.saturating_sub(frame.cols),
+                from.size.rows.saturating_sub(frame.rows),
+            );
+            let widest = columns.saturating_sub(frame.cols);
+            let wanted = dragged_to(at, shown, (gx, gy), (dcol, drow), keep, widest);
+            resize(settings, &mut next.kind, shown, wanted);
             let PieceKind::Art {
                 source, crop, size, ..
             } = &next.kind
@@ -192,13 +205,14 @@ fn changed(
                 return next;
             };
             let part = crop.of(at);
+            let (cols, rows) = (part.cols + frame.cols, part.rows + frame.rows);
             if gx < 0 {
-                col = plus(col, moved(from.size.cols, part.cols), area.left, last);
+                col = plus(col, moved(from.size.cols, cols), area.left, last);
             }
             if gy < 0 {
-                row = plus(row, moved(from.size.rows, part.rows), 0, MAX_PIECE_Y);
+                row = plus(row, moved(from.size.rows, rows), 0, MAX_PIECE_Y);
             }
-            (next.width, next.height) = (part.cols, part.rows);
+            (next.width, next.height) = outer(part);
             return screen::settle(template, settings, columns, &next, col, row);
         }
     }
@@ -370,7 +384,12 @@ pub fn show(
             && let Some(each) = placed.iter().find(|p| Some(&p.piece) == selected.as_ref())
             && let Some(piece) = shown.pieces.iter().find(|p| p.id == each.piece)
         {
-            let kept = on_screen(each.rect).min;
+            let inset = piece.kind.frame_cells();
+            let kept = on_screen(each.rect).min
+                + vec2(
+                    f32::from(inset.cols) / 2.0 * cell.x,
+                    f32::from(inset.rows) / 2.0 * cell.y,
+                );
             whole_picture(ui, &painter, settings, piece, kept, cell, ink);
         }
         let mut handles = Vec::new();
@@ -425,9 +444,18 @@ pub fn show(
         }
         // After every piece, so that a handle wins over the piece beside it.
         for (piece, from) in handles {
-            let rect = on_screen(from);
             let art = matches!(piece.kind, PieceKind::Art { .. });
             let crops = cropping && art;
+            let mut rect = on_screen(from);
+            if crops {
+                // The edges of the picture, not those of its frame.
+                let frame = piece.kind.frame_cells();
+                let inset = vec2(
+                    f32::from(frame.cols) / 2.0 * cell.x,
+                    f32::from(frame.rows) / 2.0 * cell.y,
+                );
+                rect = rect.shrink2(inset);
+            }
             let grips: &[(i8, i8)] = if art { &PICTURE_GRIPS } else { &BOX_GRIPS };
             for &(gx, gy) in grips {
                 let handle = if crops {
@@ -537,7 +565,11 @@ fn whole_picture(
 ) {
     let mut alone = piece.clone();
     let PieceKind::Art {
-        source, crop, size, ..
+        source,
+        crop,
+        size,
+        frame,
+        ..
     } = &mut alone.kind
     else {
         return;
@@ -545,6 +577,8 @@ fn whole_picture(
     let Some((_, at)) = cells(settings, source, *size) else {
         return;
     };
+    // The picture alone: its frame is not faint round it.
+    *frame = None;
     let cut = std::mem::take(crop).within(at);
     (alone.x, alone.y, alone.visible) = (0, 0, true);
     (alone.width, alone.height) = (at.cols, at.rows);

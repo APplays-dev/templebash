@@ -5,12 +5,50 @@ use tb_core::art::{self, ArtSize, TextArt};
 use tb_core::id::{ArtId, TemplateId};
 use tb_core::settings::Settings;
 use tb_core::template::{
-    Anchor, ArtColor, ArtSource, Charset, Crop, Layout, Piece, PieceKind, Template,
+    Anchor, ArtColor, ArtFrame, ArtSource, Charset, Crop, Layout, LineStyle, Piece, PieceKind,
+    Template,
 };
 
 use crate::art_filter::Filter;
 use crate::kit::{self, Typing, color};
-use crate::{layout_screen as screen, themes};
+use crate::{SettingsUi, layout_screen as screen, themes, window};
+
+/// The frame of a picture: its border, its title and their colours. A border of none takes the
+/// frame away.
+pub fn frame_fields(ui: &mut Ui, page: &mut SettingsUi, frame: &mut Option<ArtFrame>) {
+    let mut border = frame.as_ref().map_or(LineStyle::None, |f| f.border);
+    kit::row(ui, "Frame", |ui| {
+        kit::select::<LineStyle>(ui, "Picture frame", &mut border, &window::LINES);
+    });
+    match (frame.as_mut(), border) {
+        (Some(_), LineStyle::None) => *frame = None,
+        (Some(f), border) => f.border = border,
+        (None, LineStyle::None) => {}
+        (None, border) => {
+            *frame = Some(ArtFrame {
+                border,
+                ..ArtFrame::default()
+            });
+        }
+    }
+    let Some(frame) = frame else {
+        return;
+    };
+    kit::row(ui, "Title", |ui| {
+        let width = ui.available_width().clamp(80.0, 200.0) - 16.0;
+        if let Some(title) = page.typing.field(ui, "Frame title", &frame.title, width) {
+            frame.title = title;
+        }
+    });
+    for (label, role) in [
+        ("Frame", &mut frame.border_color),
+        ("Frame title", &mut frame.title_color),
+    ] {
+        kit::row(ui, &format!("{label} colour"), |ui| {
+            kit::select(ui, &format!("{label} colour"), role, &window::ROLES);
+        });
+    }
+}
 
 /// The name of a library subject: the id of a piece without the size it ends with.
 fn subject(id: &ArtId) -> &str {
@@ -90,6 +128,7 @@ pub fn drawing(ui: &mut Ui, settings: &Settings, art: &TextArt) {
                 color: ArtColor::Theme,
                 crop: Crop::default(),
                 size: None,
+                frame: None,
             },
         }],
     );

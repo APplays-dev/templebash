@@ -145,6 +145,7 @@ fn every_tab_stop_in_settings_has_a_ring() {
             Section::Layout,
             Section::Templates,
             Section::TextArt,
+            Section::Text,
             Section::Themes,
             Section::Cursor,
             Section::Window,
@@ -154,7 +155,7 @@ fn every_tab_stop_in_settings_has_a_ring() {
             let mut screen = Screen::new(size);
             screen.ui.open(section);
             let (stops, unmarked) = screen.walk();
-            // Close, undo, redo and the eight sections are there in each.
+            // Close, undo, redo and the nine sections are there in each.
             assert!(stops > 10, "{section:?} has only {stops} stops");
             let found = unmarked.into_iter();
             lost.extend(found.map(|at| format!("{section:?} at {size:?}: {at}")));

@@ -8,6 +8,7 @@ import json
 import math
 import numpy as np
 from PIL import Image, ImageDraw
+import frames as frames_mod
 
 ROLES = "tdfargybmc"  # text dim faint accent red green yellow blue magenta cyan; '.' = empty cell
 RID = {c: i for i, c in enumerate(ROLES)}
@@ -330,7 +331,7 @@ SIZES = {"small": (36, 12), "large": (80, 24), "full": (110, 32)}
 
 
 def write_piece(path, pid, name, theme, size, technique, techniques, layer, fallback=None, bg="any", note="",
-                frame_ms=0, frames=()):
+                frame_ms=0, frames=(), packed=False):
     lines, roles = layer.lines()
     # trim trailing control; keep exact width
     d = {
@@ -349,7 +350,10 @@ def write_piece(path, pid, name, theme, size, technique, techniques, layer, fall
             f.write("\n ]" + ("," if k == "lines" or frames else "") + "\n")
         if frames:
             # one frame to a line: they are for the program, not for reading
-            grids = [dict(zip(("lines", "roles"), g.lines())) for g in frames]
+            if packed:
+                grids = frames_mod.pack([layer.lines()] + [g.lines() for g in frames])
+            else:
+                grids = [dict(zip(("lines", "roles"), g.lines())) for g in frames]
             f.write(f' "frame_ms": {frame_ms},\n "frames": [\n')
             f.write(",\n".join("  " + json.dumps(g, ensure_ascii=False, separators=(",", ":")) for g in grids))
             f.write("\n ]\n")

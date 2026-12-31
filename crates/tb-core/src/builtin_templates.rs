@@ -12,9 +12,56 @@ use crate::template::{
 /// The size of the small library pieces that the themes use.
 const ART: (u16, u16) = (34, 12);
 
+/// What each built-in shows, in one line.
+const NOTES: [(&str, &str); 19] = [
+    ("side-left", "The picture with the facts at its right."),
+    ("side-right", "The facts first, the picture at their right."),
+    ("center-top", "The text centred under the picture."),
+    ("boxed", "The facts in a rounded box beside the picture."),
+    ("wide-banner", "A picture over one block of facts."),
+    (
+        "sym-boxes",
+        "A temple beside Hardware, Software and Session boxes.",
+    ),
+    (
+        "columns",
+        "The picture, the name under it, and one row of three facts.",
+    ),
+    (
+        "note",
+        "A welcome beside the picture. No facts about the computer.",
+    ),
+    ("card", "The picture over a card a little wider than it."),
+    ("twin-cards", "The picture over two cards."),
+    ("art-below", "The text first and the picture under it."),
+    (
+        "dashboard",
+        "Four boxes of everything the start screen can tell.",
+    ),
+    ("big-temple", "The largest temple over two boxes."),
+    (
+        "moon-valley",
+        "A large moon over mountains with the boxes beside it.",
+    ),
+    ("big-wordmark", "The name in large letters over the facts."),
+    (
+        "panorama",
+        "A cabin across the window over boxes and a strip with the day.",
+    ),
+    (
+        "control-room",
+        "The Mars base over three boxes, and readings at its side.",
+    ),
+    ("magazine", "Pictures and boxes change sides half way down."),
+    (
+        "gallery",
+        "Three framed pictures hung together, with their plaques.",
+    ),
+];
+
 /// The order is the order in Settings, oldest first.
 pub(super) fn build() -> Vec<Template> {
-    vec![
+    let templates = vec![
         art_left(),
         art_right(),
         centred(),
@@ -34,7 +81,16 @@ pub(super) fn build() -> Vec<Template> {
         control_room(),
         magazine(),
         gallery(),
-    ]
+    ];
+    templates.into_iter().map(with_note).collect()
+}
+
+fn with_note(template: Template) -> Template {
+    let note = NOTES.iter().find(|(id, _)| *id == template.id.as_str());
+    Template {
+        note: note.map(|(_, note)| (*note).into()).unwrap_or_default(),
+        ..template
+    }
 }
 
 fn art_left() -> Template {
@@ -898,6 +954,7 @@ fn art_piece(source: ArtSource, color: ArtColor, at: (u16, u16), size: (u16, u16
             color,
             crop: Crop::default(),
             size: None,
+            frame: None,
         },
     }
 }

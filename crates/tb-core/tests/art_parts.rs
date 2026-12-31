@@ -130,10 +130,12 @@ fn moving_art_shows_one_frame_after_the_other() {
         assert_eq!(start::pace(&template, &theme, &[]), Some(art.frame_ms));
         let frame = u64::from(art.frame_ms);
         let at = |ms| drawn(&template, 112, ms);
-        let (first, second) = (at(0), at(frame));
-        assert_ne!(first, second, "{}", art.name);
+        let first = at(0);
+        let count = art.frames.len() as u64 + 1;
+        // A piece may hold a frame, so the second need not differ.
+        assert!((1..count).any(|i| at(i * frame) != first), "{}", art.name);
         assert_eq!(at(frame - 1), first);
-        assert_eq!(at(frame * (art.frames.len() as u64 + 1)), first);
+        assert_eq!(at(frame * count), first);
     }
     let still = only("midnight-moon", Crop::default());
     assert_eq!(start::pace(&still, &ArtId::new("midnight-moon"), &[]), None);

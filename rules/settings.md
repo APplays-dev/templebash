@@ -1,9 +1,9 @@
-Rev: 2 | Updated: 2026-12-30
+Rev: 3 | Updated: 2026-12-31
 
-# Settings (U-03, U-18, U-21, U-26, U-40, U-41)
+# Settings (U-03, U-18, U-21, U-26, U-40, U-41, U-74, U-75)
 
 - BH-set-01 Settings opens as a normal graphical window, dark, with grid-style boxes, in every theme.
-- BH-set-02 Sections: Layout, Templates, Text art, Themes, Cursor, Window, Suggestions, Shortcuts.
+- BH-set-02 Sections: Layout, Templates, Text art, Text, Themes, Cursor, Window, Suggestions, Shortcuts.
 - BH-set-03 Layout: pieces can be dragged, resized, added, copied, reordered, hidden and removed, by mouse, keyboard or number fields. A piece stays where it is dropped, also below a large art piece.
 - BH-set-04 The Layout section has a Wide, Medium and Small choice. It shows the template at that size, and every edit made there belongs to that size only (BR-start-13). The screen says whether a size is automatic or edited. (U-41)
 - BR-set-05 Changing a built-in template or theme makes a copy. Built-ins can never be changed or deleted.
@@ -12,3 +12,5 @@ Rev: 2 | Updated: 2026-12-30
 - BH-set-08 Changes apply at once, can be undone and redone, and survive a restart.
 - BR-set-09 If the settings file is damaged, templebash starts with defaults, says so, and keeps the damaged file. ASSUMED 2026-12-28
 - BH-set-10 A shortcut already in use is reported before it is changed. ASSUMED 2026-12-28
+- BH-set-11 Templates can be searched by words (name, note, the pictures in it) and filtered by kind (built in, yours), style (minimal, cards, filled, big art) and motion (moving, still). The page says how many match, and an empty result offers to clear the filters. (U-74)
+- BH-set-12 The Text page has 15 ready-made text boxes, searchable by words and filterable, each shown as it will look. Adding one puts it in the start screen in use, at a free place, and can be undone; adding to a built-in template makes a copy (BR-set-05). When the template is full, the page says so and adds nothing. (U-75)

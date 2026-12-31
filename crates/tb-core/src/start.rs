@@ -2,7 +2,6 @@
 //! template, drawn where [`crate::layout`] puts them.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use crate::art::{self, TextArt};
 use crate::color::ColorRole;
@@ -10,8 +9,8 @@ use crate::geom::GridSize;
 use crate::id::{ArtId, PieceId};
 use crate::layout::{self, Placed};
 use crate::template::{
-    ArtColor, ArtSize, ArtSource, Crop, Field, Fill, LineStyle, LineValue, Piece, PieceKind,
-    SizeClass, StackAlign, Template, TextAlign, TextBox,
+    ArtColor, ArtFrame, ArtSize, ArtSource, Crop, Field, Fill, LineStyle, LineValue, Piece,
+    PieceKind, SizeClass, StackAlign, Template, TextAlign, TextBox,
 };
 
 /// The second cell of a wide character.
@@ -167,6 +166,7 @@ impl Screen<'_> {
         whole: &ArtId,
         crop: Crop,
         width: u16,
+        frame_rows: u16,
     ) -> Option<(&TextArt, Crop)> {
         let whole = self.art(whole)?;
         let mut art = self.art(id)?;
@@ -174,7 +174,7 @@ impl Screen<'_> {
         for _ in 0..8 {
             let crop = whole.crop_in(crop, art);
             let part = crop.of(art.cells());
-            if part.cols <= width && part.rows.saturating_add(2) <= self.rows {
+            if part.cols <= width && part.rows.saturating_add(2 + frame_rows) <= self.rows {
                 return Some((art, crop));
             }
             art = self.art(art.fallback.as_ref()?)?;
@@ -212,21 +212,6 @@ pub fn fit(size: ArtSize, crop: Crop, width: u16, rows: u16) -> Option<(ArtSize,
         columns -= u16::from(part.cols > width);
         lines -= u16::from(part.rows > rows);
     }
-}
-
-/// `whole` at `size`, as the frame that shows at `ms` milliseconds: `whole` itself at its own size,
-/// else drawn from the largest drawing of the same picture.
-fn at_size<'a>(screen: &Screen<'a>, whole: &'a TextArt, size: ArtSize, ms: u64) -> Arc<TextArt> {
-    if size.cells() == whole.cells() {
-        let (lines, roles) = whole.at(ms);
-        return Arc::new(TextArt {
-            lines: lines.to_vec(),
-            roles: roles.to_vec(),
-            frames: Vec::new(),
-            ..whole.clone()
-        });
-    }
-    art::drawn(art::largest(whole, screen.own_art), size, ms)
 }
 
 /// How long the quickest moving art of `template` shows a frame, in milliseconds, its smaller
@@ -322,27 +307,46 @@ fn draw(screen: &Screen<'_>, less: &Less) -> (Canvas, Vec<Drawn>) {
                     color,
                     crop,
                     size,
+                    frame,
                     ..
                 } => {
+                    let frame = frame.as_ref().filter(|f| f.is_drawn());
+                    let GridSize {
+                        cols: across,
+                        rows: down,
+                    } = piece.kind.frame_cells();
+                    let width = width.saturating_sub(across);
                     let whole = match source {
                         ArtSource::Theme => screen.theme_art,
                         ArtSource::Piece(id) => id,
                     };
                     if let Some(size) = *size {
                         let whole = screen.art(whole)?;
-                        let rows = less.rows.get(&piece.id).map_or(screen.rows, |r| r + 2);
+                        let rows = less
+                            .rows
+                            .get(&piece.id)
+                            .map_or(screen.rows.saturating_sub(down), |r| r + 2);
                         let (size, crop) = fit(size, *crop, width, rows)?;
                         used.push(Drawn::Sized(piece.id.clone(), crop.of(size.cells()).rows));
-                        let art = at_size(screen, whole, size, screen.time_ms);
-                        picture(&art, *color, crop, 0)
+                        // At its own size the piece is read where it is, so that no frame is
+                        // copied. Another size is drawn from the largest drawing of the picture.
+                        let made;
+                        let art = if size.cells() == whole.cells() {
+                            whole
+                        } else {
+                            let largest = art::largest(whole, screen.own_art);
+                            made = art::drawn(largest, size, screen.time_ms);
+                            &made
+                        };
+                        framed(picture(art, *color, crop, screen.time_ms), frame)
                     } else {
                         let mut id = whole;
                         for _ in 0..8 {
                             id = less.smaller.get(id).unwrap_or(id);
                         }
-                        let (art, crop) = screen.fitting(id, whole, *crop, width)?;
+                        let (art, crop) = screen.fitting(id, whole, *crop, width, down)?;
                         used.push(Drawn::Version(art.id.clone()));
-                        picture(art, *color, crop, screen.time_ms)
+                        framed(picture(art, *color, crop, screen.time_ms), frame)
                     }
                 }
                 PieceKind::Text(text) => {
@@ -398,6 +402,74 @@ fn picture(art: &TextArt, color: ArtColor, crop: Crop, ms: u64) -> Canvas {
         }
     }
     canvas
+}
+
+/// `picture` inside `frame`, if there is one.
+fn framed(picture: Canvas, frame: Option<&ArtFrame>) -> Canvas {
+    let Some(frame) = frame else {
+        return picture;
+    };
+    let wide = picture.width + ArtFrame::COLUMNS;
+    let tall = picture.rows.len() as u16 + ArtFrame::ROWS;
+    let blank = Cell::BLANK;
+    let mut canvas = Canvas::new(wide);
+    for row in 0..tall {
+        for col in 0..wide {
+            canvas.set(col, row, blank);
+        }
+    }
+    let edge = Cell {
+        role: frame.border_color,
+        ..blank
+    };
+    let title = Cell {
+        role: frame.title_color,
+        bold: true,
+        ..blank
+    };
+    draw_border(
+        &mut canvas,
+        frame.border,
+        tall,
+        &clean(&frame.title),
+        edge,
+        title,
+    );
+    canvas.blit(&picture, 2, 1);
+    canvas
+}
+
+/// The border of `style` round a canvas that is `tall` rows high, and the title in its top edge.
+fn draw_border(
+    canvas: &mut Canvas,
+    style: LineStyle,
+    tall: u16,
+    title: &str,
+    edge: Cell,
+    ink: Cell,
+) {
+    let Some([top_left, top_right, bottom_left, bottom_right, across, down]) = border(style) else {
+        return;
+    };
+    let wide = canvas.width;
+    for row in 1..tall - 1 {
+        canvas.put(0, row, &down.to_string(), edge);
+        canvas.put(wide - 1, row, &down.to_string(), edge);
+    }
+    let middle = across.to_string().repeat(usize::from(wide - 2));
+    canvas.put(0, 0, &format!("{top_left}{middle}{top_right}"), edge);
+    canvas.put(
+        0,
+        tall - 1,
+        &format!("{bottom_left}{middle}{bottom_right}"),
+        edge,
+    );
+    // Five columns are the corners, a stroke and the space around the title.
+    if !title.is_empty() && wide >= 8 {
+        let at = canvas.put(2, 0, " ", edge);
+        let at = canvas.put(at, 0, cut(title, wide - 5), ink);
+        canvas.put(at, 0, " ", edge);
+    }
 }
 
 /// Text in one colour.
@@ -556,26 +628,10 @@ fn text_box(
             canvas.set(col, row, ink(ColorRole::Text, false));
         }
     }
-    if let Some([top_left, top_right, bottom_left, bottom_right, across, down]) = frame {
+    if frame.is_some() {
         let edge = ink(text.border_color, false);
-        for row in 1..tall - 1 {
-            canvas.put(0, row, &down.to_string(), edge);
-            canvas.put(wide - 1, row, &down.to_string(), edge);
-        }
-        let middle = across.to_string().repeat(usize::from(wide - 2));
-        canvas.put(0, 0, &format!("{top_left}{middle}{top_right}"), edge);
-        canvas.put(
-            0,
-            tall - 1,
-            &format!("{bottom_left}{middle}{bottom_right}"),
-            edge,
-        );
-        // Five columns are the corners, a stroke and the space around the title.
-        if !title.is_empty() && wide >= 8 {
-            let at = canvas.put(2, 0, " ", edge);
-            let at = canvas.put(at, 0, cut(&title, wide - 5), ink(text.title_color, true));
-            canvas.put(at, 0, " ", edge);
-        }
+        let heading = ink(text.title_color, true);
+        draw_border(&mut canvas, text.border, tall, &title, edge, heading);
     } else if own_line == 1 {
         canvas.put(0, 0, &title, ink(text.title_color, true));
     }

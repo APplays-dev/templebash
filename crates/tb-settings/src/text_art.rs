@@ -505,6 +505,7 @@ fn placed(template: &Template, size: SizeClass, source: ArtSource, art: &TextArt
                 color: ArtColor::Theme,
                 crop: Crop::default(),
                 size: None,
+                frame: None,
             },
         }),
     };

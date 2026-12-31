@@ -53,7 +53,12 @@ fn edit(page: &mut SettingsUi, template: &Template, edit: SizeEdit, out: &mut Ve
 
 /// Asks for one edit of `template`. Only one in a frame: a second edit of a built-in would make a
 /// second copy.
-fn apply(page: &mut SettingsUi, template: &Template, edit: TemplateEdit, out: &mut Vec<Request>) {
+pub(crate) fn apply(
+    page: &mut SettingsUi,
+    template: &Template,
+    edit: TemplateEdit,
+    out: &mut Vec<Request>,
+) {
     let asked = |r: &Request| matches!(r, Request::Apply(Change::EditTemplate(..)));
     if out.iter().any(asked) {
         return;
@@ -223,7 +228,7 @@ fn top(
 }
 
 /// An id that no size of `template` has.
-fn new_id(template: &Template) -> PieceId {
+pub(crate) fn new_id(template: &Template) -> PieceId {
     let own = template.medium.iter().chain(&template.small);
     let taken: Vec<&Piece> = own
         .flat_map(|own| &own.pieces)
@@ -236,7 +241,7 @@ fn new_id(template: &Template) -> PieceId {
 }
 
 /// The first free row under every piece, in a window `columns` wide.
-fn below(settings: &Settings, template: &Template, columns: u16) -> u16 {
+pub(crate) fn below(settings: &Settings, template: &Template, columns: u16) -> u16 {
     screen::placements(template, settings, columns)
         .iter()
         .map(|p| p.rect.origin.row + p.rect.size.rows)
@@ -324,6 +329,7 @@ fn pieces(
             color: ArtColor::Theme,
             crop: Crop::default(),
             size: None,
+            frame: None,
         };
         for (label, kind, width) in [("Add a text box", new_box(), 46), ("Add art", art, 36)] {
             if kit::button_if(ui, room, label).clicked() {
@@ -400,13 +406,17 @@ fn selected_piece(
                 );
                 return;
             };
-            let mut wanted = shown;
-            let columns = ArtSize::MIN_COLUMNS..=MAX_PIECE_WIDTH;
+            // The numbers are those of the piece: the frame is in them.
+            let frame = next.kind.frame_cells();
+            let mut wanted = GridSize::new(shown.cols + frame.cols, shown.rows + frame.rows);
+            let was = wanted;
+            let columns = ArtSize::MIN_COLUMNS + frame.cols..=MAX_PIECE_WIDTH;
             number(ui, "Width", &mut wanted.cols, columns, true);
-            let rows = ArtSize::MIN_ROWS..=MAX_PIECE_HEIGHT;
+            let rows = ArtSize::MIN_ROWS + frame.rows..=MAX_PIECE_HEIGHT;
             number(ui, "Height", &mut wanted.rows, rows, true);
-            if wanted != shown {
-                layout_canvas::resize(settings, &mut next.kind, shown, wanted);
+            if wanted != was {
+                let inner = GridSize::new(wanted.cols - frame.cols, wanted.rows - frame.rows);
+                layout_canvas::resize(settings, &mut next.kind, shown, inner);
             }
         });
         match &mut next.kind {
@@ -415,6 +425,7 @@ fn selected_piece(
                 color,
                 crop,
                 size,
+                frame,
                 ..
             } => {
                 if let Some((own, at)) = layout_canvas::cells(settings, source, *size) {
@@ -454,6 +465,7 @@ fn selected_piece(
                     crop_fields(ui, crop, at);
                 }
                 kit::row(ui, "Colour", |ui| art_color(ui, color));
+                layout_art::frame_fields(ui, page, frame);
                 let filter = &mut page.layout.filter;
                 let typing = &mut page.typing;
                 if let Some(picked) = layout_art::art_picker(ui, settings, source, filter, typing) {
@@ -473,7 +485,8 @@ fn selected_piece(
     if next.kind != piece.kind
         && let Some(part) = part(&next.kind)
     {
-        (next.width, next.height) = (part.cols, part.rows);
+        let frame = next.kind.frame_cells();
+        (next.width, next.height) = (part.cols + frame.cols, part.rows + frame.rows);
     }
     if &next != piece {
         edit(page, template, SizeEdit::UpdatePiece(next), out);
