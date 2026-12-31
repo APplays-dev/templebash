@@ -407,15 +407,17 @@ fn selected_piece(
                 return;
             };
             // The numbers are those of the piece: the frame is in them.
-            let frame = next.kind.frame_cells();
-            let mut wanted = GridSize::new(shown.cols + frame.cols, shown.rows + frame.rows);
+            let mut wanted = next.kind.outer(shown);
             let was = wanted;
-            let columns = ArtSize::MIN_COLUMNS + frame.cols..=MAX_PIECE_WIDTH;
+            let least = next
+                .kind
+                .outer(GridSize::new(ArtSize::MIN_COLUMNS, ArtSize::MIN_ROWS));
+            let columns = least.cols..=MAX_PIECE_WIDTH;
             number(ui, "Width", &mut wanted.cols, columns, true);
-            let rows = ArtSize::MIN_ROWS + frame.rows..=MAX_PIECE_HEIGHT;
+            let rows = least.rows..=MAX_PIECE_HEIGHT;
             number(ui, "Height", &mut wanted.rows, rows, true);
             if wanted != was {
-                let inner = GridSize::new(wanted.cols - frame.cols, wanted.rows - frame.rows);
+                let inner = next.kind.inner(wanted);
                 layout_canvas::resize(settings, &mut next.kind, shown, inner);
             }
         });
@@ -485,8 +487,8 @@ fn selected_piece(
     if next.kind != piece.kind
         && let Some(part) = part(&next.kind)
     {
-        let frame = next.kind.frame_cells();
-        (next.width, next.height) = (part.cols + frame.cols, part.rows + frame.rows);
+        let size = next.kind.outer(part);
+        (next.width, next.height) = (size.cols, size.rows);
     }
     if &next != piece {
         edit(page, template, SizeEdit::UpdatePiece(next), out);
