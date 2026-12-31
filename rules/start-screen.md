@@ -1,4 +1,4 @@
-Rev: 7 | Updated: 2026-12-31
+Rev: 8 | Updated: 2026-12-31
 
 # Start screen, text art, themes (U-03, U-13, U-15, U-17, U-19 to U-22, U-28, U-40 to U-42, U-57, U-60, U-72 to U-83)
 
@@ -6,7 +6,7 @@ Rev: 7 | Updated: 2026-12-31
 - BH-start-02 It scrolls away like normal output and can be turned off.
 - BR-start-03 The prompt is always visible with the start screen shown.
 - BH-start-04 Text boxes can have no border or any border style, a title in the border, and no background fill.
-- BH-start-05 A template has three sizes: wide (100 columns or more), medium (60 to 99) and small (under 60). The view's own width picks the size. (U-41)
+- BH-start-05 A template has three sizes: wide (100 columns or more), medium (60 to 99) and small (under 60). The view's own width picks the size. A built-in template keeps its arrangement at every wide width, from 100 columns up. (U-41, U-81)
 - BR-start-06 Every picture is drawn with characters. No solid image appears on the start screen or in Settings.
 - BH-start-07 The user can add their own images, SVG included, one or many; each is turned into text art.
 - BH-start-08 The library has small, large and full pieces for each theme and a neutral set, and takes its colours from the theme.
@@ -30,7 +30,7 @@ Rev: 7 | Updated: 2026-12-31
 - BH-start-26 Panorama, Control room and Magazine fill a wide window with large art and at least four boxes; the Galleries fill it with framed pictures and text. Little is left empty. Each is arranged by hand for all three sizes and stands at the left edge. The default of each theme stays minimal (BR-start-10). (U-66, U-83)
 - BR-start-27 The original of a picture the user adds is kept in templebash's own folder, at most 1024 pixels wide or high, so that a new size is made from it and stays sharp. It never leaves the computer and is deleted when the picture is removed from the library. Pictures added before this are resized from their characters. (U-66)
 - BH-start-28 At least ten built-in pictures have a master drawing of about 160 columns, so that they stay detailed when made larger or cropped. (U-66) ASSUMED: ten
-- BH-start-29 Four Gallery templates show framed, titled pictures with text: Gallery filmstrip (Temple lake over Night train, Ringed planet and Mars windmill), Gallery launch night (rocket, temple, night train), Gallery triptych (rocket, waterfall, windmill, a caption under each) and Gallery night shift (large lettering and a text column beside cabin, rocket and lighthouse). Filmstrip takes the place of the old Gallery, also where that was in use. (U-73, U-78, U-79, U-82, U-83)
+- BH-start-29 Four Gallery templates show framed, titled pictures with text: Gallery filmstrip (Temple lake over Night train, Ringed planet and Mars windmill), Gallery launch night (rocket, temple, night train), Gallery triptych (rocket, waterfall, windmill, a caption under each) and Gallery night shift (large lettering and a text column beside cabin, rocket and lighthouse). Filmstrip takes the place of the old Gallery, also where that was in use. All of these pictures are there in wide; medium and small may leave some out, but always keep at least one framed picture and the text. (U-73, U-78, U-79, U-82, U-83)
 - BH-start-30 A picture can have a frame: any border style, with an optional title in the border and their colours. The frame is around the picture and counts to its size; a picture without one looks exactly as before. It can be set in Layout. (U-73) ASSUMED: the user's own layouts can use it too
 - BH-start-31 Panorama moves: smoke, light, stars and trees around the cabin. In Control room an angular pickup truck drives past the Mars base in an endless loop, in wide and medium windows; small ones show the still Mars planet. Both follow BR-start-21. The truck has no maker's name or logo. (U-72) ASSUMED: small stays still
 - NF-start-32 A long animation costs no more to play than a short one: playing a frame never copies the other frames. ASSUMED 2026-12-31
