@@ -164,11 +164,11 @@ fn changed(
     let moved = |now: u16, was: u16| i32::from(now) - i32::from(was);
     let last = area.left + area.width.saturating_sub(1);
     // A frame is part of the piece's rectangle, not of the picture in it.
-    let frame = piece.kind.frame_cells();
     let outer = |part: GridSize| {
+        let all = piece.kind.outer(part);
         (
-            (part.cols + frame.cols).min(MAX_PIECE_WIDTH),
-            (part.rows + frame.rows).min(MAX_PIECE_HEIGHT),
+            all.cols.min(MAX_PIECE_WIDTH),
+            all.rows.min(MAX_PIECE_HEIGHT),
         )
     };
     let mut next = piece.clone();
@@ -188,11 +188,8 @@ fn changed(
         }
         if let Handle::Size(gx, gy) = handle {
             // The picture is resized so that the rectangle round it follows the pointer.
-            let shown = GridSize::new(
-                from.size.cols.saturating_sub(frame.cols),
-                from.size.rows.saturating_sub(frame.rows),
-            );
-            let widest = columns.saturating_sub(frame.cols);
+            let shown = piece.kind.inner(from.size);
+            let widest = piece.kind.inner(GridSize::new(columns, 0)).cols;
             let wanted = dragged_to(at, shown, (gx, gy), (dcol, drow), keep, widest);
             resize(settings, &mut next.kind, shown, wanted);
             let PieceKind::Art {
@@ -205,12 +202,12 @@ fn changed(
                 return next;
             };
             let part = crop.of(at);
-            let (cols, rows) = (part.cols + frame.cols, part.rows + frame.rows);
+            let all = piece.kind.outer(part);
             if gx < 0 {
-                col = plus(col, moved(from.size.cols, cols), area.left, last);
+                col = plus(col, moved(from.size.cols, all.cols), area.left, last);
             }
             if gy < 0 {
-                row = plus(row, moved(from.size.rows, rows), 0, MAX_PIECE_Y);
+                row = plus(row, moved(from.size.rows, all.rows), 0, MAX_PIECE_Y);
             }
             (next.width, next.height) = outer(part);
             return screen::settle(template, settings, columns, &next, col, row);
