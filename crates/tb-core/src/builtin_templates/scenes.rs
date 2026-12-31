@@ -558,26 +558,24 @@ fn lighthouse_watch() -> Template {
     // column does not reach down and push the sea.
     let column = || {
         [
-            part("watch", "THE WATCH", (77, 0), 35, head()),
-            part("facts", "", (77, 4), 35, facts()),
-            part("gauges", "", (77, 9), 35, gauges()),
+            part("watch", "THE WATCH", (74, 0), 38, head()),
+            part("facts", "", (74, 4), 38, facts()),
+            part("gauges", "", (74, 9), 38, gauges()),
         ]
     };
     let tip = |at, width| text_at("tip", at, width, bare(vec![line("", Field::Tip)]));
     let dots = |at, width| text_at("dots", at, width, bare(vec![line("", Field::ColorDots)]));
-    // Without its own sea, and short of the last columns of its beam, so that the readings stay
-    // beside it in any wide window.
+    // Short of the last columns of its beam, so that the readings stay beside it in any wide window.
+    // Its first two rows of sea are kept: the boat dips into them, also in the small version.
     let light = Crop {
-        right: 4,
-        bottom: 6,
+        right: 7,
+        bottom: 4,
         ..Crop::default()
     };
-    // The whole sea in one box, so that no line of it has a joint. The rows are shorter than the
-    // narrowest wide window, so that none goes on to a second row.
+    // The rest of the sea in one box, so that no line of it has a joint. The rows are shorter than
+    // the narrowest wide window, so that none goes on to a second row.
     let sea = {
         let rows = [
-            "~  -~ -   ~         ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -",
-            "-~~  -    ~~  -     -~~  -    ~~  -     -~~  -    ~~  -     -~~  -    ~~  -     -~~  -    ~~  -",
             "~~-   ~~~   -~~     ~~-   ~~~   -~~     ~~-   ~~~   -~~     ~~-   ~~~   -~~     ~~-   ~~~   -~~",
             "~   --~~~ ~   --~~~ ~   --~~~ ~   --~~~ ~   --~~~ ~   --~~~ ~   --~~~ ~   --~~~ ~   --~~~ ~   --~~~",
             "~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -",
@@ -588,7 +586,7 @@ fn lighthouse_watch() -> Template {
             value_color: ColorRole::Blue,
             ..bare(lines)
         };
-        text_at("sea", (0, 16), 112, text)
+        text_at("sea", (0, 18), 112, text)
     };
     let small = || picture("art", "lighthouse-small", (0, 0), ART);
     noted(
@@ -597,12 +595,12 @@ fn lighthouse_watch() -> Template {
             "lighthouse-watch",
             "Lighthouse watch",
             [
-                trimmed(picture("art", "lighthouse", (0, 0), (68, 16)), light),
+                trimmed(picture("art", "lighthouse", (0, 0), (65, 18)), light),
                 sea,
             ]
             .into_iter()
             .chain(column())
-            .chain([tip((0, 23), 72), dots((77, 23), 35)])
+            .chain([tip((0, 23), 72), dots((74, 23), 38)])
             .collect(),
             placed(vec![
                 small(),
