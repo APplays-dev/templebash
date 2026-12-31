@@ -1,23 +1,34 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use tb_core::art::TextArt;
+use tb_core::art;
 use tb_core::builtin;
 use tb_core::color::Rgb;
+use tb_core::id::ArtId;
 use tb_core::settings::{Settings, ShellChoice};
 
-/// A format drift between the art tools and `TextArt` would lose pieces.
+/// A format drift between the art tools and the library would lose pieces. A master is not listed:
+/// it is found through the pieces made from it.
 #[test]
 fn every_art_file_loads() {
+    let ids: BTreeSet<&ArtId> = art::library().iter().map(|a| &a.id).collect();
+    let masters = ids.iter().filter_map(|id| art::master_of(id));
+    let loaded: BTreeSet<&str> = masters
+        .map(|a| &a.id)
+        .chain(ids.iter().copied())
+        .map(ArtId::as_str)
+        .collect();
+
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/design-system/art/pieces");
-    let mut ids = Vec::new();
-    for entry in fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        let art: TextArt = serde_json::from_str(&fs::read_to_string(&path).unwrap())
-            .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        ids.push(art.id);
-    }
-    assert!(!ids.is_empty());
+    let paths = fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
+    let files: Vec<String> = paths
+        .filter(|path| path.extension().is_some_and(|e| e == "json"))
+        .map(|path| path.file_stem().unwrap().to_str().unwrap().to_owned())
+        .collect();
+    let files: BTreeSet<&str> = files.iter().map(String::as_str).collect();
+    assert!(!files.is_empty());
+    assert_eq!(files, loaded);
     for theme in builtin::themes() {
         assert!(ids.contains(&theme.art), "no piece {:?}", theme.art);
     }
