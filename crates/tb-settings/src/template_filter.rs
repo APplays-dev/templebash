@@ -1,10 +1,12 @@
-//! What each template is like, to narrow the Templates page by (BH-set-11).
+//! What each template is like, and narrowing the Templates page by it (BH-set-11).
 
+use egui::Ui;
 use tb_core::settings::Settings;
 use tb_core::start;
 use tb_core::template::{ArtSize, ArtSource, LineStyle, PieceKind, Template};
 
-use crate::{layout_screen as screen, themes};
+use crate::kit::{self, Typing};
+use crate::{art_filter, layout_screen as screen, themes};
 
 /// A picture wider than this many columns is big art.
 const BIG_ART: u16 = 40;
@@ -33,6 +35,8 @@ impl Style {
 pub struct Facts {
     styles: Vec<Style>,
     moving: bool,
+    /// Everything the search finds the template by.
+    said: String,
 }
 
 impl Facts {
@@ -40,6 +44,7 @@ impl Facts {
         let theme_art = &themes::current(settings).art;
         let mut widest = 0;
         let mut boxes = 0;
+        let mut said = vec![template.name.as_str(), template.note.as_str()];
         for piece in template.pieces.iter().filter(|piece| piece.visible) {
             match &piece.kind {
                 PieceKind::Art {
@@ -56,21 +61,75 @@ impl Facts {
                         ArtSize::new(size.columns, size.rows).cells()
                     });
                     widest = widest.max(crop.of(cells).cols);
+                    said.push(&art.name);
                 }
                 PieceKind::Text(text) => boxes += usize::from(text.border != LineStyle::None),
             }
         }
+        let styles = styles(widest, boxes);
+        let moving = start::pace(template, theme_art, &settings.own_art).is_some();
+        said.extend(styles.iter().map(|style| style.label()));
+        said.push(motion_label(moving));
         Self {
-            styles: styles(widest, boxes),
-            moving: start::pace(template, theme_art, &settings.own_art).is_some(),
+            said: said.join("\n"),
+            styles,
+            moving,
         }
     }
 
     /// What the card says of the template, as in "Filled · Big art · Still".
     pub fn tags(&self) -> String {
-        let motion = if self.moving { "Moving" } else { "Still" };
         let styles = self.styles.iter().map(|style| style.label());
-        styles.chain([motion]).collect::<Vec<_>>().join(" · ")
+        let all = styles.chain([motion_label(self.moving)]);
+        all.collect::<Vec<_>>().join(" · ")
+    }
+}
+
+fn motion_label(moving: bool) -> &'static str {
+    if moving { "Moving" } else { "Still" }
+}
+
+/// The search of the Templates page.
+#[derive(Debug, Default)]
+pub struct Filter {
+    find: String,
+}
+
+impl Filter {
+    pub fn takes(&self, facts: &Facts) -> bool {
+        art_filter::has_words(&facts.said, &self.find)
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, typing: &mut Typing) {
+        kit::row(ui, "Find", |ui| {
+            let width = (ui.available_width() - 96.0).clamp(80.0, 300.0);
+            if let Some(find) = typing.field(ui, "Find a template", &self.find, width) {
+                self.find = find;
+            }
+            if !self.find.is_empty() && kit::button(ui, "Clear filters").clicked() {
+                *self = Self::default();
+            }
+        });
+    }
+
+    /// Said where the list is when nothing is left in it.
+    pub fn empty(&mut self, ui: &mut Ui) {
+        let text = format!("No template matches \"{}\".", self.find.trim());
+        ui.vertical_centered(|ui| {
+            ui.label(egui::RichText::new(text).size(14.0));
+            if kit::button(ui, "Clear filters").clicked() {
+                *self = Self::default();
+            }
+        });
+    }
+}
+
+/// The line under the filters.
+pub fn count(found: usize, all: usize) -> String {
+    if found == all {
+        format!("{all} templates")
+    } else {
+        format!("{found} of {all} templates")
     }
 }
 
@@ -140,6 +199,28 @@ mod tests {
     fn of(pieces: Vec<Piece>) -> String {
         let template = Template::new(TemplateId::new("t"), "T", Layout::default(), pieces);
         Facts::of(&template, &Settings::default()).tags()
+    }
+
+    /// Bugs: a word of the name, note, picture or style is not searched, the order or capitals of
+    /// the words matter, or one word that is there is enough.
+    #[test]
+    fn every_word_is_looked_for_in_the_name_note_pictures_and_style() {
+        let art = library().first().expect("a picture");
+        let kind = picture(ArtSource::Piece(art.id.clone()), Some(41));
+        let mut template = Template::new(
+            TemplateId::new("t"),
+            "Harbour",
+            Layout::default(),
+            vec![piece(0, kind)],
+        );
+        template.note = "Gulls over the quay.".into();
+        let facts = Facts::of(&template, &Settings::default());
+        let takes = |find: &str| Filter { find: find.into() }.takes(&facts);
+        assert!(takes(""));
+        assert!(takes(" QUAY harbour "));
+        assert!(takes("big art gulls"));
+        assert!(takes(&art.name));
+        assert!(!takes("harbour zeppelin"));
     }
 
     /// Bugs: a border count or the width that makes art big is off by one, plain text counts as a

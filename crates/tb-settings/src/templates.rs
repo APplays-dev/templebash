@@ -8,26 +8,45 @@ use tb_core::settings::Settings;
 use tb_core::template::{DESIGN_COLUMNS, Template};
 
 use crate::kit::{self, color};
-use crate::template_filter::Facts;
+use crate::template_filter::{self, Facts, Filter};
 use crate::{Request, Section, SettingsUi, layout_screen as screen, themes};
 
 /// What the section keeps between frames.
 #[derive(Debug, Default)]
 pub struct State {
     renaming: Option<TemplateId>,
+    filter: Filter,
 }
 
 pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut Vec<Request>) {
-    kit::group(ui, "Start screen templates", |ui| {
-        let all: Vec<&Template> = builtin::templates()
+    let all: Vec<&Template> = builtin::templates()
+        .iter()
+        .chain(&settings.own_templates)
+        .collect();
+    let mut found = Vec::new();
+    kit::group(ui, "Find a template", |ui| {
+        let state = &mut page.templates;
+        state.filter.show(ui, &mut page.typing);
+        found = all
             .iter()
-            .chain(&settings.own_templates)
+            .map(|&template| (template, Facts::of(template, settings)))
+            // A card stays while its name is typed, whether or not the new name is searched for.
+            .filter(|(template, facts)| {
+                state.renaming.as_ref() == Some(&template.id) || state.filter.takes(facts)
+            })
             .collect();
+        kit::hint(ui, &template_filter::count(found.len(), all.len()));
+    });
+
+    kit::group(ui, "Start screen templates", |ui| {
+        if found.is_empty() {
+            page.templates.filter.empty(ui);
+        }
         let columns = if ui.available_width() >= 500.0 { 2 } else { 1 };
-        for row in all.chunks(columns) {
+        for row in found.chunks(columns) {
             ui.columns(columns, |cells| {
-                for (cell, template) in cells.iter_mut().zip(row) {
-                    card(cell, page, settings, template, out);
+                for (cell, (template, facts)) in cells.iter_mut().zip(row) {
+                    card(cell, page, settings, template, facts, out);
                 }
             });
         }
@@ -43,6 +62,7 @@ fn card(
     page: &mut SettingsUi,
     settings: &Settings,
     template: &Template,
+    facts: &Facts,
     out: &mut Vec<Request>,
 ) {
     let used = template.id == screen::current(settings).id;
@@ -86,7 +106,7 @@ fn card(
                 });
             });
             thumbnail(ui, settings, template);
-            about(ui, settings, template);
+            about(ui, template, facts);
             ui.horizontal_wrapped(|ui| {
                 let button = |ui: &mut Ui, on: bool, text: &str| {
                     let response = kit::button_if(ui, on, text);
@@ -133,9 +153,9 @@ fn card(
 }
 
 /// The note, and at its right what the template is like.
-fn about(ui: &mut Ui, settings: &Settings, template: &Template) {
+fn about(ui: &mut Ui, template: &Template, facts: &Facts) {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-        let tags = egui::RichText::new(Facts::of(template, settings).tags());
+        let tags = egui::RichText::new(facts.tags());
         ui.label(tags.small().color(kit::DIM));
         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
             if !template.note.is_empty() {
