@@ -85,6 +85,9 @@ fn card(
                 });
             });
             thumbnail(ui, settings, template);
+            if !template.note.is_empty() {
+                kit::hint(ui, &template.note);
+            }
             ui.horizontal_wrapped(|ui| {
                 let button = |ui: &mut Ui, on: bool, text: &str| {
                     let response = kit::button_if(ui, on, text);
