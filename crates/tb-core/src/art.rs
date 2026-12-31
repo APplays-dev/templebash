@@ -57,11 +57,9 @@ pub enum ArtBackground {
     Any,
 }
 
-/// One piece. `lines` and `roles` each hold `rows` strings of `columns` characters. A file may give a
-/// frame as only the rows that changed from the frame before it; it is read as a whole one and
-/// saved as a whole one.
+/// One piece. `lines` and `roles` each hold `rows` strings of `columns` characters.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "Packed")]
+#[serde(deny_unknown_fields)]
 pub struct TextArt {
     pub id: ArtId,
     pub name: String,
@@ -139,104 +137,56 @@ impl TextArt {
 /// The id suffix of a master: the large drawing that other sizes of a picture are made from.
 const MASTER: &str = "-master";
 
-/// A piece as its file holds it. A frame after the first is whole, or only the rows that changed
-/// from the frame before it, which keeps a long animation small.
+/// A frame of a built-in piece's file: whole, or only the rows that changed from the frame before
+/// it, which keeps a long animation small.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Stored {
+    Whole(ArtFrame),
+    Packed(Packed),
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Packed {
-    id: ArtId,
-    name: String,
-    theme: ArtTheme,
-    size: ArtSize,
-    technique: Technique,
-    techniques: Vec<Technique>,
-    bg: ArtBackground,
-    columns: u16,
-    rows: u16,
-    fallback: Option<ArtId>,
-    note: String,
-    lines: Vec<String>,
-    roles: Vec<String>,
-    #[serde(default)]
-    frame_ms: u16,
-    #[serde(default)]
-    frames: Vec<PackedFrame>,
-}
-
-/// `lines` and `roles` for a whole frame, `changed` for one packed against the frame before.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PackedFrame {
-    #[serde(default)]
-    lines: Vec<String>,
-    #[serde(default)]
-    roles: Vec<String>,
     /// Row, its line and its roles.
-    changed: Option<Vec<(usize, String, String)>>,
+    changed: Vec<(usize, String, String)>,
 }
 
-impl TryFrom<Packed> for TextArt {
-    type Error = String;
-
-    /// The piece with every frame whole; an error when a packed frame names a row that is not there.
-    fn try_from(packed: Packed) -> Result<Self, String> {
-        packed
-            .unpacked()
-            .ok_or_else(|| "a frame changes a row the piece does not have".into())
-    }
-}
-
-impl Packed {
-    fn unpacked(self) -> Option<TextArt> {
-        let mut frames: Vec<ArtFrame> = Vec::with_capacity(self.frames.len());
-        for frame in self.frames {
-            let next = match frame.changed {
-                None => ArtFrame {
-                    lines: frame.lines,
-                    roles: frame.roles,
-                },
-                Some(rows) => {
-                    let before = frames.last();
-                    let (mut lines, mut roles) = match before {
-                        Some(f) => (f.lines.clone(), f.roles.clone()),
-                        None => (self.lines.clone(), self.roles.clone()),
-                    };
-                    for (row, line, role) in rows {
-                        *lines.get_mut(row)? = line;
-                        *roles.get_mut(row)? = role;
-                    }
-                    ArtFrame { lines, roles }
+/// A built-in piece from its file, the only place where packed frames are read. `None` when the
+/// file is not a piece or a frame changes a row that is not there.
+fn read_built_in(file: &str) -> Option<TextArt> {
+    let mut fields: serde_json::Map<String, serde_json::Value> = serde_json::from_str(file).ok()?;
+    let stored: Vec<Stored> = match fields.remove("frames") {
+        Some(frames) => serde_json::from_value(frames).ok()?,
+        None => Vec::new(),
+    };
+    let mut art: TextArt = serde_json::from_value(fields.into()).ok()?;
+    for frame in stored {
+        let next = match frame {
+            Stored::Whole(whole) => whole,
+            Stored::Packed(Packed { changed }) => {
+                let mut next = art.frames.last().cloned().unwrap_or_else(|| ArtFrame {
+                    lines: art.lines.clone(),
+                    roles: art.roles.clone(),
+                });
+                for (row, line, role) in changed {
+                    *next.lines.get_mut(row)? = line;
+                    *next.roles.get_mut(row)? = role;
                 }
-            };
-            frames.push(next);
-        }
-        Some(TextArt {
-            id: self.id,
-            name: self.name,
-            theme: self.theme,
-            size: self.size,
-            technique: self.technique,
-            techniques: self.techniques,
-            bg: self.bg,
-            columns: self.columns,
-            rows: self.rows,
-            fallback: self.fallback,
-            note: self.note,
-            lines: self.lines,
-            roles: self.roles,
-            frame_ms: self.frame_ms,
-            frames,
-        })
+                next
+            }
+        };
+        art.frames.push(next);
     }
+    Some(art)
 }
 
 /// The pieces built into the program, and apart from them their masters.
 fn built_in() -> &'static (Vec<TextArt>, Vec<TextArt>) {
     static FILES: &[&str] = include!(concat!(env!("OUT_DIR"), "/art.rs"));
     static LIBRARY: LazyLock<(Vec<TextArt>, Vec<TextArt>)> = LazyLock::new(|| {
-        let parse = |file: &&str| -> TextArt {
-            serde_json::from_str(file).expect("art that the tests load")
-        };
+        let parse = |file: &&str| read_built_in(file).expect("art that the tests load");
         let all = FILES.iter().map(parse);
         all.partition(|a: &TextArt| !a.id.as_str().ends_with(MASTER))
     });
@@ -387,4 +337,47 @@ pub fn drawn(of: &TextArt, size: Cells, ms: u64) -> Arc<TextArt> {
         })
     });
     Arc::clone(frame)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A file of a moving piece of 3 x 2 cells with these frames after the first.
+    fn file(frames: &str) -> String {
+        format!(
+            r#"{{"id":"packed","name":"Packed","theme":"neutral","size":"small",
+            "technique":"line-drawing","techniques":["line-drawing"],"bg":"any","columns":3,"rows":2,
+            "fallback":null,"note":"","lines":["abc","def"],"roles":["ttt","ddd"],"frame_ms":100,
+            "frames":[{frames}]}}"#
+        )
+    }
+
+    /// Bug: a frame that lists only its changed rows is read with the wrong rows, or without the
+    /// rows that it leaves as they were in the frame before it.
+    #[test]
+    fn a_frame_of_changed_rows_is_read_whole() {
+        let art = read_built_in(&file(
+            r#"{"changed":[[1,"xyz","aaa"]]},{"changed":[[0,"123","ggg"]]},
+            {"lines":["---","==="],"roles":["fff","fff"]}"#,
+        ))
+        .unwrap();
+        let lines: Vec<_> = art.frames.iter().map(|f| f.lines.join(" ")).collect();
+        let roles: Vec<_> = art.frames.iter().map(|f| f.roles.join(" ")).collect();
+        assert_eq!(lines, ["abc xyz", "123 xyz", "--- ==="]);
+        assert_eq!(roles, ["ttt aaa", "ggg aaa", "fff fff"]);
+    }
+
+    /// Bug: a bad built-in frame loads, and shows a blank picture to the user.
+    #[test]
+    fn a_bad_frame_is_refused() {
+        for frame in [
+            "{}",
+            r#"{"lines":["abc","def"]}"#,
+            r#"{"lines":["abc","def"],"roles":["ttt","ddd"],"changed":[]}"#,
+            r#"{"changed":[[2,"xyz","aaa"]]}"#,
+        ] {
+            assert!(read_built_in(&file(frame)).is_none(), "{frame}");
+        }
+    }
 }
