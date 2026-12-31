@@ -9,7 +9,13 @@ use crate::template::{
 use super::{ART, aligned, line, picture, placed, sized, text_at, text_lines, trimmed};
 
 pub(super) fn build() -> Vec<Template> {
-    vec![departures(), launch_pad(), neon_street(), waterfall()]
+    vec![
+        departures(),
+        launch_pad(),
+        neon_street(),
+        waterfall(),
+        lighthouse_watch(),
+    ]
 }
 
 fn noted(note: &str, template: Template) -> Template {
@@ -498,6 +504,101 @@ fn waterfall() -> Template {
                     left,
                 ),
                 session((0, 33), 44),
+            ]),
+        ),
+    )
+}
+
+/// A turning light over the sea, with the readings in the sky beside it.
+fn lighthouse_watch() -> Template {
+    let head = || vec![line("", Field::Greeting), line("", Field::Date)];
+    let facts = || {
+        vec![
+            line("Host    ", Field::Host),
+            line("OS      ", Field::Os),
+            line("Kernel  ", Field::Kernel),
+            line("Shell   ", Field::Shell),
+        ]
+    };
+    let gauges = || {
+        vec![
+            line("CPU     ", Field::Cpu),
+            line("Memory  ", Field::Memory),
+            line("Disk    ", Field::Disk),
+            line("Load    ", Field::Load),
+            line("Uptime  ", Field::Uptime),
+        ]
+    };
+    let part = |id: &str, title: &str, at, width, lines| {
+        text_at(id, at, width, plain(title, ColorRole::Yellow, lines))
+    };
+    // One box for the medium and small sizes, a dot between its groups.
+    let watch = |at, width| {
+        let dot = || text_lines(&[("", "·")]);
+        let lines = [head(), dot(), facts(), dot(), gauges()].concat();
+        part("watch", "THE WATCH", at, width, lines)
+    };
+    // Three boxes for the wide size: the rows between them take up the long values, so that the
+    // column does not reach down and push the sea.
+    let column = || {
+        [
+            part("watch", "THE WATCH", (77, 0), 35, head()),
+            part("facts", "", (77, 4), 35, facts()),
+            part("gauges", "", (77, 9), 35, gauges()),
+        ]
+    };
+    let tip = |at, width| text_at("tip", at, width, bare(vec![line("", Field::Tip)]));
+    let dots = |at, width| text_at("dots", at, width, bare(vec![line("", Field::ColorDots)]));
+    // Without its own sea, and short of the last columns of its beam, so that the readings stay
+    // beside it in any wide window.
+    let light = Crop {
+        right: 4,
+        bottom: 6,
+        ..Crop::default()
+    };
+    // The whole sea in one box, so that no line of it has a joint. The rows are shorter than the
+    // narrowest wide window, so that none goes on to a second row.
+    let sea = {
+        let rows = [
+            "~  -~ -   ~         ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -",
+            "-~~  -    ~~  -     -~~  -    ~~  -     -~~  -    ~~  -     -~~  -    ~~  -     -~~  -    ~~  -",
+            "~~-   ~~~   -~~     ~~-   ~~~   -~~     ~~-   ~~~   -~~     ~~-   ~~~   -~~     ~~-   ~~~   -~~",
+            "~   --~~~ ~   --~~~ ~   --~~~ ~   --~~~ ~   --~~~ ~   --~~~ ~   --~~~ ~   --~~~ ~   --~~~ ~   --~~~",
+            "~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -   ~  -~ -",
+            "-~~  -    ~~  -     -~~  -    ~~  -     -~~  -    ~~  -     -~~  -    ~~  -     -~~  -    ~~  -",
+        ];
+        let lines = text_lines(&rows.map(|row| ("", row)));
+        let text = TextBox {
+            value_color: ColorRole::Blue,
+            ..bare(lines)
+        };
+        text_at("sea", (0, 16), 112, text)
+    };
+    let small = || picture("art", "lighthouse-small", (0, 0), ART);
+    noted(
+        "A turning light over the sea, with a quiet column in the sky.",
+        sized(
+            "lighthouse-watch",
+            "Lighthouse watch",
+            [
+                trimmed(picture("art", "lighthouse", (0, 0), (68, 16)), light),
+                sea,
+            ]
+            .into_iter()
+            .chain(column())
+            .chain([tip((0, 23), 72), dots((77, 23), 35)])
+            .collect(),
+            placed(vec![
+                small(),
+                watch((38, 0), 38),
+                tip((0, 15), 36),
+                dots((38, 15), 38),
+            ]),
+            placed(vec![
+                small(),
+                watch((0, 13), 44),
+                tip((0, 28), 44),
+                dots((0, 30), 44),
             ]),
         ),
     )
