@@ -590,6 +590,11 @@ impl View {
         }
     }
 
+    /// The program takes the mouse itself: the wheel is its, unless Shift is held (BR-term-13).
+    pub fn takes_mouse(&self) -> bool {
+        self.term.mode().intersects(TermMode::MOUSE_MODE)
+    }
+
     fn report(&mut self, code: u8, event: &MouseEvent, released: bool) -> Result<(), TermError> {
         let mode = *self.term.mode();
         // The program may have stopped listening since the button went down.
@@ -743,6 +748,14 @@ impl View {
     /// Positive scrolls up, into history.
     pub fn scroll(&mut self, lines: i32) {
         self.term.scroll_display(Scroll::Delta(lines));
+    }
+
+    /// Shows the view from the line `first`, counted from the oldest line kept.
+    pub fn scroll_to(&mut self, first: usize) {
+        let grid = self.term.grid();
+        let offset = grid.history_size().saturating_sub(first);
+        // Both are lines of the scrollback, which is far short of `i32::MAX`.
+        self.scroll(offset as i32 - grid.display_offset() as i32);
     }
 
     pub fn scroll_to_bottom(&mut self) {

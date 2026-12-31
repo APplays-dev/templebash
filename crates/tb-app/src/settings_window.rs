@@ -107,6 +107,11 @@ impl SettingsWindow {
         self.ui.is_open()
     }
 
+    /// How fast the wheel and the touchpad scroll, times the normal speed.
+    pub fn scroll_speed(&self) -> f32 {
+        self.settings.scroll_speed
+    }
+
     /// Forgets what egui made, for a graphics device that is gone. What Settings shows and what
     /// was typed into it stay, and the next frame draws it anew.
     pub fn drop_gui(&mut self) {

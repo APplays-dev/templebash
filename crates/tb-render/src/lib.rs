@@ -95,6 +95,19 @@ pub enum RenderError {
     Font(String),
 }
 
+/// A scrollbar and its thumb, in pixels of the window. The theme gives the colours.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Scrollbar {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    pub thumb_y: u32,
+    pub thumb_height: u32,
+    /// The thumb is being dragged.
+    pub held: bool,
+}
+
 /// Owns the graphics device, the glyph cache and the cursor animation.
 pub struct Renderer {
     // The window's surface is dropped before the device.
@@ -110,6 +123,8 @@ pub struct Renderer {
     device_generation: u64,
     /// Failed tries to replace the lost one.
     failed_tries: u32,
+    /// The scrollbars, and how many layers of a frame they are drawn over.
+    bars: (Vec<Scrollbar>, usize),
 }
 
 /// How soon to try again when the window could not be drawn.
@@ -182,6 +197,7 @@ impl Renderer {
             metrics,
             device_generation: 0,
             failed_tries: 0,
+            bars: (Vec::new(), 0),
         }
     }
 
@@ -200,6 +216,12 @@ impl Renderer {
         };
         self.device_generation += 1;
         Ok(())
+    }
+
+    /// The scrollbars of the frames that follow. They are drawn over the first `under` layers of
+    /// a frame, and under the rest, so that nothing that pops up is crossed by one.
+    pub fn set_scrollbars(&mut self, bars: Vec<Scrollbar>, under: usize) {
+        self.bars = (bars, under);
     }
 
     pub fn set_style(&mut self, style: RenderStyle) {
@@ -368,7 +390,7 @@ impl Renderer {
             scene: gpu::Scene::default(),
             next: None,
         };
-        painter.frame(frame);
+        painter.frame(frame, &self.bars.0, self.bars.1);
         let status = FrameStatus {
             redraw_after: painter.next,
             presented: false,

@@ -9,7 +9,8 @@ use tb_core::change::{Change, ColorSlot, SizeEdit, TemplateEdit, ThemeEdit};
 use tb_core::id::{ArtId, TemplateId, ThemeId};
 use tb_core::layout;
 use tb_core::settings::{
-    MAX_BLUR, MAX_CURSOR_SPEED, MAX_FONT_SIZE, MIN_CURSOR_SPEED, MIN_FONT_SIZE, Settings,
+    MAX_BLUR, MAX_CURSOR_SPEED, MAX_FONT_SIZE, MAX_SCROLL_SPEED, MIN_CURSOR_SPEED, MIN_FONT_SIZE,
+    MIN_SCROLL_SPEED, Settings,
 };
 use tb_core::template::{
     ArtSource, Layout, MAX_BOX_LINES, MAX_LAYOUT_WIDTH_PX, MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH,
@@ -79,6 +80,7 @@ impl State {
             suggestions,
             clear_keeps_start_screen,
             hide_startup_output,
+            scroll_speed,
             shortcuts,
             setup_done,
             own_themes,
@@ -86,7 +88,7 @@ impl State {
             own_art,
         } = &*to.settings;
         values!(version, theme, template, font_size, start_screen);
-        values!(start_motion, shell, setup_done);
+        values!(start_motion, shell, setup_done, scroll_speed);
         values!(clear_keeps_start_screen, hide_startup_output);
         s.cursor = merged(&was.cursor, cursor, &s.cursor);
         s.window = merged(&was.window, window, &s.window);
@@ -190,6 +192,11 @@ fn clamp_values(s: &mut Settings) {
     // NaN would be written as `null`, and the next start would call the file damaged.
     s.cursor.speed = if s.cursor.speed.is_finite() {
         s.cursor.speed.clamp(MIN_CURSOR_SPEED, MAX_CURSOR_SPEED)
+    } else {
+        1.0
+    };
+    s.scroll_speed = if s.scroll_speed.is_finite() {
+        s.scroll_speed.clamp(MIN_SCROLL_SPEED, MAX_SCROLL_SPEED)
     } else {
         1.0
     };
@@ -399,6 +406,7 @@ pub(crate) fn apply(state: &mut State, change: &Change) -> Result<Applied, Store
         Change::SetSuggestions(suggestions) => s.suggestions = *suggestions,
         Change::SetClearKeepsStartScreen(on) => s.clear_keeps_start_screen = *on,
         Change::SetHideStartupOutput(on) => s.hide_startup_output = *on,
+        Change::SetScrollSpeed(speed) => s.scroll_speed = *speed,
         Change::SetShortcut(action, chord) => {
             let at = s.shortcuts.iter().position(|k| k.action == *action);
             s.shortcuts.retain(|k| k.action != *action);
@@ -750,6 +758,7 @@ pub(crate) fn merge_key(change: &Change, applied: &Applied) -> Option<String> {
         Change::SetSuggestions(_) => "suggestions".into(),
         Change::SetClearKeepsStartScreen(_) => "clear keeps start screen".into(),
         Change::SetHideStartupOutput(_) => "hide startup output".into(),
+        Change::SetScrollSpeed(_) => "scroll speed".into(),
         Change::SetShortcut(action, _) => format!("shortcut {action:?}"),
         Change::AddTheme(_)
         | Change::ResetTheme(_)

@@ -13,6 +13,7 @@ use tb_core::template::{DESIGN_COLUMNS, Template};
 use tb_core::{builtin, theme::Theme};
 
 use crate::kit::{self, color};
+use crate::scrollbar;
 use crate::{Request, SettingsUi, layout_screen as screen, themes};
 
 /// What setup found on this computer.
@@ -240,22 +241,22 @@ impl SettingsUi {
                 stays &= !header(&mut bar(ui, head), state.step, more);
                 let mut content = ui.new_child(UiBuilder::new().max_rect(body.shrink(1.0)));
                 content.set_clip_rect(body.shrink(1.0));
-                egui::ScrollArea::vertical()
+                let area = egui::ScrollArea::vertical()
                     .id_salt(("setup step", state.step as u8))
-                    .auto_shrink(false)
-                    .show(&mut content, |ui| {
-                        egui::Frame::new().inner_margin(14).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            step(ui, state, settings, offer_wsl, &mut out);
-                            let programs = state.step == Step::Programs;
-                            if let Some(how) = state.found.git.filter(|_| programs) {
-                                kit::warning(ui, how);
-                            }
-                            if let Some(text) = &warning {
-                                kit::warning(ui, text);
-                            }
-                        });
+                    .auto_shrink(false);
+                scrollbar::show(&mut content, area, |ui| {
+                    egui::Frame::new().inner_margin(14).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        step(ui, state, settings, offer_wsl, &mut out);
+                        let programs = state.step == Step::Programs;
+                        if let Some(how) = state.found.git.filter(|_| programs) {
+                            kit::warning(ui, how);
+                        }
+                        if let Some(text) = &warning {
+                            kit::warning(ui, text);
+                        }
                     });
+                });
                 let foot = &mut bar(ui, foot);
                 stays &= footer(foot, state, settings, offer_wsl, &mut out);
             });

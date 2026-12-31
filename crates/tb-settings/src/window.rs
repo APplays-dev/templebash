@@ -3,7 +3,10 @@
 use egui::{FontId, Frame, Margin, Stroke, Ui, text::LayoutJob};
 use tb_core::change::Change;
 use tb_core::color::ColorRole;
-use tb_core::settings::{MAX_BLUR, MAX_FONT_SIZE, MIN_FONT_SIZE, PaneStyle, Settings, ShellChoice};
+use tb_core::settings::{
+    MAX_BLUR, MAX_FONT_SIZE, MAX_SCROLL_SPEED, MIN_FONT_SIZE, MIN_SCROLL_SPEED, PaneStyle,
+    Settings, ShellChoice,
+};
 use tb_core::template::LineStyle;
 
 use crate::kit::{self, color};
@@ -86,6 +89,7 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
     let mut font = settings.font_size;
     let mut see = settings.window;
     let mut panes = settings.panes;
+    let mut speed = settings.scroll_speed;
     page.pair(
         ui,
         out,
@@ -145,6 +149,22 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
                     );
                 }
             });
+            kit::group(ui, "Scrolling", |ui| {
+                kit::row(ui, "Scroll speed", |ui| {
+                    // Logarithmic, so that the normal speed is in the middle.
+                    let slider = egui::Slider::new(&mut speed, MIN_SCROLL_SPEED..=MAX_SCROLL_SPEED)
+                        .logarithmic(true)
+                        .fixed_decimals(2)
+                        .suffix("×");
+                    let response = ui.add(slider);
+                    kit::ring(ui, &response);
+                });
+                kit::hint(
+                    ui,
+                    "Of the mouse wheel and the touchpad. 1.00× is normal: three lines for one \
+                     notch of a wheel.",
+                );
+            });
         },
         |ui, _, _| {
             kit::group(ui, "Borders and dividers", |ui| {
@@ -179,6 +199,9 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
     }
     if see != settings.window {
         out.push(Request::Apply(Change::SetWindow(see)));
+    }
+    if speed != settings.scroll_speed {
+        out.push(Request::Apply(Change::SetScrollSpeed(speed)));
     }
     if panes != settings.panes {
         out.push(Request::Apply(Change::SetPaneStyle(panes)));

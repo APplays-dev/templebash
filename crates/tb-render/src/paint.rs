@@ -6,6 +6,7 @@ use cosmic_text::SwashContent;
 use tb_core::color::Rgb;
 use tb_core::geom::CellPos;
 use tb_core::grid::{Attrs, Cell, CellColor, CellWidth, GridSnapshot, Selection, Underline};
+use tb_core::scrollbar;
 use tb_core::settings::CursorEffect;
 use tb_core::theme::{CursorShape, ThemeColors};
 
@@ -18,7 +19,7 @@ use crate::gpu::{
     SWEEP_SLANTED, Scene,
 };
 use crate::shapes::{self, Mask};
-use crate::{Frame, Layer, RenderStyle};
+use crate::{Frame, Layer, RenderStyle, Scrollbar};
 
 /// The backdrop is unknown, so text must stay readable over the worst one. As in the preview.
 const READABLE: f64 = 4.6;
@@ -154,11 +155,15 @@ struct Cursor<'g> {
 }
 
 impl Painter<'_> {
-    pub fn frame(&mut self, frame: &Frame<'_>) {
+    pub fn frame(&mut self, frame: &Frame<'_>, bars: &[Scrollbar], under: usize) {
         self.scene.clear = rgba(self.style.theme.colors.background, self.alpha);
         self.gpu.atlas.trim();
         self.cursors.begin(self.effect());
+        let under = under.min(frame.layers.len());
         for (number, layer) in frame.layers.iter().enumerate() {
+            if number == under {
+                self.scrollbars(bars);
+            }
             let size = layer.grid.size();
             let place = Place {
                 grid: layer.grid,
@@ -190,7 +195,26 @@ impl Painter<'_> {
                 self.cursor_body(place, cursor, layer.focused);
             }
         }
+        if under == frame.layers.len() {
+            self.scrollbars(bars);
+        }
         self.cursors.end();
+    }
+
+    /// The track is as see-through as the window; the thumb is solid, so that it can be seen.
+    fn scrollbars(&mut self, bars: &[Scrollbar]) {
+        let theme = &self.style.theme.colors;
+        let colors = scrollbar::colors(theme, theme.background);
+        for bar in bars {
+            let (x, width) = (bar.x as i32, bar.width);
+            let track = rgba(colors.track, self.alpha);
+            let thumb = if bar.held { colors.held } else { colors.thumb };
+            let thumb = rgba(thumb, 1.0);
+            let quad = solid(x, bar.y as i32, width, bar.height, track);
+            self.scene.push(true, None, quad);
+            let quad = solid(x, bar.thumb_y as i32, width, bar.thumb_height, thumb);
+            self.scene.push(true, None, quad);
+        }
     }
 
     fn ink(&self, grid: &GridSnapshot, col: u16, row: u16) -> Ink {
