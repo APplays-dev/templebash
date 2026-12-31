@@ -1,7 +1,10 @@
 //! Placing a template's pieces in a window of a given width.
 
+mod reflow;
+
 use crate::geom::{CellPos, CellRect, GridSize};
 use crate::id::PieceId;
+use crate::settings::DEFAULT_NARROWEST_BOX;
 use crate::template::{
     Anchor, Arrangement, DESIGN_COLUMNS, Layout, LayoutMode, LineStyle, Piece, PieceKind,
     STACK_COLUMNS, SizeClass, StackAlign, Template,
@@ -56,7 +59,12 @@ pub fn area(layout: &Layout, columns: u16, cell_width: f32) -> Area {
 /// Where the visible pieces of `template` go in a window `columns` wide, taking each at the size the
 /// template gives it. The pieces are those of the [`SizeClass`] of that width.
 pub fn arrange(template: &Template, columns: u16) -> Vec<Placed> {
-    place(template, columns, CELL_WIDTH, |piece, width| {
+    arrange_narrowest(template, columns, DEFAULT_NARROWEST_BOX)
+}
+
+/// [`arrange`] with `narrowest` as the narrowest text box.
+fn arrange_narrowest(template: &Template, columns: u16, narrowest: u16) -> Vec<Placed> {
+    place_narrowest(template, columns, CELL_WIDTH, narrowest, |piece, width| {
         let rows = match &piece.kind {
             PieceKind::Art { .. } => piece.height,
             PieceKind::Text(_) => design_rows(piece),
@@ -131,8 +139,9 @@ fn art_x(col: u16, cols: u16, design: u16, width: u16, anchor: Anchor) -> u16 {
 }
 
 /// The arrangement an automatic size gets with its first edit: where its pieces are placed at the
-/// size's design width, written as positions, so that the look there does not change.
-pub fn settled(template: &Template, size: SizeClass) -> Arrangement {
+/// size's design width, written as positions, so that the look there does not change. `narrowest` is
+/// the narrowest text box that the screen is drawn with.
+pub fn settled(template: &Template, size: SizeClass, narrowest: u16) -> Arrangement {
     let columns = size.design_columns();
     let room = area(&template.layout, columns, CELL_WIDTH);
     let mut own = Arrangement {
@@ -149,7 +158,7 @@ pub fn settled(template: &Template, size: SizeClass) -> Arrangement {
     } else {
         (room.left, room.width)
     };
-    let placed = arrange(template, columns);
+    let placed = arrange_narrowest(template, columns, narrowest);
     for piece in &mut own.pieces {
         match placed.iter().find(|p| p.piece == piece.id) {
             Some(at) => {
@@ -205,6 +214,19 @@ pub fn place(
     template: &Template,
     columns: u16,
     cell_width: f32,
+    size: impl FnMut(&Piece, u16) -> Option<GridSize>,
+) -> Vec<Placed> {
+    let narrowest = DEFAULT_NARROWEST_BOX;
+    place_narrowest(template, columns, cell_width, narrowest, size)
+}
+
+/// [`place`] with `narrowest` as the narrowest text box: one that would get less moves to a new row
+/// (BH-start-43). `size` is then asked again, and its last answer for a piece is the one placed.
+pub fn place_narrowest(
+    template: &Template,
+    columns: u16,
+    cell_width: f32,
+    narrowest: u16,
     mut size: impl FnMut(&Piece, u16) -> Option<GridSize>,
 ) -> Vec<Placed> {
     let arranged = template.at(SizeClass::of(columns));
@@ -334,6 +356,13 @@ pub fn place(
             }
             placed.push((piece, rect));
         }
+        let room = reflow::Room {
+            design,
+            columns,
+            wide,
+            narrowest,
+        };
+        reflow::reflow(&mut placed, &room, &mut size);
     }
 
     placed

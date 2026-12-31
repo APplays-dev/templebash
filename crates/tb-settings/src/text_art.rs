@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 use egui::{FontId, Frame, Margin, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
 use tb_core::art::{
-    self, ArtSize, MAX_PICTURE_NAME, MAX_PICTURE_WIDTH, MIN_PICTURE_WIDTH, Technique, TextArt,
+    self, ArtSize, Focus, MAX_PICTURE_NAME, MAX_PICTURE_WIDTH, MIN_PICTURE_WIDTH, Technique,
+    TextArt,
 };
 use tb_core::change::{Change, SizeEdit, TemplateEdit};
 use tb_core::color::ColorRole;
@@ -88,6 +89,26 @@ type Converted = Result<Vec<TextArt>, String>;
 struct Pending {
     file: PathBuf,
     name: String,
+    focus: Focus,
+}
+
+/// The nine places that the best point of a picture can be put at.
+const POINTS: [(Focus, &str); 9] = [
+    (Focus { x: 0, y: 0 }, "Top left"),
+    (Focus { x: 50, y: 0 }, "Top"),
+    (Focus { x: 100, y: 0 }, "Top right"),
+    (Focus { x: 0, y: 50 }, "Left"),
+    (Focus::MIDDLE, "Middle"),
+    (Focus { x: 100, y: 50 }, "Right"),
+    (Focus { x: 0, y: 100 }, "Bottom left"),
+    (Focus { x: 50, y: 100 }, "Bottom"),
+    (Focus { x: 100, y: 100 }, "Bottom right"),
+];
+
+/// The part of a picture that stays in view when a narrow window crops it (BH-start-46).
+fn best_point(ui: &mut Ui, name: &str, focus: &mut Focus) {
+    ui.label("Keep in view");
+    kit::select(ui, name, focus, &POINTS);
 }
 
 #[derive(Debug, Default)]
@@ -127,7 +148,8 @@ impl SettingsUi {
                 .filter(|c| !c.is_control())
                 .take(MAX_PICTURE_NAME);
             let name = name.collect();
-            self.art.pending.push(Pending { file, name });
+            let focus = Focus::MIDDLE;
+            self.art.pending.push(Pending { file, name, focus });
         }
         self.art.revision += 1;
     }
@@ -191,7 +213,7 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
     let size = page.layout.size();
     let view = settings
         .find_template(&settings.template)
-        .map(|t| screen::sized(t, size));
+        .map(|t| screen::sized(t, size, settings.narrowest_box));
     let template = view.as_ref();
     let used = template.and_then(art_source);
     let own = own_pictures(settings);
@@ -231,6 +253,13 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
                     }
                     if kit::button(ui, "Remove").clicked() {
                         out.push(Request::Apply(Change::RemovePicture(art.id.clone())));
+                    }
+                    let mut focus = art.focus;
+                    let list = format!("Best point of {}", art.id.0);
+                    best_point(ui, &list, &mut focus);
+                    if focus != art.focus {
+                        let point = Change::SetPictureFocus(art.id.clone(), focus);
+                        out.push(Request::Apply(point));
                     }
                 });
             }
@@ -373,6 +402,10 @@ fn pending(
                         .collect();
                     draw(ui, art, colors);
                     kit::hint(ui, &format!("Sizes: {}", sizes.join(", ")));
+                    ui.horizontal(|ui| {
+                        let list = format!("Best point of picture {}", i + 1);
+                        best_point(ui, &list, &mut waiting.focus);
+                    });
                 }
             }
             Some(Err(why)) => kit::warning(ui, why),
@@ -430,6 +463,7 @@ fn add(settings: &Settings, state: &State, out: &mut Vec<Request>) {
             piece.id = rename(&piece.id);
             piece.fallback = piece.fallback.as_ref().map(&rename);
             piece.name = name.into();
+            piece.focus = waiting.focus;
             taken.insert(piece.id.0.clone());
             piece
         });
