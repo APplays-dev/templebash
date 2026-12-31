@@ -169,11 +169,16 @@ impl SkillTargets {
         if self.everyone {
             return skills.for_everyone();
         }
-        let ticked: Vec<Tool> = self.agents.ticked().collect();
-        let own = |place: &&SkillPlace| {
-            !place.shared && place.tools.iter().any(|tool| ticked.contains(tool))
+        // An agent's own folder, or the shared one when that is the only one it reads: a folder
+        // linked to the shared one is that one.
+        let of = |tool: Tool| {
+            let reads = |place: &&SkillPlace| place.tools.contains(&tool);
+            let own = skills.places.iter().filter(|p| !p.shared).find(reads);
+            own.or_else(|| skills.places.iter().find(reads))
         };
-        skills.places.iter().filter(own).cloned().collect()
+        let chosen: Vec<&SkillPlace> = self.agents.ticked().filter_map(of).collect();
+        let picked = |place: &&SkillPlace| chosen.contains(place);
+        skills.places.iter().filter(picked).cloned().collect()
     }
 }
 
