@@ -1,4 +1,4 @@
-Rev: 4 | Updated: 2026-12-31
+Rev: 5 | Updated: 2027-01-01
 
 # templebash rules
 
