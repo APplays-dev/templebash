@@ -35,6 +35,7 @@
 - A cropped picture gets the size you type. Number fields in Layout now apply when you press Enter or leave the field (#189).
 - With templebash running twice, changing one window, cursor, split line or suggestion setting no longer undoes another one changed in the other copy (#123).
 - A cursor effect added by a later version no longer makes this one treat the whole settings file as damaged. It uses the default effect and keeps the rest (#199).
+- A skills folder linked to another, such as Claude Code's to the shared one, is listed once, removing a skill there says who else loses it, and you can tick only Claude Code to add one. Adding for all agents through a link to a missing folder also works (#88).
 
 ## 1.0.0-beta.3 (beta)
 
