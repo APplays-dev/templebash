@@ -327,11 +327,10 @@ fn draw(screen: &Screen<'_>, less: &Less) -> (Canvas, Vec<Drawn>) {
                     ..
                 } => {
                     let frame = frame.as_ref().filter(|f| f.is_drawn());
-                    let (across, down) = if frame.is_some() {
-                        (FRAME_COLUMNS, FRAME_ROWS)
-                    } else {
-                        (0, 0)
-                    };
+                    let GridSize {
+                        cols: across,
+                        rows: down,
+                    } = piece.kind.frame_cells();
                     let width = width.saturating_sub(across);
                     let whole = match source {
                         ArtSource::Theme => screen.theme_art,
@@ -412,17 +411,13 @@ fn picture(art: &TextArt, color: ArtColor, crop: Crop, ms: u64) -> Canvas {
     canvas
 }
 
-/// Columns a frame takes: the border and one blank cell on each side. Rows: the border.
-const FRAME_COLUMNS: u16 = 4;
-const FRAME_ROWS: u16 = 2;
-
 /// `picture` inside `frame`, if there is one.
 fn framed(picture: Canvas, frame: Option<&ArtFrame>) -> Canvas {
     let Some(frame) = frame else {
         return picture;
     };
-    let wide = picture.width + FRAME_COLUMNS;
-    let tall = picture.rows.len() as u16 + FRAME_ROWS;
+    let wide = picture.width + ArtFrame::COLUMNS;
+    let tall = picture.rows.len() as u16 + ArtFrame::ROWS;
     let blank = Cell::BLANK;
     let mut canvas = Canvas::new(wide);
     for row in 0..tall {

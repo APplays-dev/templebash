@@ -310,6 +310,11 @@ pub struct ArtFrame {
 }
 
 impl ArtFrame {
+    /// What a frame adds to the picture: the border and one blank cell on each side, and the
+    /// border above and below.
+    pub const COLUMNS: u16 = 4;
+    pub const ROWS: u16 = 2;
+
     /// A frame whose border is [`LineStyle::None`] draws nothing.
     pub fn is_drawn(&self) -> bool {
         self.border != LineStyle::None
@@ -346,6 +351,18 @@ pub enum PieceKind {
         frame: Option<ArtFrame>,
     },
     Text(TextBox),
+}
+
+impl PieceKind {
+    /// The cells that a drawn frame adds round the picture: none for text and for no frame.
+    pub fn frame_cells(&self) -> GridSize {
+        match self {
+            Self::Art {
+                frame: Some(frame), ..
+            } if frame.is_drawn() => GridSize::new(ArtFrame::COLUMNS, ArtFrame::ROWS),
+            _ => GridSize::new(0, 0),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
