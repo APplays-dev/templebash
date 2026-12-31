@@ -53,7 +53,12 @@ fn edit(page: &mut SettingsUi, template: &Template, edit: SizeEdit, out: &mut Ve
 
 /// Asks for one edit of `template`. Only one in a frame: a second edit of a built-in would make a
 /// second copy.
-fn apply(page: &mut SettingsUi, template: &Template, edit: TemplateEdit, out: &mut Vec<Request>) {
+pub(crate) fn apply(
+    page: &mut SettingsUi,
+    template: &Template,
+    edit: TemplateEdit,
+    out: &mut Vec<Request>,
+) {
     let asked = |r: &Request| matches!(r, Request::Apply(Change::EditTemplate(..)));
     if out.iter().any(asked) {
         return;
@@ -223,7 +228,7 @@ fn top(
 }
 
 /// An id that no size of `template` has.
-fn new_id(template: &Template) -> PieceId {
+pub(crate) fn new_id(template: &Template) -> PieceId {
     let own = template.medium.iter().chain(&template.small);
     let taken: Vec<&Piece> = own
         .flat_map(|own| &own.pieces)
@@ -236,7 +241,7 @@ fn new_id(template: &Template) -> PieceId {
 }
 
 /// The first free row under every piece, in a window `columns` wide.
-fn below(settings: &Settings, template: &Template, columns: u16) -> u16 {
+pub(crate) fn below(settings: &Settings, template: &Template, columns: u16) -> u16 {
     screen::placements(template, settings, columns)
         .iter()
         .map(|p| p.rect.origin.row + p.rect.size.rows)
