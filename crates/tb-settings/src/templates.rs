@@ -40,7 +40,8 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
 
     kit::group(ui, "Start screen templates", |ui| {
         if found.is_empty() {
-            page.templates.filter.empty(ui);
+            let none_are_yours = settings.own_templates.is_empty();
+            page.templates.filter.empty(ui, none_are_yours);
         }
         let columns = if ui.available_width() >= 500.0 { 2 } else { 1 };
         for row in found.chunks(columns) {

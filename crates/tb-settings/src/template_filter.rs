@@ -30,9 +30,22 @@ impl Style {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    BuiltIn,
+    Yours,
+}
+
+const KINDS: [(Option<Kind>, &str); 3] = [
+    (None, "All kinds"),
+    (Some(Kind::BuiltIn), "Built in"),
+    (Some(Kind::Yours), "Yours"),
+];
+
 /// Read from the template itself: the wide size for the style, every size for the motion.
 #[derive(Debug)]
 pub struct Facts {
+    kind: Kind,
     styles: Vec<Style>,
     moving: bool,
     /// Everything the search finds the template by.
@@ -70,7 +83,14 @@ impl Facts {
         let moving = start::pace(template, theme_art, &settings.own_art).is_some();
         said.extend(styles.iter().map(|style| style.label()));
         said.push(motion_label(moving));
+        let kind = if screen::is_builtin(template) {
+            Kind::BuiltIn
+        } else {
+            Kind::Yours
+        };
+        said.extend(label_of(&KINDS, kind));
         Self {
+            kind,
             said: said.join("\n"),
             styles,
             moving,
@@ -89,15 +109,30 @@ fn motion_label(moving: bool) -> &'static str {
     if moving { "Moving" } else { "Still" }
 }
 
-/// The search of the Templates page.
-#[derive(Debug, Default)]
+fn label_of<T: Copy + PartialEq>(
+    all: &[(Option<T>, &'static str)],
+    value: T,
+) -> Option<&'static str> {
+    let found = all.iter().find(|(each, _)| *each == Some(value));
+    found.map(|(_, label)| *label)
+}
+
+/// The search and the choices of the Templates page.
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Filter {
     find: String,
+    kind: Option<Kind>,
 }
 
 impl Filter {
     pub fn takes(&self, facts: &Facts) -> bool {
-        art_filter::has_words(&facts.said, &self.find)
+        self.kind.is_none_or(|kind| kind == facts.kind)
+            && art_filter::has_words(&facts.said, &self.find)
+    }
+
+    /// Something is searched for or chosen.
+    fn narrows(&self) -> bool {
+        *self != Self::default()
     }
 
     pub fn show(&mut self, ui: &mut Ui, typing: &mut Typing) {
@@ -106,21 +141,38 @@ impl Filter {
             if let Some(find) = typing.field(ui, "Find a template", &self.find, width) {
                 self.find = find;
             }
-            if !self.find.is_empty() && kit::button(ui, "Clear filters").clicked() {
+            if self.narrows() && kit::button(ui, "Clear filters").clicked() {
                 *self = Self::default();
             }
         });
+        kit::row(ui, "Kind", |ui| choices(ui, &mut self.kind, &KINDS));
     }
 
     /// Said where the list is when nothing is left in it.
-    pub fn empty(&mut self, ui: &mut Ui) {
-        let text = format!("No template matches \"{}\".", self.find.trim());
+    pub fn empty(&mut self, ui: &mut Ui, none_are_yours: bool) {
+        let find = self.find.trim();
+        let text = if find.is_empty() {
+            "No template matches these filters.".to_owned()
+        } else {
+            format!("No template matches \"{find}\".")
+        };
         ui.vertical_centered(|ui| {
             ui.label(egui::RichText::new(text).size(14.0));
+            if self.kind == Some(Kind::Yours) && none_are_yours {
+                kit::hint(ui, "Duplicate a built-in template to make one of yours.");
+            }
             if kit::button(ui, "Clear filters").clicked() {
                 *self = Self::default();
             }
         });
+    }
+}
+
+fn choices<T: Copy + PartialEq>(ui: &mut Ui, value: &mut T, all: &[(T, &str)]) {
+    for &(each, label) in all {
+        if kit::choice(ui, *value == each, label).clicked() {
+            *value = each;
+        }
     }
 }
 
@@ -215,7 +267,13 @@ mod tests {
         );
         template.note = "Gulls over the quay.".into();
         let facts = Facts::of(&template, &Settings::default());
-        let takes = |find: &str| Filter { find: find.into() }.takes(&facts);
+        let takes = |find: &str| {
+            let filter = Filter {
+                find: find.into(),
+                ..Filter::default()
+            };
+            filter.takes(&facts)
+        };
         assert!(takes(""));
         assert!(takes(" QUAY harbour "));
         assert!(takes("big art gulls"));
@@ -234,6 +292,25 @@ mod tests {
         assert_eq!(tags(41, 0), "Big art · Still");
         assert_eq!(tags(41, 2), "Big art · Still");
         assert_eq!(tags(41, 3), "Filled · Big art · Still");
+    }
+
+    /// Bugs: a built-in template is listed as yours or the other way round, or a choice widens
+    /// what the words found.
+    #[test]
+    fn the_kind_narrows_what_the_words_found() {
+        let own = Template::new(TemplateId::new("t"), "T", Layout::default(), Vec::new());
+        let settings = Settings::default();
+        let built_in = Facts::of(screen::current(&settings), &settings);
+        let yours = Facts::of(&own, &settings);
+        let chosen = |kind, find: &str| Filter {
+            kind: Some(kind),
+            find: find.into(),
+        };
+        assert!(chosen(Kind::Yours, "").takes(&yours));
+        assert!(!chosen(Kind::Yours, "").takes(&built_in));
+        assert!(chosen(Kind::BuiltIn, "").takes(&built_in));
+        assert!(!chosen(Kind::BuiltIn, "").takes(&yours));
+        assert!(!chosen(Kind::Yours, "zeppelin").takes(&yours));
     }
 
     /// Bug: a template whose picture moves is listed as still.
