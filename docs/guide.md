@@ -76,6 +76,17 @@ Search by words from the name, the note or a picture in the template. You can al
 - **Style:** minimal, cards, filled or big art.
 - **Motion:** moving or still.
 
+## Text boxes
+
+**Settings**, **Text** has 15 ready-made text boxes, among them a system card, a Git cheat sheet, a to-do list and a name plate. Search them by words, or filter them by kind: system, time, commands, personal or decorative.
+
+To add one:
+
+1. Under **Add to**, pick the wide, medium or small size.
+2. Press **Add to start screen** on the box you want.
+
+The box goes to a free place in the template you use, and you can undo it. If the template is built in, you get a copy with the box in it. A size holds 14 pieces; when it is full, the page says so and adds nothing. Move, resize and rewrite the box in **Layout**.
+
 ## Eight themes
 
 Midnight (the default), Daylight, Organic, Mars, Forest, Ocean, Dusk and Blossom, each with its own art. In **Themes** you can copy one, change its colors, and import or export it as a file.
