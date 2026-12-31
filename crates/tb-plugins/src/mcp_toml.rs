@@ -492,10 +492,10 @@ impl Files<'_> {
                 self.file_of(new.scope)?;
             }
             McpAction::Remove { .. } => {}
-            McpAction::Enable(_) | McpAction::Disable(_) if !dialect.on_off => {
+            McpAction::Enable { .. } | McpAction::Disable { .. } if !dialect.on_off => {
                 return Err(PluginError::Unsupported(dialect.tool));
             }
-            McpAction::Enable(_) | McpAction::Disable(_) => {}
+            McpAction::Enable { .. } | McpAction::Disable { .. } => {}
         }
         change(
             || self.saved(),
@@ -518,7 +518,7 @@ impl Files<'_> {
                         match action {
                             McpAction::Add(new) => forget_off(document, list, &new.name),
                             McpAction::Remove { name, .. } => forget_off(document, list, name),
-                            McpAction::Enable(_) | McpAction::Disable(_) => {}
+                            McpAction::Enable { .. } | McpAction::Disable { .. } => {}
                         }
                     }
                     let (name, enabled) = match action {
@@ -532,8 +532,8 @@ impl Files<'_> {
                             return Ok(());
                         }
                         McpAction::Remove { name, .. } => return remove(document, name),
-                        McpAction::Enable(name) => (name, true),
-                        McpAction::Disable(name) => (name, false),
+                        McpAction::Enable { name, .. } => (name, true),
+                        McpAction::Disable { name, .. } => (name, false),
                     };
                     let server = document
                         .get_mut("mcp_servers")
@@ -678,7 +678,11 @@ mod tests {
         assert_eq!(listed.len(), 2);
         assert!(listed.iter().all(|s| s.enabled.is_none()));
         assert!(!format!("{listed:?}").contains("secret-"), "{listed:?}");
-        assert!(grok.run(&McpAction::Disable("web".to_owned())).is_err());
+        let off = McpAction::Disable {
+            name: "web".to_owned(),
+            scope: McpScope::User,
+        };
+        assert!(grok.run(&off).is_err());
 
         grok.run(&McpAction::Remove {
             name: "web".to_owned(),
@@ -702,7 +706,11 @@ mod tests {
         };
         let before = "model = \"x\"\r\n\r\n[mcp_servers.old]\r\ncommand = \"run\"\r\n";
         fs::write(&codex.config, before).unwrap();
-        codex.run(&McpAction::Disable("old".to_owned())).unwrap();
+        let off = McpAction::Disable {
+            name: "old".to_owned(),
+            scope: McpScope::User,
+        };
+        codex.run(&off).unwrap();
         let after = fs::read_to_string(&codex.config).unwrap();
         assert_eq!(after, format!("{before}enabled = false\r\n"));
     }

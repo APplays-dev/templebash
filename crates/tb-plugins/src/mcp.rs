@@ -121,9 +121,15 @@ pub enum McpAction {
         scope: McpScope,
     },
     /// Codex only.
-    Enable(String),
+    Enable {
+        name: String,
+        scope: McpScope,
+    },
     /// Codex only.
-    Disable(String),
+    Disable {
+        name: String,
+        scope: McpScope,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -485,18 +491,9 @@ pub(crate) fn change(
     let before = all()?;
     let (name, scope) = match action {
         McpAction::Add(new) => (&new.name, new.scope),
-        McpAction::Remove { name, scope } => (name, *scope),
-        // Codex only, which has no local scope: the project's entry of this name is changed when
-        // there is one, else the user's. Claude Code's adapter refuses both before this.
-        McpAction::Enable(name) | McpAction::Disable(name) => {
-            let project = find(&before, name, McpScope::Project).is_some();
-            let scope = if project {
-                McpScope::Project
-            } else {
-                McpScope::User
-            };
-            (name, scope)
-        }
+        McpAction::Remove { name, scope }
+        | McpAction::Enable { name, scope }
+        | McpAction::Disable { name, scope } => (name, *scope),
     };
     let found = find(&before, name, scope);
     let there = found.is_some();
@@ -527,8 +524,8 @@ pub(crate) fn change(
         McpAction::Add(_) => after.is_some(),
         // Gone, or the same name in a file further up has come to light.
         McpAction::Remove { .. } => after.is_none_or(|(_, now)| now != file),
-        McpAction::Enable(_) => after.is_some_and(|(on, _)| on == Some(true)),
-        McpAction::Disable(_) => after.is_some_and(|(on, _)| on == Some(false)),
+        McpAction::Enable { .. } => after.is_some_and(|(on, _)| on == Some(true)),
+        McpAction::Disable { .. } => after.is_some_and(|(on, _)| on == Some(false)),
     };
     if confirmed {
         Ok(())

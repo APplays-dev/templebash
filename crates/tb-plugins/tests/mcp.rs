@@ -322,9 +322,19 @@ fn codex_changes_keep_the_rest_of_the_config() {
     }
     assert!(added.contains("[mcp_servers.b]"), "{added}");
 
-    codex.run(&McpAction::Disable("b".into())).unwrap();
+    codex
+        .run(&McpAction::Disable {
+            name: "b".into(),
+            scope: McpScope::User,
+        })
+        .unwrap();
     assert_eq!(servers(&codex)[1].enabled, Some(false));
-    codex.run(&McpAction::Enable("b".into())).unwrap();
+    codex
+        .run(&McpAction::Enable {
+            name: "b".into(),
+            scope: McpScope::User,
+        })
+        .unwrap();
     assert_eq!(servers(&codex)[1].enabled, Some(true));
 
     codex

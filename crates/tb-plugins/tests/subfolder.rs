@@ -60,7 +60,12 @@ fn a_subfolder_has_the_projects_servers() {
     assert_eq!(names(&claude), ["ok", "far"]);
     assert_eq!(names(&codex), ["pj"]);
 
-    codex.run(&McpAction::Disable("pj".into())).unwrap();
+    codex
+        .run(&McpAction::Disable {
+            name: "pj".into(),
+            scope: McpScope::Project,
+        })
+        .unwrap();
     let written = fs::read_to_string(&project).unwrap();
     assert!(written.contains("enabled = false"), "{written}");
     claude

@@ -257,7 +257,7 @@ impl McpAdapter for FileMcp {
                 }
             }
             McpAction::Remove { .. } => {}
-            McpAction::Enable(_) | McpAction::Disable(_) => return Err(unsupported()),
+            McpAction::Enable { .. } | McpAction::Disable { .. } => return Err(unsupported()),
         }
         change(
             || self.saved(),
@@ -279,7 +279,9 @@ impl McpAdapter for FileMcp {
                             json_edit::put(text, root, &new.name, &entry)
                         }
                         McpAction::Remove { name, .. } => json_edit::take(text, root, name),
-                        McpAction::Enable(_) | McpAction::Disable(_) => return Err(unsupported()),
+                        McpAction::Enable { .. } | McpAction::Disable { .. } => {
+                            return Err(unsupported());
+                        }
                     };
                     new.map_err(|e| {
                         let why = format!("line {}, column {}: {}", e.line, e.column, e.why);

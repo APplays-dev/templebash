@@ -302,7 +302,7 @@ impl McpAdapter for ClaudeMcp {
     }
 
     fn run(&self, action: &McpAction) -> Result<(), PluginError> {
-        if matches!(action, McpAction::Enable(_) | McpAction::Disable(_)) {
+        if matches!(action, McpAction::Enable { .. } | McpAction::Disable { .. }) {
             return Err(PluginError::Unsupported(Tool::Claude));
         }
         self.installed()?;
@@ -329,7 +329,7 @@ impl McpAdapter for ClaudeMcp {
                             "{name:?} is not a server name"
                         )));
                     }
-                    McpAction::Enable(_) | McpAction::Disable(_) => {
+                    McpAction::Enable { .. } | McpAction::Disable { .. } => {
                         return Err(PluginError::Unsupported(Tool::Claude));
                     }
                 };

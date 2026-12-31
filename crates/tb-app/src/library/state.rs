@@ -648,8 +648,8 @@ fn words<'a>(job: &'a Job, named: impl Fn(Tool, &'a str) -> &'a str) -> Option<W
             let (verb, name) = match action {
                 McpAction::Add(new) => (ADD, &new.name),
                 McpAction::Remove { name, .. } => (REMOVE, name),
-                McpAction::Enable(name) => (TURN_ON, name),
-                McpAction::Disable(name) => (TURN_OFF, name),
+                McpAction::Enable { name, .. } => (TURN_ON, name),
+                McpAction::Disable { name, .. } => (TURN_OFF, name),
             };
             (verb, "server ", "", name.as_str())
         }
