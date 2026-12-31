@@ -2,12 +2,12 @@
 //! small ones take the same parts with the small pictures.
 
 use crate::color::ColorRole;
-use crate::template::{BoxLine, Crop, Field, Piece, Template, TextBox};
+use crate::template::{BoxLine, Crop, Field, LineStyle, Piece, Template, TextAlign, TextBox};
 
-use super::{line, picture, placed, sized, text_at, text_lines, trimmed};
+use super::{ART, line, picture, placed, sized, text_at, text_lines, trimmed};
 
 pub(super) fn build() -> Vec<Template> {
-    vec![departures()]
+    vec![departures(), launch_pad()]
 }
 
 fn noted(note: &str, template: Template) -> Template {
@@ -150,6 +150,101 @@ fn departures() -> Template {
                 rule((0, 28), 44),
                 announcements((0, 30), 44),
                 baggage((0, 35), 44),
+            ]),
+        ),
+    )
+}
+
+/// A checklist at the left of a rocket on its pad.
+fn launch_pad() -> Template {
+    let checked = |id: &str, title: &str, at, width, lines| {
+        let text = TextBox {
+            label_color: ColorRole::Green,
+            ..plain(title, ColorRole::Accent, lines)
+        };
+        text_at(id, at, width, text)
+    };
+    let preflight = |at, width| {
+        let lines = vec![
+            line("[x] OS        ", Field::Os),
+            line("[x] Kernel    ", Field::Kernel),
+            line("[x] Shell     ", Field::Shell),
+            line("[x] CPU       ", Field::Cpu),
+            line("[x] GPU       ", Field::Gpu),
+            line("[x] Window    ", Field::TerminalSize),
+        ];
+        checked("preflight", "PRE-FLIGHT CHECKLIST", at, width, lines)
+    };
+    let fuel = |at, width| {
+        let lines = vec![
+            line("[x] Memory    ", Field::Memory),
+            line("[x] Disk      ", Field::Disk),
+            line("[x] Load      ", Field::Load),
+        ];
+        checked("fuel", "FUEL", at, width, lines)
+    };
+    let crew = |at, width| {
+        let lines = vec![
+            line("[x] User      ", Field::User),
+            line("[x] Host      ", Field::Host),
+            line("[x] Uptime    ", Field::Uptime),
+            line("[x] Processes ", Field::Processes),
+        ];
+        checked("crew", "CREW", at, width, lines)
+    };
+    let controls = |at, width| {
+        let lines = text_lines(&[
+            ("[ ] Tab       ", "finish a name"),
+            ("[ ] Ctrl+R    ", "find in history"),
+            ("[ ] Ctrl+C    ", "stop a program"),
+        ]);
+        let text = TextBox {
+            value_color: ColorRole::Dim,
+            ..plain("CONTROLS", ColorRole::Accent, lines)
+        };
+        text_at("keys", at, width, text)
+    };
+    let mission = |at, width| {
+        let text = TextBox {
+            border: LineStyle::Heavy,
+            border_color: ColorRole::Dim,
+            align: TextAlign::Center,
+            ..plain(
+                "Mission control",
+                ColorRole::Accent,
+                vec![line("", Field::Greeting), line("", Field::Date)],
+            )
+        };
+        text_at("mission", at, width, text)
+    };
+    let rocket = |at| picture("art", "rocket-launch-small", at, ART);
+    noted(
+        "A pre-flight checklist beside a rocket about to leave.",
+        sized(
+            "launch-pad",
+            "Launch pad",
+            vec![
+                preflight((0, 1), 38),
+                fuel((0, 10), 38),
+                crew((0, 16), 38),
+                controls((0, 23), 38),
+                picture("art", "rocket-launch-large", (40, 0), (72, 22)),
+                mission((40, 23), 72),
+            ],
+            placed(vec![
+                preflight((0, 1), 40),
+                fuel((0, 9), 40),
+                crew((0, 14), 40),
+                rocket((42, 0)),
+                mission((42, 13), 34),
+                controls((42, 18), 34),
+            ]),
+            placed(vec![
+                rocket((0, 0)),
+                mission((0, 13), 34),
+                preflight((0, 18), 44),
+                fuel((0, 26), 44),
+                crew((0, 31), 44),
             ]),
         ),
     )
