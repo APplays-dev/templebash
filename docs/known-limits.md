@@ -45,3 +45,5 @@
 - On Windows, a text box cannot show what a command prints.
 - A program that a start screen command detaches from itself can keep running after templebash has stopped the command.
 - The same command in several views runs once for each view.
+- The `/` menu and the suggestion list have no scrollbar, and a scrollbar cannot be dragged with a finger.
+- Version 1.0.0-beta.3 and older remove the scroll speed from the settings file when they save it, and leave out a template that uses the new readings or a command.
