@@ -2,12 +2,12 @@
 //! small ones take the same parts with the small pictures.
 
 use crate::color::ColorRole;
-use crate::template::{BoxLine, Crop, Field, LineStyle, Piece, Template, TextAlign, TextBox};
+use crate::template::{BoxLine, Crop, Field, Fill, LineStyle, Piece, Template, TextAlign, TextBox};
 
 use super::{ART, line, picture, placed, sized, text_at, text_lines, trimmed};
 
 pub(super) fn build() -> Vec<Template> {
-    vec![departures(), launch_pad()]
+    vec![departures(), launch_pad(), neon_street()]
 }
 
 fn noted(note: &str, template: Template) -> Template {
@@ -245,6 +245,110 @@ fn launch_pad() -> Template {
                 preflight((0, 18), 44),
                 fuel((0, 26), 44),
                 crew((0, 31), 44),
+            ]),
+        ),
+    )
+}
+
+fn bare(lines: Vec<BoxLine>) -> TextBox {
+    plain("", ColorRole::Accent, lines)
+}
+
+/// A neon sign and a rainy street over one strip of facts.
+fn neon_street() -> Template {
+    let strip = |id: &str, at, width, lines| {
+        let text = TextBox {
+            fill: Fill::Solid,
+            label_color: ColorRole::Accent,
+            ..bare(lines)
+        };
+        text_at(id, at, width, text)
+    };
+    let system = |at, width| {
+        let lines = vec![
+            line(" OS    ", Field::Os),
+            line(" Kernel", Field::Kernel),
+            line(" Shell ", Field::Shell),
+        ];
+        strip("system", at, width, lines)
+    };
+    let machine = |at, width| {
+        let lines = vec![
+            line(" Memory", Field::Memory),
+            line(" Disk  ", Field::Disk),
+            line(" Load  ", Field::Load),
+        ];
+        strip("machine", at, width, lines)
+    };
+    let session = |at, width| {
+        let lines = vec![
+            line(" User  ", Field::User),
+            line(" Host  ", Field::Host),
+            line(" Uptime", Field::Uptime),
+        ];
+        strip("session", at, width, lines)
+    };
+    let today = |at, width| {
+        let lines = vec![
+            line(" Today    ", Field::Date),
+            line(" Window   ", Field::TerminalSize),
+            line(" Processes", Field::Processes),
+        ];
+        strip("today", at, width, lines)
+    };
+    // The small sign without the blank cells beside it.
+    let sign = || {
+        trimmed(
+            picture("art", "neon-sign-small", (0, 0), (30, 12)),
+            sides(2, 2),
+        )
+    };
+    let street = |at, size| picture("art-2", "rainy-city-small", at, size);
+    // Without the rain high above the roofs, so that the street stands close under the sign.
+    let near = Crop {
+        top: 3,
+        ..Crop::default()
+    };
+    // One blank column is left at each side: cropped closer, the small sign of a low window would
+    // lose its frame.
+    let wide_sign = Crop {
+        bottom: 1,
+        ..sides(5, 5)
+    };
+    noted(
+        "A neon sign and a rainy street over one strip of facts.",
+        sized(
+            "neon-street",
+            "Neon street",
+            vec![
+                trimmed(
+                    picture("art", "neon-sign-large", (0, 1), (62, 21)),
+                    wide_sign,
+                ),
+                trimmed(
+                    picture("art-2", "rainy-city", (63, 0), (49, 22)),
+                    sides(11, 12),
+                ),
+                system((0, 23), 31),
+                machine((31, 23), 27),
+                session((58, 23), 28),
+                today((86, 23), 26),
+            ],
+            placed(vec![
+                sign(),
+                street((42, 0), ART),
+                system((0, 13), 38),
+                machine((38, 13), 38),
+                session((0, 16), 38),
+                today((38, 16), 38),
+            ]),
+            placed(vec![
+                sign(),
+                trimmed(street((0, 12), (34, 9)), near),
+                system((0, 22), 44),
+                machine((0, 25), 44),
+                session((0, 28), 44),
+                today((0, 31), 44),
             ]),
         ),
     )
