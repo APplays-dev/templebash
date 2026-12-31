@@ -53,3 +53,7 @@ fn skip_string(chars: &mut Chars) {
         chars.next();
     }
 }
+
+#[cfg(test)]
+#[path = "command_tests.rs"]
+mod tests;
