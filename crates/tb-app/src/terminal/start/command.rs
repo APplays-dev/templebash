@@ -1,19 +1,24 @@
-//! A value from a command of the user (BH-start-39): the first line it prints, as plain text.
+//! A value from a command of the user (BH-start-39): the first line it prints, as plain text, and
+//! when the command runs.
 
 // Not on the start screen yet.
 #![allow(dead_code)]
 
+use std::collections::HashMap;
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::str::Chars;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::thread;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::chrome::drawable;
 use crate::platform::home;
 
+/// How long after a command was started it may be started again (BR-start-41).
+const EVERY: Duration = Duration::from_secs(30);
 /// How long a command may run (BR-start-41).
 const LIMIT: Duration = Duration::from_secs(2);
 /// The most that is ever read of what a command prints.
@@ -35,6 +40,97 @@ impl Allowed {
         allowed: impl FnOnce(&str) -> bool,
     ) -> Option<Self> {
         allowed(text).then(|| Self(text.to_owned()))
+    }
+}
+
+/// The commands of the start screen, each run on a thread of its own. Nothing runs by itself:
+/// [`Commands::start`] is for while the start screen is in view. Dropping this stops what runs.
+#[derive(Default)]
+pub(in crate::terminal) struct Commands {
+    known: HashMap<String, Known>,
+}
+
+struct Known {
+    started: Instant,
+    running: Option<Running>,
+}
+
+struct Running {
+    stop: Arc<AtomicBool>,
+    value: Receiver<Option<String>>,
+    thread: JoinHandle<()>,
+}
+
+impl Commands {
+    /// Starts the command, unless it still runs or was started less than [`EVERY`] before `now`.
+    /// `wake` is called once its value is there.
+    pub(in crate::terminal) fn start(
+        &mut self,
+        allowed: &Allowed,
+        now: Instant,
+        wake: impl FnOnce() + Send + 'static,
+    ) {
+        let too_soon = |k: &Known| k.running.is_some() || now < k.started + EVERY;
+        if self.known.get(&allowed.0).is_some_and(too_soon) {
+            return;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let (send, value) = mpsc::channel();
+        let (text, stopped) = (allowed.clone(), Arc::clone(&stop));
+        let thread = thread::spawn(move || {
+            let found = run(&text, &stopped);
+            if !stopped.load(Ordering::Acquire) && send.send(found).is_ok() {
+                wake();
+            }
+        });
+        let running = Some(Running {
+            stop,
+            value,
+            thread,
+        });
+        let known = Known {
+            started: now,
+            running,
+        };
+        self.known.insert(allowed.0.clone(), known);
+    }
+
+    /// The commands that have ended since the last call, each with its value. The line of one
+    /// without a value is left out.
+    pub(in crate::terminal) fn ended(&mut self) -> Vec<(String, Option<String>)> {
+        let mut ended = Vec::new();
+        for (text, known) in &mut self.known {
+            let Some(running) = &known.running else {
+                continue;
+            };
+            let value = match running.value.try_recv() {
+                Ok(value) => value,
+                Err(TryRecvError::Empty) => continue,
+                Err(TryRecvError::Disconnected) => None,
+            };
+            known.running = None;
+            ended.push((text.clone(), value));
+        }
+        ended
+    }
+
+    /// Stops what runs and waits until it is gone.
+    pub(in crate::terminal) fn stop(&mut self) {
+        let known = self.known.values_mut();
+        let running: Vec<Running> = known.filter_map(|k| k.running.take()).collect();
+        for one in &running {
+            one.stop.store(true, Ordering::Release);
+        }
+        for one in running {
+            // A thread that panicked has nothing left to stop.
+            let _ = one.thread.join();
+        }
+    }
+}
+
+impl Drop for Commands {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 
