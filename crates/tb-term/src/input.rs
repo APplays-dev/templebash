@@ -285,6 +285,29 @@ mod tests {
         }
     }
 
+    // Bugs (issue 112): where a layout makes `[`, `]` or `\` with AltGr, Ctrl with them types the
+    // character or deletes one; Ctrl+Alt with a letter of another alphabet types that letter.
+    #[test]
+    fn control_follows_the_character_the_layout_made() {
+        let ctrl = Modifiers::CTRL;
+        let alt = ctrl | Modifiers::ALT;
+        let mut cases = vec![
+            ('8', ctrl, "[", "\x1b"),
+            ('\u{df}', ctrl, "\\", "\x1c"),
+            ('9', ctrl, "]", "\x1d"),
+            // AltGr, which Windows reports as Ctrl+Alt, still types its letter.
+            ('a', alt, "\u{105}", "\u{105}"),
+        ];
+        // Not on Windows, where Ctrl+Alt is how a letter made with AltGr arrives.
+        if !cfg!(windows) {
+            cases.push(('r', alt, "\u{43a}", "\x1b\x12"));
+        }
+        for (c, mods, text, want) in cases {
+            let got = key(TermMode::empty(), &press(Key::Char(c), mods, Some(text)));
+            assert_eq!(got.as_deref(), Some(want.as_bytes()), "{text}");
+        }
+    }
+
     // Bug: clipboard text that ends the bracketed paste runs the rest as typed commands.
     #[test]
     fn a_paste_cannot_end_itself() {
