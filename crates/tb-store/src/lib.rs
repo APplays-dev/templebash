@@ -6,6 +6,7 @@
 //! that, so neither is lost, also in one group such as the window's. It sees theirs
 //! only when it next saves.
 
+mod commands;
 mod edit;
 mod file;
 mod lock;
@@ -28,6 +29,7 @@ use tb_core::settings::Settings;
 use crate::edit::State;
 use crate::newer::Kept;
 
+pub use crate::commands::{allow_command, allowed_commands, command_allowed, take_back_command};
 pub use crate::pictures::{keep_picture, kept_picture, picture_key};
 pub use crate::theme_file::{export_theme, import_theme};
 

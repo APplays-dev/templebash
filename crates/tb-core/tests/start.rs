@@ -58,7 +58,7 @@ fn marks(template: &Template, columns: u16) -> Vec<String> {
         .flatten()
         .filter_map(|line| match line.value {
             LineValue::Field(field) => FIELDS.iter().position(|&f| f == field),
-            LineValue::Text(_) => None,
+            LineValue::Text(_) | LineValue::Command(_) => None,
         })
         .map(|i| format!("[{i}]"))
         .collect()
