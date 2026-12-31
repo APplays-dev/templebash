@@ -43,3 +43,12 @@ fn a_selection_up_to_a_wrapped_wide_character_copies_only_itself() {
     let text = drag(&mut shell, 1, 70, 79, CellSide::Right);
     assert_eq!(text.as_deref(), Some("aaaaaaaaa"));
 }
+
+// Bug (issue 111): a drag past the right edge leaves out the last character when the pointer is in
+// the left half of its cell there.
+#[test]
+fn a_drag_past_the_right_edge_takes_the_last_character() {
+    let mut shell = showing(&format!("{}Z", "x".repeat(79)));
+    let text = drag(&mut shell, 0, 70, 80, CellSide::Left);
+    assert_eq!(text.as_deref(), Some("xxxxxxxxxZ"));
+}
