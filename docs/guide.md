@@ -51,6 +51,8 @@ To crop a picture, select it in **Layout** and turn on **Crop the picture**. Dra
 
 To resize a picture, select it and drag an edge or corner; a corner keeps the proportions unless Shift is held. **Width** and **Height** do the same, and **Original size** goes back.
 
+To frame a picture, select it in **Layout** and pick a border style under **Frame**. A frame can have a title in its border, and its own colors. It counts to the size of the picture.
+
 <p align="center">
   <img src="images/layout-editor.png" width="800" alt="The Layout page of Settings with the start screen as pieces you can drag, the temple art selected">
 </p>
