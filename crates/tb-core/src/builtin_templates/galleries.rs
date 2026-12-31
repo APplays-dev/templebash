@@ -177,8 +177,8 @@ pub(super) fn launch_night() -> Template {
                 lake("temple-lake", (42, 0), (66, 17), cut(29, 6, 13, 5)),
                 train("night-train", (42, 23), (66, 9), cut(10, 11, 0, 4)),
             ],
-            story(41, 18, 36, &["The pad is lit and", "the lake is still."]),
-            now((78, 18), 30),
+            story(40, 18, 36, &["The pad is lit and", "the lake is still."]),
+            now((77, 18), 34),
         ),
         placed(with(
             [
