@@ -91,6 +91,10 @@ To add one:
 
 The box goes to a free place in the template you use, and you can undo it. If the template is built in, you get a copy with the box in it. A size holds 14 pieces; when it is full, the page says so and adds nothing. Move, resize and rewrite the box in **Layout**.
 
+<p align="center">
+  <img src="images/text-boxes.png" width="800" alt="The Text page of Settings: the choice of wide, medium or small size, and ready-made text boxes, among them the System card and Hardware, each with an Add to start screen button">
+</p>
+
 ## Eight themes
 
 Midnight (the default), Daylight, Organic, Mars, Forest, Ocean, Dusk and Blossom, each with its own art. In **Themes** you can copy one, change its colors, and import or export it as a file.
