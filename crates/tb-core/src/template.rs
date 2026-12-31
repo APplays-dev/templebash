@@ -183,6 +183,8 @@ pub enum Field {
     CpuTemp,
     #[serde(alias = "gpu_use")]
     GpuUse,
+    #[serde(alias = "gpu_temp")]
+    GpuTemp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

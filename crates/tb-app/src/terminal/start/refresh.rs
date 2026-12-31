@@ -64,6 +64,7 @@ fn changes(field: Field) -> bool {
             | Field::CpuUse
             | Field::CpuTemp
             | Field::GpuUse
+            | Field::GpuTemp
     )
 }
 

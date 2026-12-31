@@ -70,6 +70,7 @@ fn sample_values() -> HashMap<Field, String> {
         (CpuTemp, "48 °C"),
         (Gpu, "Sample GPU"),
         (GpuUse, "3%"),
+        (GpuTemp, "41 °C"),
         (Memory, "3.1 GiB / 16 GiB"),
         (Disk, "120 GiB / 512 GiB"),
         (Uptime, "2h 14m"),

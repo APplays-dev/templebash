@@ -44,6 +44,9 @@ impl Sampler {
             let value = match field {
                 Field::CpuUse => self.cpu_use(),
                 Field::GpuUse => gpu_busy().or_else(|| Some(percent(nvidia_smi()?[0]))),
+                Field::GpuTemp => {
+                    gpu_temperature().or_else(|| Some(celsius(nvidia_smi()?[1] as i64)))
+                }
                 _ => system::value(field, Path::new("")),
             };
             values.extend(value.map(|value| (field, value)));
@@ -68,6 +71,7 @@ pub(super) fn value(field: Field) -> Option<String> {
         Field::CpuUse => cpu_times(&file("/proc/stat")?).map(|_| waiting(4)),
         Field::CpuTemp => cpu_temperature(),
         Field::GpuUse => gpu_busy().or_else(|| nvidia().then(|| waiting(4))),
+        Field::GpuTemp => gpu_temperature().or_else(|| nvidia().then(|| waiting(6))),
         _ => None,
     }
 }
@@ -84,7 +88,19 @@ fn percent(value: u64) -> String {
 
 fn degrees(path: &Path) -> Option<String> {
     let millis: i64 = fs::read_to_string(path).ok()?.trim().parse().ok()?;
-    Some(format!("{:6}", format!("{} °C", millis / 1000)))
+    Some(celsius(millis / 1000))
+}
+
+fn celsius(degrees: i64) -> String {
+    format!("{:6}", format!("{degrees} °C"))
+}
+
+/// Of the first card with a sensor. A graphics processor inside the processor has none.
+fn gpu_temperature() -> Option<String> {
+    cards().find_map(|card| {
+        let sensors = entries(card.join("hwmon"));
+        sensors.iter().find_map(|s| degrees(&s.join("temp1_input")))
+    })
 }
 
 /// The folders in `path`, in the order of their names.
