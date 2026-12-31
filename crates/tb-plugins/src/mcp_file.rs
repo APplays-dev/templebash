@@ -263,7 +263,7 @@ impl McpAdapter for FileMcp {
             || self.saved(),
             &self.limits.cancel,
             action,
-            |_, _| {
+            |_, _, _| {
                 if self.limits.cancel.stops() {
                     return Err(PluginError::Cancelled);
                 }

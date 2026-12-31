@@ -29,9 +29,28 @@ elif [ -r ~/.bashrc ]; then
   . ~/.bashrc
 fi
 
+# The DEBUG trap that the user's files set does not see our commands.
+__tb_trap=$(trap -p DEBUG)
+if [ -n "$__tb_trap" ]; then
+  eval "__tb_trap=($__tb_trap)"
+  trap -- 'case $BASH_COMMAND in *__tb_*) ;; *)
+'"${__tb_trap[2]}"'
+;; esac' DEBUG
+fi
+unset __tb_trap
+
 __tb_status=0
 __tb_precmd() {
-  __tb_status=$?
+  __tb_status=$? __tb_pipe=("${PIPESTATUS[@]}")
+  # What `__tb_restore` runs: the number of parts, with `!` when the line's status is turned round.
+  local i last=0
+  for i in "${__tb_pipe[@]}"; do
+    if [ "$i" != 0 ] || [[ ! -o pipefail ]]; then last=$i; fi
+  done
+  __tb_shape=${#__tb_pipe[@]}
+  if [ "$last" != "$__tb_status" ]; then
+    case $__tb_status$((!last)) in 00 | 11) __tb_shape='!'$__tb_shape ;; *) __tb_shape=1 ;; esac
+  fi
   local dir=$PWD
   case $OSTYPE in
     msys* | cygwin*)
@@ -40,7 +59,6 @@ __tb_precmd() {
   esac
   dir=${dir//\%/%25}
   printf '\033]133;D;%s\007\033]7;file://%s\007\033]133;A\007' "$__tb_status" "${dir//[[:cntrl:]]/}"
-  return "$__tb_status"
 }
 # What `View::shell_facts` reads.
 __tb_tell() {
@@ -66,14 +84,34 @@ __tb_mark() {
     *'133;B'*) ;;
     *) PS1="${PS1-}"'\[\033]133;B\007\]' ;;
   esac
-  return "$__tb_status"
 }
+# Runs `__tb_mark` when the user's part has set a prompt without the mark, and once for the facts.
+# A simple command sets off the DEBUG trap, and a command timer then counts the time at the prompt:
+# so the test is a redirection to a file that only exists when there is nothing to do.
+__tb_after='{ __tb_noop() { :; }; } 2>/dev/null <"/dev/null${__tb_facts-}${PS1##*133;B*}" || __tb_mark'
+# Gives the user's part the `$?` and `PIPESTATUS` of the command line. Only a pipeline written out
+# here sets `PIPESTATUS`: a function, `eval` and `source` leave one value. After `&&`, a status that
+# is not 0 does not set off the ERR trap.
+__tb_ret() { return "$__tb_status"; }
+__tb_ok='{ __tb_noop() { :; }; }'
+__tb_stages='(exit "${__tb_pipe[0]}")'
+__tb_restore='case $__tb_shape in'
+for __tb_i in 1 2 3 4 5 6 7; do
+  __tb_stages+=" | (exit \"\${__tb_pipe[$__tb_i]}\")"
+  __tb_restore+=$'\n'"$((__tb_i + 1))) $__tb_stages && $__tb_ok ;;"
+  __tb_restore+=$'\n'"'!$((__tb_i + 1))') ! $__tb_stages && $__tb_ok ;;"
+done
+__tb_restore+=$'\n'"*) __tb_ret && $__tb_ok ;;"$'\n'esac
 # A shell started from this one does not have these functions.
 export -n PROMPT_COMMAND
 case $(declare -p PROMPT_COMMAND 2>/dev/null) in
-  'declare -a'*) PROMPT_COMMAND=(__tb_precmd "${PROMPT_COMMAND[@]}" __tb_mark) ;;
-  *) PROMPT_COMMAND=$'__tb_precmd\n'"${PROMPT_COMMAND-}"$'\n__tb_mark' ;;
+  'declare -a'*) PROMPT_COMMAND=(__tb_precmd "${PROMPT_COMMAND[@]}" "$__tb_after") ;;
+  *)
+    # Bash itself does this between the elements of an array.
+    if [ -n "${PROMPT_COMMAND-}" ]; then PROMPT_COMMAND=$__tb_restore$'\n'$PROMPT_COMMAND; fi
+    PROMPT_COMMAND=$'__tb_precmd\n'"${PROMPT_COMMAND-}"$'\n'"$__tb_after" ;;
 esac
+unset __tb_after __tb_restore __tb_stages __tb_ok __tb_i
 PS0="${PS0-}"'\033]133;C\007'
 # Vi mode leaves Alt+Backspace, which Ctrl+Backspace sends, unbound.
 case $(bind -m vi-insert -p 2>/dev/null) in

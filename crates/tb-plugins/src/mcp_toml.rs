@@ -1,6 +1,7 @@
 //! Servers kept as `[mcp_servers]` in a TOML file: Codex's, with its `codex mcp list`, and
 //! Grok's. One code reads and writes both; what differs is in [`Dialect`].
 
+use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::io;
@@ -10,7 +11,7 @@ use serde::Deserialize;
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, TableLike, Value, value};
 
 use crate::codex::{edit, implicit_table, parse_config, put_enabled};
-use crate::mcp::{Raw, Read, Saved, change, checked, listing, read};
+use crate::mcp::{Raw, Read, Saved, change, checked, listing, physical, read};
 use crate::process::{Call, run_with};
 use crate::{
     Cancel, Limits, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope, McpState,
@@ -178,16 +179,28 @@ fn entry(dialect: Dialect, name: &str, scope: McpScope, table: &dyn TableLike) -
     Saved::new(name, scope, dialect.on_off.then_some(enabled), raw)
 }
 
-/// Adds the file's servers. `None` when the file cannot be understood.
-fn take(
-    dialect: Dialect,
-    all: &mut Vec<Saved>,
-    scope: McpScope,
-    path: &Path,
-) -> Result<Option<()>, PluginError> {
+/// `over` laid on `under`, table by table, as Codex lays a project's file on the user's.
+fn join(under: &dyn TableLike, over: &dyn TableLike) -> Table {
+    let mut joined = Table::new();
+    for (key, item) in under.iter() {
+        joined.insert(key, item.clone());
+    }
+    for (key, item) in over.iter() {
+        let below = joined.get(key).and_then(Item::as_table_like);
+        let item = match below.zip(item.as_table_like()) {
+            Some((below, above)) => Item::Table(join(below, above)),
+            None => item.clone(),
+        };
+        joined.insert(key, item);
+    }
+    joined
+}
+
+/// The file's servers, each one a table. `None` when the file cannot be understood.
+fn servers_in(path: &Path) -> Result<Option<Table>, PluginError> {
     let text = match read(path) {
         Ok(Some(text)) => text,
-        Ok(None) => return Ok(Some(())),
+        Ok(None) => return Ok(Some(Table::new())),
         Err(e) if e.kind() == io::ErrorKind::InvalidData => return Ok(None),
         Err(e) => return Err(e.into()),
     };
@@ -195,19 +208,15 @@ fn take(
         return Ok(None);
     };
     let Some(servers) = document.get("mcp_servers") else {
-        return Ok(Some(()));
+        return Ok(Some(Table::new()));
     };
     let Some(servers) = servers.as_table_like() else {
         return Ok(None);
     };
-    for (name, item) in servers.iter() {
-        let table = item.as_table_like();
-        let Some(saved) = table.and_then(|t| entry(dialect, name, scope, t)) else {
-            return Ok(None);
-        };
-        all.push(saved);
-    }
-    Ok(Some(()))
+    let tables = servers
+        .iter()
+        .all(|(_, server)| server.as_table_like().is_some());
+    Ok(tables.then(|| join(&Table::new(), servers)))
 }
 
 fn strings(pairs: &[(String, String)]) -> Item {
@@ -375,22 +384,79 @@ fn parse_checks(text: &str) -> McpChecks {
 }
 
 impl Files<'_> {
-    /// The project's file. `None` with no folder, or when it is the user's own file.
-    fn project_config(&self) -> Option<PathBuf> {
-        let path = self.folder.as_ref()?.join(".codex").join("config.toml");
+    /// The project's file in `folder`. `None` when it is the user's own file.
+    fn config_in(&self, folder: &Path) -> Option<PathBuf> {
+        let path = folder.join(".codex").join("config.toml");
         let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_owned());
         (real(&path) != real(self.config)).then_some(path)
     }
 
+    /// The project's files that Codex reads in the view's folder: from the top of the git
+    /// checkout down to the folder, each one over those before.
+    fn project_configs(&self) -> Vec<PathBuf> {
+        let Some(folder) = self.folder.map(physical) else {
+            return Vec::new();
+        };
+        let top = folder.ancestors().position(|a| a.join(".git").exists());
+        let mut files: Vec<PathBuf> = folder
+            .ancestors()
+            .take(top.unwrap_or(0) + 1)
+            .filter_map(|above| self.config_in(above))
+            .collect();
+        files.reverse();
+        files
+    }
+
     fn saved(&self) -> Read {
+        let dialect = self.dialect;
+        let Some(user) = servers_in(self.config)? else {
+            return Ok(None);
+        };
         let mut all = Vec::new();
-        if take(self.dialect, &mut all, McpScope::User, self.config)?.is_none() {
-            return Ok(None);
+        for (name, server) in user.iter() {
+            let server = server.as_table_like();
+            let Some(saved) = server.and_then(|t| entry(dialect, name, McpScope::User, t)) else {
+                return Ok(None);
+            };
+            all.push(saved);
         }
-        if let Some(project) = self.project_config()
-            && take(self.dialect, &mut all, McpScope::Project, &project)?.is_none()
-        {
-            return Ok(None);
+        let mut project = Table::new();
+        // The nearest file that names each server.
+        let mut files = BTreeMap::new();
+        for file in self.project_configs() {
+            let Some(servers) = servers_in(&file)? else {
+                return Ok(None);
+            };
+            project = join(&project, &servers);
+            files.extend(
+                servers
+                    .iter()
+                    .map(|(name, _)| (name.to_owned(), file.clone())),
+            );
+        }
+        for (name, server) in project.iter() {
+            let Some(table) = server.as_table_like() else {
+                return Ok(None);
+            };
+            // A project may set only part of a server, such as `enabled = false`.
+            let part = !table.contains_key("command") && !table.contains_key("url");
+            let scope = McpScope::Project;
+            let saved = match user.get(name).and_then(Item::as_table_like) {
+                Some(base) if part => entry(dialect, name, scope, &join(base, table)),
+                // Nothing to lay it on: no server, and with no values in it no keys to hide either.
+                None if part
+                    && !table.contains_key("env")
+                    && !table.contains_key(dialect.headers) =>
+                {
+                    continue;
+                }
+                _ => entry(dialect, name, scope, table),
+            };
+            let Some(mut saved) = saved else {
+                return Ok(None);
+            };
+            saved.file = files.remove(name);
+            all.push(saved);
         }
         Ok(Some(all))
     }
@@ -406,9 +472,12 @@ impl Files<'_> {
     fn file_of(&self, scope: McpScope) -> Result<PathBuf, PluginError> {
         match scope {
             McpScope::User => Ok(self.config.to_owned()),
-            McpScope::Project => self.project_config().ok_or_else(|| {
-                PluginError::Failed("this folder has no project settings of its own".to_owned())
-            }),
+            McpScope::Project => self
+                .folder
+                .and_then(|folder| self.config_in(folder))
+                .ok_or_else(|| {
+                    PluginError::Failed("this folder has no project settings of its own".to_owned())
+                }),
             McpScope::Local => Err(PluginError::Unsupported(self.dialect.tool)),
         }
     }
@@ -432,8 +501,12 @@ impl Files<'_> {
             || self.saved(),
             &self.limits.cancel,
             action,
-            |scope, _| {
-                let file = self.file_of(scope)?;
+            |scope, found, _| {
+                // The file that has the server; a new one goes where `file_of` says.
+                let file = match found {
+                    Some(file) => file.to_owned(),
+                    None => self.file_of(scope)?,
+                };
                 if self.limits.cancel.stops() {
                     return Err(PluginError::Cancelled);
                 }
