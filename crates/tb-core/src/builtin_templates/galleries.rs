@@ -2,8 +2,8 @@
 //! and small ones take the same pictures, fewer or closer cut.
 //!
 //! A framed picture's rectangle counts the frame: the picture starts two columns and one row in, and
-//! is four columns and two rows smaller. Pictures do not scale with the window, so the wide sizes
-//! are narrow enough to stand as they are at 100 columns too.
+//! is four columns and two rows smaller. A window from 100 to 111 columns brings the places of the
+//! wide size closer together and leaves the pictures as large, so there are gaps to take that up.
 
 use crate::color::ColorRole;
 use crate::template::{
