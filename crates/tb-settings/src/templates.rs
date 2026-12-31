@@ -126,6 +126,9 @@ fn card(
                 if button(ui, true, "Duplicate").clicked() {
                     let change = Change::DuplicateTemplate(template.id.clone());
                     out.push(Request::Apply(change));
+                    // The filters may hide the copy. Its name is the store's to choose.
+                    let said = format!("A copy of {} added to yours.", template.name);
+                    page.say(said, false);
                 }
                 let rename = if renaming { "Done" } else { "Rename" };
                 if button(ui, own, rename).clicked() {

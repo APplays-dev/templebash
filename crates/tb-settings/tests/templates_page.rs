@@ -124,3 +124,14 @@ fn an_empty_result_offers_to_clear_the_filters() {
     let (_, labels) = page.click("Clear filters");
     assert!(labels.contains(&count()), "{labels:?}");
 }
+
+// Bug: the copy is hidden by the filter and nothing says that it was made.
+#[test]
+fn a_copy_that_the_filter_hides_is_still_told_of() {
+    let mut page = Page::new();
+    page.click("Built in");
+    let name = &builtin::templates()[0].name;
+    let (_, labels) = page.click(&format!("Duplicate {name}"));
+    let said = format!("A copy of {name} added to yours.");
+    assert!(labels.contains(&said), "{labels:?}");
+}
