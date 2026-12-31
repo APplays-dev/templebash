@@ -193,6 +193,8 @@ pub enum Field {
     NetReceived,
     #[serde(alias = "net_sent")]
     NetSent,
+    #[serde(alias = "disk_name")]
+    DiskName,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

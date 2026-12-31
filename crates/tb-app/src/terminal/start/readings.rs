@@ -85,6 +85,7 @@ pub(super) fn value(field: Field) -> Option<String> {
     match field {
         Field::CpuUse => cpu_times(&file("/proc/stat")?).map(|_| waiting(4)),
         Field::CpuTemp => cpu_temperature(),
+        Field::DiskName => disk_name(),
         Field::NetDown | Field::NetUp => net_bytes().map(|_| waiting(12)),
         Field::NetReceived => Some(total(net_bytes()?[0])),
         Field::NetSent => Some(total(net_bytes()?[1])),
@@ -247,6 +248,33 @@ fn card_bytes(table: &str, is_card: impl Fn(&str) -> bool) -> Option<[u64; 2]> {
         sum = Some([down + received, up + sent]);
     }
     sum
+}
+
+/// The model of the disk that holds `/`.
+fn disk_name() -> Option<String> {
+    let mounts = file("/proc/self/mounts")?;
+    let device = mounts.lines().rev().find_map(|line| {
+        let mut parts = line.split(' ');
+        let source = parts.next()?;
+        (parts.next()? == "/" && source.starts_with("/dev/")).then_some(source)
+    })?;
+    let device = fs::canonicalize(device).ok()?;
+    let block = Path::new("/sys/class/block").join(device.file_name()?);
+    let mut block = fs::canonicalize(block).ok()?;
+    // Encrypted and joined volumes stand on other devices. Bounded, though none names itself.
+    for _ in 0..8 {
+        let Some(under) = entries(block.join("slaves")).into_iter().next() else {
+            break;
+        };
+        block = fs::canonicalize(under).ok()?;
+    }
+    if block.join("partition").exists() {
+        block.pop();
+    }
+    // A memory card has a name where other disks have a model.
+    let read = |what: &str| fs::read_to_string(block.join("device").join(what)).ok();
+    let name = read("model").or_else(|| read("name"))?;
+    Some(name.trim().to_owned()).filter(|name| !name.is_empty())
 }
 
 /// The time the processors were busy and all their time, from the first line of `/proc/stat`.

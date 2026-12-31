@@ -73,6 +73,7 @@ fn sample_values() -> HashMap<Field, String> {
         (GpuTemp, "41 °C"),
         (Memory, "3.1 GiB / 16 GiB"),
         (Disk, "120 GiB / 512 GiB"),
+        (DiskName, "Sample SSD 512GB"),
         (NetDown, "1.2 MiB/s"),
         (NetUp, "80.0 KiB/s"),
         (NetReceived, "1.5 GiB"),
