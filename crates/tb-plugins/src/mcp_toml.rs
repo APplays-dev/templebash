@@ -11,7 +11,7 @@ use serde::Deserialize;
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, TableLike, Value, value};
 
 use crate::codex::{edit, implicit_table, parse_config, put_enabled};
-use crate::mcp::{Raw, Read, Saved, change, checked, listing, physical, read};
+use crate::mcp::{Raw, Read, Saved, change, checked, keys_of, listing, physical, read};
 use crate::process::{Call, run_with};
 use crate::{
     Cancel, Limits, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope, McpState,
@@ -408,6 +408,11 @@ impl Files<'_> {
     }
 
     fn saved(&self) -> Read {
+        self.read_all(&mut Vec::new())
+    }
+
+    /// The listed servers. `hide` gets the keys of the entries left out.
+    fn read_all(&self, hide: &mut Vec<String>) -> Read {
         let dialect = self.dialect;
         let Some(user) = servers_in(self.config)? else {
             return Ok(None);
@@ -443,11 +448,17 @@ impl Files<'_> {
             let scope = McpScope::Project;
             let saved = match user.get(name).and_then(Item::as_table_like) {
                 Some(base) if part => entry(dialect, name, scope, &join(base, table)),
-                // Nothing to lay it on: no server, and with no values in it no keys to hide either.
+                // Nothing to lay it on: no server. Its arguments can still be quoted in an error.
                 None if part
                     && !table.contains_key("env")
                     && !table.contains_key(dialect.headers) =>
                 {
+                    let args = table.get("args").and_then(Item::as_array);
+                    let args = args.into_iter().flat_map(Array::iter);
+                    let args: Vec<String> = args
+                        .filter_map(|arg| arg.as_str().map(str::to_owned))
+                        .collect();
+                    hide.extend(keys_of(&args, None, &[]));
                     continue;
                 }
                 _ => entry(dialect, name, scope, table),
@@ -576,10 +587,13 @@ impl McpAdapter for CodexMcp {
     }
 
     fn check(&self) -> Result<McpChecks, PluginError> {
-        checked(self.files().saved(), |keys| {
+        let mut hide = Vec::new();
+        let saved = self.files().read_all(&mut hide);
+        checked(saved, |keys| {
+            hide.extend_from_slice(keys);
             let call = Call {
                 folder: self.folder.as_deref(),
-                hide: keys,
+                hide: &hide,
                 private_output: true,
                 ..Call::default()
             };
