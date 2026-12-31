@@ -2,6 +2,7 @@
 //! scrolls away and can be selected. Splits and new tabs never call this.
 
 mod motion;
+mod refresh;
 #[cfg(test)]
 mod sized_tests;
 mod system;
@@ -9,7 +10,9 @@ mod system;
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(test)]
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 
 use tb_core::art::TextArt;
 use tb_core::color::{ColorRole, Rgb};
@@ -17,11 +20,13 @@ use tb_core::geom::{CELL_ADVANCE, GridSize};
 use tb_core::layout;
 use tb_core::settings::Settings;
 use tb_core::start::{self, Canvas, Cell, Screen, WIDE_REST, char_width};
-use tb_core::template::{Field, Fill, LineValue, Piece, PieceKind, SizeClass, Template};
+use tb_core::template::{Field, Fill, Piece, PieceKind, SizeClass, Template};
 use tb_core::theme::ThemeColors;
 use tb_term::Space;
 
 pub(super) use motion::Motion;
+use motion::{Shared, lock};
+pub(super) use refresh::Refresh;
 
 use super::{Session, Terminal};
 
@@ -70,7 +75,7 @@ impl Terminal {
             size,
             program,
             &mut self.start_values,
-            &self.start_motion.time,
+            &self.start_motion.shared,
         ));
         self.drawn_from(settings);
     }
@@ -79,7 +84,12 @@ impl Terminal {
     pub fn follow_start_screen(&mut self, settings: &Settings) {
         self.retheme_start_screen(settings);
         let look = Look::of(settings);
-        // Turned off, the one that is open stays as it is.
+        // Turned off, the one that is open stays as it is, and nothing is read for it.
+        if look.is_none() {
+            self.start_refresh.stop();
+        } else if look == self.start_look {
+            self.start_refresh.follow(settings);
+        }
         if look.is_none() || self.start_look.is_none() || look == self.start_look {
             return;
         }
@@ -96,7 +106,7 @@ impl Terminal {
                 size,
                 &self.start_program,
                 &mut self.start_values,
-                &self.start_motion.time,
+                &self.start_motion.shared,
             ));
         }
         self.drawn_from(settings);
@@ -156,7 +166,7 @@ impl Terminal {
                 size,
                 program,
                 &mut self.start_values,
-                &self.start_motion.time,
+                &self.start_motion.shared,
             ));
             self.drawn_from(settings);
         }
@@ -165,6 +175,7 @@ impl Terminal {
     /// Notes what the start screen on show was composed from.
     fn drawn_from(&mut self, settings: &Settings) {
         self.start_motion.follow(settings);
+        self.start_refresh.follow(settings);
         self.start_theme = settings.find_theme(&settings.theme).cloned();
         self.start_look = Look::of(settings);
         self.dirty = true;
@@ -185,15 +196,15 @@ fn composer(
 
 /// What the view opens with in a given space: nothing when the start screen is off. What the system
 /// said, or did not, is kept in `known`, so that another theme does not ask it again. Moving art
-/// shows the frame of `time`, in milliseconds, whenever it is composed.
+/// and values that change show what `shared` says whenever it is composed.
 fn composer_within(
     settings: &Settings,
     size: GridSize,
     program: &std::path::Path,
     known: &mut HashMap<Field, String>,
-    time: &Arc<AtomicU64>,
+    shared: &Arc<Shared>,
 ) -> impl FnMut(Space) -> Vec<u8> + Send + use<> {
-    let time = Arc::clone(time);
+    let shared = Arc::clone(shared);
     let template = settings.find_template(&settings.template);
     let theme = settings.find_theme(&settings.theme);
     let found = template.zip(theme).filter(|_| settings.start_screen);
@@ -204,14 +215,23 @@ fn composer_within(
     });
     let own_art = settings.own_art.clone();
     let cell_width = f32::from(settings.font_size) * CELL_ADVANCE;
+    // The values of the last layout, which a redraw where it stands keeps the rows of.
+    let mut laid = HashMap::new();
     move |Space { size, rows }| {
         let Some((template, theme, values)) = &mut shown else {
             return Vec::new();
         };
         values.insert(Field::TerminalSize, size_text(size));
-        let time_ms = time.load(Ordering::Relaxed);
+        let time_ms = shared.time.load(Ordering::Relaxed);
+        let mut now = values.clone();
+        let live = lock(&shared.live);
+        now.extend(live.iter().map(|(field, value)| (*field, value.clone())));
+        drop(live);
+        if !shared.in_place.load(Ordering::Relaxed) {
+            laid.clone_from(&now);
+        }
         let compose = |template: &Template| {
-            start::compose(&Screen {
+            let screen = Screen {
                 template,
                 columns: size.cols,
                 // It leaves room for the blank line and the prompt under it.
@@ -219,9 +239,10 @@ fn composer_within(
                 cell_width,
                 theme_art: &theme.art,
                 own_art: &own_art,
-                values,
+                values: &now,
                 time_ms,
-            })
+            };
+            start::compose_in_place(&screen, &laid)
         };
         let mut canvas = compose(template);
         // With the blank line under it, it would scroll away at the top.
@@ -294,21 +315,7 @@ fn values(
     known: &mut HashMap<Field, String>,
 ) -> HashMap<Field, String> {
     // Of every size: a new width may take another one, and the values are read only once.
-    let own = [&template.medium, &template.small];
-    let fields = template
-        .pieces
-        .iter()
-        .chain(own.into_iter().flatten().flat_map(|a| &a.pieces))
-        .filter_map(|p| match &p.kind {
-            PieceKind::Text(text) if p.visible => Some(&text.lines),
-            _ => None,
-        })
-        .flatten()
-        .filter_map(|l| match l.value {
-            LineValue::Field(field) => Some(field),
-            LineValue::Text(_) => None,
-        });
-    let mut values = recall(fields, known, |unasked| {
+    let mut values = recall(refresh::fields(template), known, |unasked| {
         system::read(unasked.into_iter(), shell)
     });
     values.insert(Field::App, env!("CARGO_PKG_VERSION").into());

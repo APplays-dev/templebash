@@ -84,7 +84,7 @@ fn user() -> Option<String> {
     variable(if cfg!(windows) { "USERNAME" } else { "USER" })
 }
 
-fn value(field: Field, shell: &Path) -> Option<String> {
+pub(super) fn value(field: Field, shell: &Path) -> Option<String> {
     let linux = cfg!(target_os = "linux");
     let mac = cfg!(target_os = "macos");
     let unix = cfg!(unix);

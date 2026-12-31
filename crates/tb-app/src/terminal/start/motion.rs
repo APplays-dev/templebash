@@ -1,17 +1,34 @@
 //! Moving art on the start screen: when its next frame is due, and playing it in the view that has it.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use tb_core::id::ViewId;
 use tb_core::settings::Settings;
 use tb_core::start;
+use tb_core::template::Field;
 
 use crate::terminal::{Session, Terminal};
 
+/// What the composer of the start screen is told between two layouts of it.
+#[derive(Default)]
+pub(super) struct Shared {
+    /// Milliseconds that the art has run.
+    pub(super) time: AtomicU64,
+    /// It is drawn again where it stands, so the layout it has stays.
+    pub(super) in_place: AtomicBool,
+    /// The newest of the values that change.
+    pub(super) live: Mutex<HashMap<Field, String>>,
+}
+
+pub(super) fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
+    value.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 pub struct Motion {
-    /// Milliseconds that the art has run, for the composer of the start screen.
-    pub(super) time: Arc<AtomicU64>,
+    pub(super) shared: Arc<Shared>,
     since: Instant,
     /// How long a frame shows. `None` when nothing on the start screen can move.
     every: Option<Duration>,
@@ -23,7 +40,7 @@ pub struct Motion {
 impl Default for Motion {
     fn default() -> Self {
         Self {
-            time: Arc::default(),
+            shared: Arc::default(),
             since: Instant::now(),
             every: None,
             on: false,
@@ -63,10 +80,24 @@ impl Terminal {
         }
         motion.due = None;
         let ran = now.saturating_duration_since(motion.since).as_millis() as u64;
-        motion.time.store(ran, Ordering::Relaxed);
+        motion.shared.time.store(ran, Ordering::Relaxed);
 
+        let playing = self.play_openings().is_some();
+        let every_ms = every.as_millis() as u64;
+        let next = Duration::from_millis((ran / every_ms + 1) * every_ms);
+        self.start_motion.due = playing.then(|| self.start_motion.since + next);
+        self.start_motion.due
+    }
+
+    /// Draws the start screen in sight again where it stands. Returns the view that has it: `None`
+    /// when no view of the tab in front shows it.
+    pub(super) fn play_openings(&mut self) -> Option<ViewId> {
         let views = self.tabs.views(self.tabs.panes.active_tab());
-        let mut playing = false;
+        let mut shown = None;
+        self.start_motion
+            .shared
+            .in_place
+            .store(true, Ordering::Relaxed);
         for id in views {
             // A plugin or MCP screen stands in front of the shell.
             if self.screen_of(id).is_some() {
@@ -77,14 +108,15 @@ impl Terminal {
                 .and_then(Session::view_mut)
                 .and_then(|view| view.play_opening())
             {
-                playing = true;
+                shown = Some(id);
                 self.dirty |= changed;
             }
         }
-        let every_ms = every.as_millis() as u64;
-        let next = Duration::from_millis((ran / every_ms + 1) * every_ms);
-        self.start_motion.due = playing.then(|| self.start_motion.since + next);
-        self.start_motion.due
+        self.start_motion
+            .shared
+            .in_place
+            .store(false, Ordering::Relaxed);
+        shown
     }
 }
 
