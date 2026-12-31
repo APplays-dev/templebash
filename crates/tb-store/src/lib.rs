@@ -34,7 +34,7 @@ const MAX_UNDO: usize = 80;
 /// Changes of one kind to one target closer together than this are one undo step.
 const MERGE_WITHIN: Duration = Duration::from_millis(800);
 
-/// Why `Store::open` started with defaults (BR-set-09).
+/// Why `Store::open` started with defaults, for everything (BR-set-09) or for what is in use.
 #[derive(Debug, thiserror::Error)]
 pub enum LoadProblem {
     #[error("the settings file is damaged and was kept as {}: {reason}", kept_as.display())]
@@ -46,6 +46,13 @@ pub enum LoadProblem {
     Newer { version: u32 },
     #[error("the settings file cannot be read")]
     Unreadable(#[source] io::Error),
+    /// The rest of the file is used, and the entry stays in it.
+    #[error("the {what} {name:?} in the settings file is not used: {reason}")]
+    NotUsed {
+        what: &'static str,
+        name: String,
+        reason: String,
+    },
 }
 
 /// A change that was not saved. The file is as before, and so are the settings,

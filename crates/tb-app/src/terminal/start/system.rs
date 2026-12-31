@@ -122,10 +122,10 @@ fn value(field: Field, shell: &Path) -> Option<String> {
             })
         }
         Field::Gpu if linux => output("lspci", &[])?.lines().find_map(|line| {
-            let (_, name) = line
-                .split_once("VGA compatible controller: ")
-                .or_else(|| line.split_once("3D controller: "))?;
-            Some(name.to_owned())
+            let (slot, name) = line
+                .split_once(" VGA compatible controller: ")
+                .or_else(|| line.split_once(" 3D controller: "))?;
+            Some(amd_model(slot).unwrap_or_else(|| short_gpu_name(name)))
         }),
         Field::Memory if linux => {
             let info = file("/proc/meminfo")?;
@@ -196,6 +196,54 @@ fn os_name() -> Option<String> {
     }
 }
 
+/// The exact model of an AMD card. `lspci` names every model that shares the chip.
+fn amd_model(slot: &str) -> Option<String> {
+    // `lspci` leaves the domain out when there is only one.
+    let domain = if slot.matches(':').count() == 1 {
+        "0000:"
+    } else {
+        ""
+    };
+    let id = |name: &str| file(&format!("/sys/bus/pci/devices/{domain}{slot}/{name}"));
+    if id("vendor")? != "0x1002" {
+        return None;
+    }
+    let table = file("/usr/share/libdrm/amdgpu.ids")?;
+    model_in(&table, &id("device")?, &id("revision")?)
+}
+
+/// Looks a card up in the table of libdrm: `73DF,\tC1,\tAMD Radeon RX 6700 XT`.
+fn model_in(table: &str, device: &str, revision: &str) -> Option<String> {
+    let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim_start_matches("0x"));
+    table.lines().find_map(|line| {
+        let mut parts = line.splitn(3, ',');
+        let found = same(parts.next()?, device) && same(parts.next()?, revision);
+        found.then(|| parts.next().map(|name| name.trim().to_owned()))?
+    })
+}
+
+/// `NVIDIA GeForce RTX 3070` for `NVIDIA Corporation GA104 [GeForce RTX 3070] (rev a1)`.
+fn short_gpu_name(name: &str) -> String {
+    let name = name.split(" (rev ").next().unwrap_or(name);
+    let makers = [
+        ("Advanced Micro Devices, Inc. [AMD/ATI] ", "AMD"),
+        ("NVIDIA Corporation ", "NVIDIA"),
+        ("Intel Corporation ", "Intel"),
+    ];
+    let known = makers
+        .iter()
+        .find_map(|(long, short)| Some((*short, name.strip_prefix(long)?)));
+    let Some((maker, chip)) = known else {
+        return name.to_owned();
+    };
+    // The name it is sold under is in brackets after that of the chip.
+    let sold_as = chip
+        .strip_suffix(']')
+        .and_then(|c| c.rsplit_once('['))
+        .map_or(chip, |(_, sold_as)| sold_as);
+    format!("{maker} {sold_as}")
+}
+
 fn cpu_name() -> Option<String> {
     if cfg!(target_os = "linux") {
         let info = file("/proc/cpuinfo")?;
@@ -254,6 +302,41 @@ fn duration(seconds: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Bug: the reading was the whole `lspci` text, which filled three lines (issue 208).
+    #[test]
+    fn a_gpu_has_a_short_name() {
+        for (long, short) in [
+            (
+                "Advanced Micro Devices, Inc. [AMD/ATI] Navi 22 [Radeon RX 6700/6700 XT] (rev c1)",
+                "AMD Radeon RX 6700/6700 XT",
+            ),
+            (
+                "NVIDIA Corporation GA104 [GeForce RTX 3070] (rev a1)",
+                "NVIDIA GeForce RTX 3070",
+            ),
+            (
+                "Intel Corporation Alder Lake-P Integrated Graphics Controller (rev 0c)",
+                "Intel Alder Lake-P Integrated Graphics Controller",
+            ),
+            (
+                "Red Hat, Inc. Virtio 1.0 GPU (rev 01)",
+                "Red Hat, Inc. Virtio 1.0 GPU",
+            ),
+        ] {
+            assert_eq!(short_gpu_name(long), short);
+        }
+    }
+
+    /// Bug: the reading did not say which of the models with the same chip the card is.
+    #[test]
+    fn an_amd_card_is_named_by_its_revision() {
+        let table =
+            "# List\n1.0.0\n73DF,\tC0,\tAMD Radeon RX 6750 XT\n73DF,\tC1,\tAMD Radeon RX 6700 XT\n";
+        let name = model_in(table, "0x73df", "0xc1");
+        assert_eq!(name.as_deref(), Some("AMD Radeon RX 6700 XT"));
+        assert_eq!(model_in(table, "0x73df", "0xff"), None);
+    }
 
     /// Bug: a slow command, such as `lspci`, holds the window back.
     #[test]

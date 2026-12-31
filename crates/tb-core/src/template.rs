@@ -169,10 +169,13 @@ pub enum Field {
     Uptime,
     Load,
     Processes,
+    #[serde(alias = "terminal_size")]
     TerminalSize,
+    #[serde(alias = "theme_name")]
     ThemeName,
     Date,
     Tip,
+    #[serde(alias = "color_dots")]
     ColorDots,
 }
 

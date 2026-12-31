@@ -2,6 +2,15 @@
 
 0.4.0 is the first version you can download. Versions 0.1.0 to 0.3.0 are steps on the way to it and were not released.
 
+## Unreleased
+
+### Fixed
+
+- The GPU on the start screen has a short name on Linux, such as `AMD Radeon RX 6700 XT`, not the whole line of `lspci`.
+- A start screen written by hand may name its live values `terminal_size`, `theme_name` and `color_dots`, with the underscore.
+- When the start screen or theme you chose has a name in it that templebash does not know, a message says which one. Before, the default showed without a word.
+- `templebash.log` also records problems with the settings file, not only a failed start.
+
 ## 1.0.0-beta.3 (beta)
 
 ### Added

@@ -169,7 +169,7 @@ While the start screen is still in view, a change to its template, text boxes or
 | macOS | `~/Library/Application Support/templebash/` |
 | Windows | `%APPDATA%\templebash\` |
 
-`templebash.log` holds the reason for the last failed start.
+`templebash.log` holds the reason for the last failed start, or the last problem with `settings.json`, such as a start screen of yours with a name in it that templebash does not know. There is no such file until something goes wrong.
 
 **Settings**, **Window** picks the default shell: the system's, one found on this computer (on Windows that includes WSL distributions), or a program by its path. New tabs, splits and windows use it. Views already open keep theirs.
 

@@ -13,6 +13,7 @@ use tb_core::settings::{ListStyle, Settings, ShellChoice};
 use tb_core::template::{LineStyle, Template};
 use tb_core::theme::{CursorShape, Theme};
 
+use crate::LoadProblem;
 use crate::file::ORIGINALS;
 
 #[derive(Default)]
@@ -24,6 +25,8 @@ pub(crate) struct Kept {
     /// Own themes whose template is a skipped one: the theme's id and the template's. The settings
     /// give them the stand-in, as for any template that is not there.
     theme_templates: Vec<(Value, Value)>,
+    /// The theme or start screen in use, when it is one of the skipped entries.
+    pub(crate) problem: Option<LoadProblem>,
 }
 
 impl Kept {
@@ -60,8 +63,10 @@ impl Kept {
         }
         // What is in use may be one of the skipped entries.
         for (list, at) in [("own_themes", "/theme"), ("own_templates", "/template")] {
-            let ids = kept.ids(list);
-            if file.pointer(at).is_some_and(|id| ids.contains(id)) {
+            let used = file.pointer(at).and_then(|id| kept.entry(list, id));
+            if let Some(entry) = used {
+                let problem = not_used(list, entry);
+                kept.problem = kept.problem.take().or(problem);
                 kept.replace(file, at);
             }
         }
@@ -133,22 +138,46 @@ impl Kept {
         }
     }
 
+    fn entry(&self, key: &str, id: &Value) -> Option<&Value> {
+        let mut of_list = self.entries.iter().filter(|(k, _)| *k == key);
+        of_list.find_map(|(_, entry)| (entry["id"] == *id).then_some(entry))
+    }
+
     fn ids(&self, key: &str) -> Vec<Value> {
         let of_list = self.entries.iter().filter(|(k, _)| *k == key);
         of_list.map(|(_, entry)| entry["id"].clone()).collect()
     }
 }
 
-/// True when `value` fails to read only because of a name this version does not know.
-fn is_newer<T: DeserializeOwned>(value: &Value) -> bool {
-    T::deserialize(value).is_err_and(|error| {
-        let message = error.to_string();
-        [
-            "unknown variant",
-            "unknown field",
-            "unrecognized named flag",
-        ]
-        .iter()
-        .any(|start| message.starts_with(start))
+/// Says which name keeps the entry in use out. It may be a newer version's, or a typing mistake.
+fn not_used(list: &str, entry: &Value) -> Option<LoadProblem> {
+    let (what, reason) = if list == "own_themes" {
+        ("theme", unknown_name::<Theme>(entry)?)
+    } else {
+        ("start screen", unknown_name::<Template>(entry)?)
+    };
+    // The names it could have been are too long for a notice.
+    let reason = reason.split(", ").next().unwrap_or_default();
+    Some(LoadProblem::NotUsed {
+        what,
+        name: entry["name"].as_str().unwrap_or_default().to_owned(),
+        reason: reason.chars().filter(|c| !c.is_control()).collect(),
     })
+}
+
+fn is_newer<T: DeserializeOwned>(value: &Value) -> bool {
+    unknown_name::<T>(value).is_some()
+}
+
+/// The error, when `value` fails to read only because of a name this version does not know.
+fn unknown_name<T: DeserializeOwned>(value: &Value) -> Option<String> {
+    let message = T::deserialize(value).err()?.to_string();
+    [
+        "unknown variant",
+        "unknown field",
+        "unrecognized named flag",
+    ]
+    .iter()
+    .any(|start| message.starts_with(start))
+    .then_some(message)
 }

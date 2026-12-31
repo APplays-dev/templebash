@@ -1,7 +1,7 @@
 # Known limits of 1.0.0-beta.3
 
 - The files are unsigned, so Windows and macOS warn you.
-- Windows and macOS have not been tried by hand. Only the automatic tests run there.
+- Windows has not been tried by hand yet. Only the automatic tests run there. Linux and macOS have been tried.
 - The `/plugins`, `/mcp`, `/skills` and setup screens have not been tried by hand on any system yet.
 - `/plugins`, `/mcp`, `/skills` and the first setup can open up to about five seconds late when your shell is slow to start, without a message.
 - On a Mac, characters outside ASCII that Option makes, such as `€` on a German keyboard, still cannot be typed at the prompt. The fields of `/plugins`, `/mcp` and `/skills` still drop `@ [ ] { } | \` made with Option.
