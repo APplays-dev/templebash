@@ -205,17 +205,19 @@ impl View {
         self.opening.as_ref().is_some_and(|o| !o.ran && !o.lost)
     }
 
-    /// Draws another block in place of the one the view opened with, at once. Does nothing once a
-    /// command has run, and never on Windows.
+    /// Draws another block in place of the one the view opened with: at once, by the rules of a new
+    /// size once a command has run. One that is out of view is not touched, and a clear that puts
+    /// it back draws the new one. Never on Windows.
     pub fn reopen_with(&mut self, compose: impl FnMut(Space) -> Vec<u8> + Send + 'static) {
-        if cfg!(windows) || !self.has_opening() {
+        if cfg!(windows) {
             return;
         }
-        if let Some(opening) = &mut self.opening {
-            opening.compose = Box::new(compose);
-            opening.recolored.clear();
-            opening.owed = true;
-        }
+        let Some(opening) = &mut self.opening else {
+            return;
+        };
+        opening.compose = Box::new(compose);
+        opening.recolored.clear();
+        opening.owed = true;
         if let Some(rows) = self.find_opening() {
             self.lay_opening(rows, Reason::Reopened);
         }
@@ -410,7 +412,7 @@ impl View {
         }
         let mut block = render(&(opening.compose)(space), size);
         // One row stays, so that the block can come back when there is room for it again.
-        if free && block.is_empty() && rows > 0 && reason != Reason::Reopened {
+        if free && block.is_empty() && rows > 0 && (reason != Reason::Reopened || opening.ran) {
             block.push(Row::new(usize::from(size.cols)));
         }
         if !free {
