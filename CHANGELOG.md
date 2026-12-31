@@ -9,6 +9,7 @@
 - Fireworks, a picture that moves: rockets burst over a city with homes and a park, with drones in the sky.
 - New Year, a picture that moves: drones write 2027 over homes and a park, under the words MAKE. BREAK. SHIP.
 - A New Year template, first in the list, with that picture on top and boxes about this computer and the day below. There are 28 templates now.
+- On Linux, text boxes can show processor and graphics use and temperature, network speed and totals, and the name of the disk. A value that your computer does not report is left out.
 
 ### Fixed
 
