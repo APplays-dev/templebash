@@ -31,3 +31,5 @@
 - What zsh or PowerShell suggests in gray stands in for templebash's gray text; the list still shows.
 - In bash 4.4 and 5.0, or with bracketed paste turned off, an idle shell can still count as busy after `exec bash` or `source ~/.bashrc`, so templebash asks before it closes the view.
 - In bash, a function that waits at `read -e` counts as an idle shell, so the view can close without asking.
+- A bash DEBUG trap that you set after the shell has started can also run for templebash's own commands at the prompt.
+- A bash prompt that shows the status of each part of a pipe gets only one value for a pipe of more than eight parts.
