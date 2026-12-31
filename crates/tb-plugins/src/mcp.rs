@@ -233,6 +233,8 @@ pub(crate) struct Raw {
 pub(crate) struct Saved {
     pub server: McpServer,
     pub keys: Vec<String>,
+    /// The project's file that has it, which need not be in the view's folder.
+    pub file: Option<PathBuf>,
 }
 
 impl Saved {
@@ -266,8 +268,16 @@ impl Saved {
                 enabled,
             },
             keys,
+            file: None,
         })
     }
+}
+
+/// The folder as an agent started in it sees it: where its links lead.
+pub(crate) fn physical(folder: &Path) -> PathBuf {
+    // On Windows this would give a `\\?\` path.
+    let real = cfg!(unix).then(|| folder.canonicalize().ok()).flatten();
+    real.unwrap_or_else(|| folder.to_owned())
 }
 
 /// Every text in a server that can be a key, whole and in the parts a tool might quote.
@@ -444,12 +454,13 @@ fn refuse(new: &NewMcpServer) -> Result<(), PluginError> {
 }
 
 /// Checks the action against the saved files, performs it, and reads them again to confirm it.
-/// `perform` gets the scope the change is made in, and the keys to keep out of its errors.
+/// `perform` gets the scope the change is made in, the project's file that has the server, and
+/// the keys to keep out of its errors.
 pub(crate) fn change(
     read: impl Fn() -> Read,
     cancel: &Cancel,
     action: &McpAction,
-    perform: impl FnOnce(McpScope, &[String]) -> Result<(), PluginError>,
+    perform: impl FnOnce(McpScope, Option<&Path>, &[String]) -> Result<(), PluginError>,
 ) -> Result<(), PluginError> {
     let all = || {
         read()?.ok_or_else(|| {
@@ -461,7 +472,7 @@ pub(crate) fn change(
     let find = |all: &[Saved], name: &str, scope: McpScope| {
         all.iter()
             .find(|s| s.server.name == name && s.server.scope == scope)
-            .map(|s| s.server.enabled)
+            .map(|s| (s.server.enabled, s.file.clone()))
     };
 
     if let McpAction::Add(new) = action {
@@ -483,7 +494,8 @@ pub(crate) fn change(
             (name, scope)
         }
     };
-    let there = find(&before, name, scope).is_some();
+    let found = find(&before, name, scope);
+    let there = found.is_some();
     if matches!(action, McpAction::Add(_)) {
         if there {
             return Err(PluginError::Failed(format!("{name} is already there")));
@@ -492,6 +504,7 @@ pub(crate) fn change(
         return Err(PluginError::Failed(format!("{name} is not a server here")));
     }
 
+    let file = found.and_then(|(_, file)| file);
     let mut keys: Vec<String> = before.into_iter().flat_map(|s| s.keys).collect();
     if let McpAction::Add(new) = action {
         keys.extend(match &new.target {
@@ -501,16 +514,17 @@ pub(crate) fn change(
             } => keys_of(&[], Some(address), headers),
         });
     }
-    perform(scope, &keys)?;
+    perform(scope, file.as_deref(), &keys)?;
 
     // The change is made: a Cancel from here on must not keep it from being confirmed.
     let _held = cancel.hold();
     let after = find(&all()?, name, scope);
     let confirmed = match action {
         McpAction::Add(_) => after.is_some(),
-        McpAction::Remove { .. } => after.is_none(),
-        McpAction::Enable(_) => after == Some(Some(true)),
-        McpAction::Disable(_) => after == Some(Some(false)),
+        // Gone, or the same name in a file further up has come to light.
+        McpAction::Remove { .. } => after.is_none_or(|(_, now)| now != file),
+        McpAction::Enable(_) => after.is_some_and(|(on, _)| on == Some(true)),
+        McpAction::Disable(_) => after.is_some_and(|(on, _)| on == Some(false)),
     };
     if confirmed {
         Ok(())

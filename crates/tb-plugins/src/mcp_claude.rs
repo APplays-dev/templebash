@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::mcp::{Raw, Read, Saved, change, checked, listing, read};
+use crate::mcp::{Raw, Read, Saved, change, checked, listing, physical, read};
 use crate::process::{Call, run_with};
 use crate::{
     Cancel, Limits, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope, McpState,
@@ -95,9 +95,15 @@ fn project_keys(folder: &Path) -> Vec<String> {
     keys
 }
 
-/// Adds the server, unless its name is already listed for this scope. `None` when it cannot be
-/// understood.
-fn take(all: &mut Vec<Saved>, scope: McpScope, name: &str, server: Value) -> Option<()> {
+/// Adds the server, unless its name is already listed for this scope. `file` is the project's
+/// file it is in. `None` when it cannot be understood.
+fn take(
+    all: &mut Vec<Saved>,
+    scope: McpScope,
+    name: &str,
+    server: Value,
+    file: Option<&Path>,
+) -> Option<()> {
     if all
         .iter()
         .any(|s| s.server.scope == scope && s.server.name == name)
@@ -112,7 +118,9 @@ fn take(all: &mut Vec<Saved>, scope: McpScope, name: &str, server: Value) -> Opt
         values: entry.env.into_iter().chain(entry.headers).collect(),
         names: Vec::new(),
     };
-    all.push(Saved::new(name, scope, None, raw)?);
+    let mut saved = Saved::new(name, scope, None, raw)?;
+    saved.file = file.map(Path::to_owned);
+    all.push(saved);
     Some(())
 }
 
@@ -177,7 +185,7 @@ impl ClaudeMcp {
         };
         let mut all = Vec::new();
         for (name, server) in file.servers {
-            if take(&mut all, McpScope::User, &name, server).is_none() {
+            if take(&mut all, McpScope::User, &name, server, None).is_none() {
                 return Ok(None);
             }
         }
@@ -187,15 +195,20 @@ impl ClaudeMcp {
                 let project = project.and_then(|p| serde_json::from_value::<Project>(p).ok());
                 for (name, server) in project.into_iter().flat_map(|p| p.servers) {
                     // One that cannot be understood is left out, and the others are listed.
-                    take(&mut all, McpScope::Local, &name, server);
+                    take(&mut all, McpScope::Local, &name, server, None);
                 }
             }
-            let Some(shared) = parse(&folder.join(".mcp.json"))? else {
-                return Ok(None);
-            };
-            for (name, server) in shared.servers {
-                // Left out like a local one, as Claude Code does.
-                take(&mut all, McpScope::Project, &name, server);
+            // Claude Code reads the `.mcp.json` of the folder and of each one above it, and the
+            // nearest has the last word.
+            for above in physical(folder).ancestors() {
+                let file = above.join(".mcp.json");
+                let Some(shared) = parse(&file)? else {
+                    return Ok(None);
+                };
+                for (name, server) in shared.servers {
+                    // Left out like a local one, as Claude Code does.
+                    take(&mut all, McpScope::Project, &name, server, Some(&file));
+                }
             }
         }
         Ok(Some(all))
@@ -261,7 +274,7 @@ impl McpAdapter for ClaudeMcp {
             || self.saved(),
             &self.limits.cancel,
             action,
-            |scope, keys| {
+            |scope, file, keys| {
                 let word = scope.as_str();
                 let (args, input) = match action {
                     McpAction::Add(new) => (
@@ -280,8 +293,13 @@ impl McpAdapter for ClaudeMcp {
                         return Err(PluginError::Unsupported(Tool::Claude));
                     }
                 };
+                // `claude mcp remove` changes only the file of the folder it is run in.
+                let folder = match file.and_then(Path::parent) {
+                    Some(folder) => Some(folder),
+                    None => self.folder_of(scope)?,
+                };
                 let call = Call {
-                    folder: self.folder_of(scope)?,
+                    folder,
                     input,
                     hide: keys,
                     ..Call::default()
