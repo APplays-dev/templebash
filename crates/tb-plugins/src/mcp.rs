@@ -337,9 +337,14 @@ pub(crate) fn keys_of(
 }
 
 /// A server's program as it can be shown. A whole line, or a variable, written where the program
-/// goes can hold a key, so nothing after its first space or `=` is shown (BR-mcp-06).
+/// goes can hold a key, so nothing after its first space or `=` is shown (BR-mcp-06), unless all
+/// of it is the path of a file on this computer.
 pub fn shown_program(program: &str) -> String {
     let after = |c: char| c.is_whitespace() || c == '=';
+    let whole = Path::new(program.trim());
+    if whole.is_absolute() && whole.is_file() {
+        return program.trim().to_owned();
+    }
     match program.trim().split_inclusive(after).next() {
         Some(first) if first.ends_with(after) => format!("{first}…"),
         first => first.unwrap_or_default().to_owned(),
