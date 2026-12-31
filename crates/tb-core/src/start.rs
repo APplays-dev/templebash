@@ -647,7 +647,9 @@ fn text_box(
         let count = lines.len();
         let mut now = now.as_ref().map(|now| wrap(now, wide).into_iter());
         for (i, line) in lines.into_iter().enumerate() {
-            let label = beside.then(|| if i == 0 { cut(label, labels) } else { "" });
+            // A label that is cut leaves the last cell of its column free (BH-start-47).
+            let shown = cut(label, labels.saturating_sub(1));
+            let label = beside.then(|| if i == 0 { shown } else { "" });
             let length = indent + line.iter().map(|r| width(&r.0)).sum::<u16>();
             let now = now.as_mut().map(|now| {
                 let line = now.next().unwrap_or_default();
