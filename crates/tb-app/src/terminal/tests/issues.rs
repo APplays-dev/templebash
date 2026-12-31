@@ -100,3 +100,56 @@ fn tab_puts_the_list_away_until_a_letter_is_typed() {
     type_text(&mut window, "g");
     window.wait("the list again", |w| !listed(w).is_empty());
 }
+
+/// Types `/clo` and Enter into what the shell reads: nothing of the menu may act. The next prompt
+/// has its menu again.
+fn search_keeps_the_slash_and_enter(window: &mut Window) {
+    type_text(window, "/clo");
+    window.shows("/clo");
+    assert!(
+        window.terminal.command_menu().is_none(),
+        "{}",
+        window.screen()
+    );
+    window.press(Key::Enter, Modifiers::empty(), Some("\r"));
+    settle(window);
+    assert!(window.effects.is_empty(), "{:?}", window.effects);
+
+    window.press(Key::Char('c'), Modifiers::CTRL, Some("\u{3}"));
+    settle(window);
+    at_prompt(window);
+    type_text(window, "/");
+    assert!(
+        window.terminal.command_menu().is_some(),
+        "{}",
+        window.screen()
+    );
+}
+
+// Bug: `/` typed into zsh's history search opens the command menu, and Enter closes the view
+// (#115).
+#[test]
+fn zsh_history_search_keeps_a_slash_and_enter() {
+    let zsh = ["/bin/zsh", "/usr/bin/zsh"];
+    let Some(zsh) = zsh.into_iter().find(|p| std::path::Path::new(p).is_file()) else {
+        return;
+    };
+    let home = Home::new("");
+    fs::write(home.0.join(".zshrc"), "PS1='$ '\nbindkey -e\n").unwrap();
+    let mut window = window(zsh, &home);
+    window.press(Key::Char('r'), Modifiers::CTRL, Some("\u{12}"));
+    window.shows("bck-i-search");
+    search_keeps_the_slash_and_enter(&mut window);
+}
+
+// Bug: the same when `/` in vi mode searches the history, with the mode shown in the prompt (#115).
+#[test]
+fn vi_mode_history_search_keeps_a_slash_and_enter() {
+    let home = Home::new("");
+    let rc = "PS1='$ '\nset -o vi\nbind 'set show-mode-in-prompt on'\n";
+    fs::write(home.0.join(".bashrc"), rc).unwrap();
+    let mut window = window("/bin/bash", &home);
+    window.press(Key::Escape, Modifiers::empty(), Some("\u{1b}"));
+    window.shows("(cmd)");
+    search_keeps_the_slash_and_enter(&mut window);
+}
