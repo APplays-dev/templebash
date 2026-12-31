@@ -17,6 +17,7 @@
 - When the start screen or theme you chose has a name in it that templebash does not know, a message says which one. Before, the default showed without a word.
 - `templebash.log` also records problems with the settings file, not only a failed start.
 - zsh with a theme that rebuilds the prompt, such as powerlevel10k, keeps the `/` menu, suggestions and the start screen on `clear` after the first command (#191).
+- After `source ~/.bashrc` or `exec bash`, an idle bash is no longer taken to be running a command, so closing the view does not ask (#141).
 
 ## 1.0.0-beta.3 (beta)
 
