@@ -40,11 +40,28 @@ art/
 | `technique` | main method: `ascii-shading`, `braille`, `block-shading` or `line-drawing`. `techniques` lists every method used, the main one first |
 | `bg` | the background the piece was tuned for: `dark`, `light` or `any`. Tone-shaded pieces read inverted on the wrong one, so the app offers a piece first in its own theme |
 | `columns`, `rows` | the grid. Every entry of `lines` has exactly `columns` cells, and there are exactly `rows` of them |
-| `fallback` | id of a smaller piece to use when the window is narrower than `columns` (or too short for `rows`). Full pieces fall back to a large or small one, large to a smaller one, small has `null` |
+| `fallback` | id of a narrower piece to use when the window is narrower than `columns` (or too short for `rows`). Full pieces fall back to a large or small one, large to a small one or to a narrower large one, small has `null` |
 | `lines` | the characters, one string per row |
 | `roles` | same shape as `lines`: one role character per cell |
 | `frame_ms` | only in a moving piece: how long each frame shows, in milliseconds |
-| `frames` | only in a moving piece: the frames after the first, each with its own `lines` and `roles` of the piece's size. They repeat without end, so the last must lead into the first |
+| `frames` | only in a moving piece: the frames after the first. They repeat without end, so the last must lead into the first. A frame is whole (its own `lines` and `roles` of the piece's size) or packed, see below |
+
+### Packed frames
+
+A long piece stores each frame after the first as only the rows that changed from the frame before it:
+
+```json
+"frames": [
+  {"changed": [[12, "line of 104 cells", "roles of 104 cells"], [13, "...", "..."]]},
+  {"lines": ["...", "..."], "roles": ["...", "..."]}
+]
+```
+
+`changed` lists `[row, line, roles]` with the rows in ascending order; every other row is as in the frame before
+(the first frame is `lines` and `roles` of the piece). A frame can also be whole, so one piece may mix both.
+Register a piece with `live(..., packed=True)` and `build.py` writes it this way; without it the frames are whole,
+which is how the older pieces are stored. `tools/frames.py` packs and unpacks, `validate.py` checks both forms and the
+app expands them when it loads the library. Use it for any piece of more than a few dozen frames.
 
 ### Characters
 
@@ -77,7 +94,8 @@ the ten. Pieces for the Midnight theme avoid `b` and `c` (Midnight is neutral bl
 ### Fallbacks
 
 When the pane is narrower than `columns`, load `fallback` instead, and repeat while it is still too wide.
-A full piece falls back to a large or small piece of the same subject where one exists. There is no
+A full piece falls back to a large or small piece of the same subject where one exists. A large piece may fall back
+to a narrower large one (the pickup on Mars does), but a full one never to a full one. There is no
 scaling: a piece is always shown at its own size, left aligned or centred as the start-screen layout says.
 
 ## Masters
@@ -104,6 +122,11 @@ out. A master has more detail than the smaller drawings; it is not one of them b
    `0 errors`.
 5. Look at it in the theme font: `node tools/sheet.mjs /tmp/sheet.png own <theme>` (needs the installed
    Playwright and JetBrains Mono). Redraw anything that does not read at once; drop it if it still does not.
+
+Scene modules by kind: `scenes_live.py` and `scenes_live_more.py` (moving scenes), `scenes_lettering.py` and
+`scenes_scenes.py` (ten animated lettering and scene subjects in a large and a small size each), `scenes_windmill.py`,
+`scenes_liftoff.py` (with the NIGHT SHIFT headline) and `scenes_temple.py` (drawn cell by cell with `gridkit.py`),
+`scenes_panorama.py` (the cabin at night, three sizes) and `scenes_truck.py` (the pickup on the Mars base, two sizes).
 
 A piece can also be written by hand as long as it passes `validate.py`: put the JSON in `pieces/` and add
 its line to `index.json`. `build.py` overwrites both, so hand-made pieces belong in a scene module as a
