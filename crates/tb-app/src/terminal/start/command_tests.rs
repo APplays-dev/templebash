@@ -1,6 +1,8 @@
 #[cfg(unix)]
 use std::path::PathBuf;
 #[cfg(unix)]
+use std::sync::mpsc::Receiver;
+#[cfg(unix)]
 use std::{env, fs, process};
 
 #[cfg(unix)]
@@ -110,4 +112,61 @@ fn endless_output_ends_once_enough_is_read() {
 #[test]
 fn a_failed_command_has_no_value() {
     assert_eq!(timed("echo half; exit 1").0, None);
+}
+
+/// Starts `text` as if at `now`, and says when its value is there.
+#[cfg(unix)]
+fn start(commands: &mut Commands, text: &str, now: Instant) -> Receiver<()> {
+    let (wake, woken) = mpsc::channel();
+    commands.start(&allowed(text), now, move || {
+        let _ = wake.send(());
+    });
+    woken
+}
+
+/// Bug: a command runs again at every reading, or twice side by side when it is slow.
+#[cfg(unix)]
+#[test]
+fn a_command_runs_once_in_thirty_seconds_and_never_twice_at_once() {
+    let file = scratch("often");
+    let text = format!("echo . >> '{}'; sleep 0.3; echo hi", file.display());
+    let (mut commands, now) = (Commands::default(), Instant::now());
+    let first = start(&mut commands, &text, now);
+    let beside = start(&mut commands, &text, now + EVERY);
+    first.recv_timeout(LIMIT).unwrap();
+    assert!(beside.recv().is_err(), "ran while it ran");
+    assert_eq!(commands.ended(), [(text.clone(), Some("hi".to_owned()))]);
+
+    let early = start(&mut commands, &text, now + EVERY - TICK);
+    assert!(early.recv().is_err(), "ran again too soon");
+    let due = start(&mut commands, &text, now + EVERY);
+    due.recv_timeout(LIMIT).unwrap();
+    let runs = fs::read_to_string(&file).unwrap();
+    fs::remove_file(&file).unwrap();
+    assert_eq!(runs.lines().count(), 2);
+}
+
+/// Bug: a command runs on after its view is closed or the program ends.
+#[cfg(unix)]
+#[test]
+fn dropping_the_commands_stops_one_that_runs() {
+    let file = scratch("dropped");
+    let text = format!("sleep 30 & echo $! > '{}'; wait", file.display());
+    let mut commands = Commands::default();
+    let woken = start(&mut commands, &text, Instant::now());
+    let until = Instant::now() + LIMIT / 2;
+    let pid = loop {
+        let written = fs::read_to_string(&file).unwrap_or_default();
+        if written.ends_with('\n') {
+            break written;
+        }
+        assert!(Instant::now() < until, "not started");
+        thread::sleep(TICK);
+    };
+    let started = Instant::now();
+    drop(commands);
+    assert!(started.elapsed() < LIMIT / 2, "waited for the command");
+    fs::remove_file(&file).unwrap();
+    assert!(gone(&pid));
+    assert!(woken.recv().is_err());
 }
