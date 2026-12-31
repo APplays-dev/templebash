@@ -76,6 +76,10 @@ Search by words from the name, the note or a picture in the template. You can al
 - **Style:** minimal, cards, filled or big art.
 - **Motion:** moving or still.
 
+<p align="center">
+  <img src="images/templates.png" width="800" alt="The Templates page of Settings: a search field, filters for kind, style and motion, a count of 27 templates and cards for Departures and Launch pad, each with a preview, a note and its buttons">
+</p>
+
 ## Text boxes
 
 **Settings**, **Text** has 15 ready-made text boxes, among them a system card, a Git cheat sheet, a to-do list and a name plate. Search them by words, or filter them by kind: system, time, commands, personal or decorative.
