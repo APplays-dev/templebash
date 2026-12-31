@@ -39,12 +39,33 @@ const KINDS: [(Option<Kind>, &str); 3] = [
     (Some(Kind::Yours), "Yours"),
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Motion {
+    Moving,
+    Still,
+}
+
+impl Motion {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Moving => "Moving",
+            Self::Still => "Still",
+        }
+    }
+}
+
+const MOTIONS: [(Option<Motion>, &str); 3] = [
+    (None, "All motion"),
+    (Some(Motion::Moving), "Moving"),
+    (Some(Motion::Still), "Still"),
+];
+
 /// Read from the template itself: the wide size for the style, every size for the motion.
 #[derive(Debug)]
 pub struct Facts {
     kind: Kind,
     styles: Vec<Style>,
-    moving: bool,
+    motion: Motion,
     /// Everything the search finds the template by.
     said: String,
 }
@@ -77,9 +98,12 @@ impl Facts {
             }
         }
         let styles = styles(widest, boxes);
-        let moving = start::pace(template, theme_art, &settings.own_art).is_some();
+        let motion = match start::pace(template, theme_art, &settings.own_art) {
+            Some(_) => Motion::Moving,
+            None => Motion::Still,
+        };
         said.extend(styles.iter().filter_map(|&style| label_of(&STYLES, style)));
-        said.push(motion_label(moving));
+        said.push(motion.label());
         let kind = if screen::is_builtin(template) {
             Kind::BuiltIn
         } else {
@@ -90,7 +114,7 @@ impl Facts {
             kind,
             said: said.join("\n"),
             styles,
-            moving,
+            motion,
         }
     }
 
@@ -98,13 +122,9 @@ impl Facts {
     pub fn tags(&self) -> String {
         let styles = self.styles.iter();
         let styles = styles.filter_map(|&style| label_of(&STYLES, style));
-        let all = styles.chain([motion_label(self.moving)]);
+        let all = styles.chain([self.motion.label()]);
         all.collect::<Vec<_>>().join(" · ")
     }
-}
-
-fn motion_label(moving: bool) -> &'static str {
-    if moving { "Moving" } else { "Still" }
 }
 
 fn label_of<T: Copy + PartialEq>(
@@ -121,12 +141,14 @@ pub struct Filter {
     find: String,
     kind: Option<Kind>,
     style: Option<Style>,
+    motion: Option<Motion>,
 }
 
 impl Filter {
     pub fn takes(&self, facts: &Facts) -> bool {
         self.kind.is_none_or(|kind| kind == facts.kind)
             && self.style.is_none_or(|style| facts.styles.contains(&style))
+            && self.motion.is_none_or(|motion| motion == facts.motion)
             && art_filter::has_words(&facts.said, &self.find)
     }
 
@@ -147,6 +169,7 @@ impl Filter {
         });
         kit::row(ui, "Kind", |ui| choices(ui, &mut self.kind, &KINDS));
         kit::row(ui, "Style", |ui| choices(ui, &mut self.style, &STYLES));
+        kit::row(ui, "Motion", |ui| choices(ui, &mut self.motion, &MOTIONS));
     }
 
     /// Said where the list is when nothing is left in it.
@@ -340,12 +363,27 @@ mod tests {
         assert!(!takes(Style::Cards));
     }
 
-    /// Bug: a template whose picture moves is listed as still.
+    /// Bugs: a template whose picture moves is listed as still, or the Motion filter keeps the
+    /// wrong ones.
     #[test]
-    fn a_template_with_moving_art_is_moving() {
-        let moving = library().iter().find(|art| art.moves());
-        let id: ArtId = moving.expect("a moving picture").id.clone();
-        let tags = of(vec![piece(0, picture(ArtSource::Piece(id), None))]);
-        assert!(tags.ends_with("Moving"), "{tags}");
+    fn motion_follows_the_pictures() {
+        let found = |moves: bool| {
+            let art = library().iter().find(|art| art.moves() == moves);
+            let id: ArtId = art.expect("a picture").id.clone();
+            let pieces = vec![piece(0, picture(ArtSource::Piece(id), None))];
+            let template = Template::new(TemplateId::new("t"), "T", Layout::default(), pieces);
+            Facts::of(&template, &Settings::default())
+        };
+        let takes = |motion, facts: &Facts| {
+            let filter = Filter {
+                motion: Some(motion),
+                ..Filter::default()
+            };
+            filter.takes(facts)
+        };
+        assert!(takes(Motion::Moving, &found(true)));
+        assert!(!takes(Motion::Still, &found(true)));
+        assert!(takes(Motion::Still, &found(false)));
+        assert!(!takes(Motion::Moving, &found(false)));
     }
 }
