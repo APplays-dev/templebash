@@ -6,6 +6,7 @@ Download a file from the [releases page](https://github.com/imhasnainizhar/templ
 |---|---|
 | Linux x86_64 | `templebash-1.0.0-beta.2-linux-x86_64.tar.gz` |
 | Debian and Ubuntu x86_64 | `templebash_1.0.0-beta.2_amd64.deb` |
+| Linux x86_64, without installing | `templebash-1.0.0-beta.2-x86_64.AppImage` |
 | Windows 10 22H2 or later, x86_64 | `templebash-1.0.0-beta.2-windows-x86_64-setup.exe` |
 | Windows, without installing | `templebash-1.0.0-beta.2-windows-x86_64.zip` |
 | macOS 13 or later, Apple silicon and Intel | `templebash-1.0.0-beta.2-macos-universal.dmg` |
@@ -32,6 +33,15 @@ With the `.deb`:
 ```sh
 sudo apt install ./templebash_1.0.0-beta.2_amd64.deb
 ```
+
+The AppImage is one file that runs without installing:
+
+```sh
+chmod +x templebash-1.0.0-beta.2-x86_64.AppImage
+./templebash-1.0.0-beta.2-x86_64.AppImage
+```
+
+It uses FUSE, through the `fusermount` or `fusermount3` command. If it reports that it cannot mount, install your system's FUSE package, or add `--appimage-extract-and-run` to the second command. To remove it, delete the file.
 
 ## Windows
 
