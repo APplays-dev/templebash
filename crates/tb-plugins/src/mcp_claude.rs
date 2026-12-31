@@ -24,10 +24,11 @@ pub struct ClaudeMcp {
     pub limits: Limits,
 }
 
+/// A saved file. Each of its servers is read by itself.
 #[derive(Deserialize)]
 struct File {
     #[serde(default, rename = "mcpServers")]
-    servers: BTreeMap<String, Entry>,
+    servers: BTreeMap<String, Value>,
     #[serde(default)]
     projects: BTreeMap<String, Value>,
 }
@@ -60,11 +61,13 @@ fn parse(path: &Path) -> Result<Option<File>, PluginError> {
         Err(e) if e.kind() == io::ErrorKind::InvalidData => return Ok(None),
         Err(e) => return Err(e.into()),
     };
+    // As Windows PowerShell 5 writes it, and Claude Code accepts it.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     // serde would also take a list for this struct, and find no servers in it.
     if !text.trim_start().starts_with('{') {
         return Ok(None);
     }
-    Ok(serde_json::from_str(&text).ok())
+    Ok(serde_json::from_str(text).ok())
 }
 
 /// The names Claude Code may have saved this folder's local servers under: the folder, and the
@@ -92,24 +95,24 @@ fn project_keys(folder: &Path) -> Vec<String> {
     keys
 }
 
-/// Adds the servers not already listed for this scope. `None` when one cannot be understood.
-fn take(all: &mut Vec<Saved>, scope: McpScope, servers: BTreeMap<String, Entry>) -> Option<()> {
-    for (name, entry) in servers {
-        if all
-            .iter()
-            .any(|s| s.server.scope == scope && s.server.name == name)
-        {
-            continue;
-        }
-        let raw = Raw {
-            command: entry.command,
-            args: entry.args,
-            url: entry.url,
-            values: entry.env.into_iter().chain(entry.headers).collect(),
-            names: Vec::new(),
-        };
-        all.push(Saved::new(&name, scope, None, raw)?);
+/// Adds the server, unless its name is already listed for this scope. `None` when it cannot be
+/// understood.
+fn take(all: &mut Vec<Saved>, scope: McpScope, name: &str, server: Value) -> Option<()> {
+    if all
+        .iter()
+        .any(|s| s.server.scope == scope && s.server.name == name)
+    {
+        return Some(());
     }
+    let entry: Entry = serde_json::from_value(server).ok()?;
+    let raw = Raw {
+        command: entry.command,
+        args: entry.args,
+        url: entry.url,
+        values: entry.env.into_iter().chain(entry.headers).collect(),
+        names: Vec::new(),
+    };
+    all.push(Saved::new(name, scope, None, raw)?);
     Some(())
 }
 
@@ -173,8 +176,10 @@ impl ClaudeMcp {
             return Ok(None);
         };
         let mut all = Vec::new();
-        if take(&mut all, McpScope::User, file.servers).is_none() {
-            return Ok(None);
+        for (name, server) in file.servers {
+            if take(&mut all, McpScope::User, &name, server).is_none() {
+                return Ok(None);
+            }
         }
         if let Some(folder) = &self.folder {
             for key in project_keys(folder) {
@@ -182,16 +187,15 @@ impl ClaudeMcp {
                 let project = project.and_then(|p| serde_json::from_value::<Project>(p).ok());
                 for (name, server) in project.into_iter().flat_map(|p| p.servers) {
                     // One that cannot be understood is left out, and the others are listed.
-                    if let Ok(server) = serde_json::from_value(server) {
-                        take(&mut all, McpScope::Local, [(name, server)].into());
-                    }
+                    take(&mut all, McpScope::Local, &name, server);
                 }
             }
             let Some(shared) = parse(&folder.join(".mcp.json"))? else {
                 return Ok(None);
             };
-            if take(&mut all, McpScope::Project, shared.servers).is_none() {
-                return Ok(None);
+            for (name, server) in shared.servers {
+                // Left out like a local one, as Claude Code does.
+                take(&mut all, McpScope::Project, &name, server);
             }
         }
         Ok(Some(all))
