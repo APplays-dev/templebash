@@ -586,6 +586,11 @@ impl View {
         }
     }
 
+    /// The program takes the mouse itself: the wheel is its, unless Shift is held (BR-term-13).
+    pub fn takes_mouse(&self) -> bool {
+        self.term.mode().intersects(TermMode::MOUSE_MODE)
+    }
+
     fn report(&mut self, code: u8, event: &MouseEvent, released: bool) -> Result<(), TermError> {
         let mode = *self.term.mode();
         // The program may have stopped listening since the button went down.

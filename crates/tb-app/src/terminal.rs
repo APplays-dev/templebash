@@ -6,6 +6,7 @@ mod draw;
 mod menu;
 mod rename;
 mod screens;
+mod scroll;
 mod shell_files;
 mod slash;
 mod splits;

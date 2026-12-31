@@ -19,13 +19,12 @@ use winit::window::{CursorIcon, WindowAttributes, WindowId};
 use crate::keys;
 use crate::menu_window::MenuWindow;
 use crate::report;
+use crate::scroll;
 use crate::settings_window::SettingsWindow;
 use crate::terminal::{Effect, Spawner, Terminal};
 
 /// Presses closer together than this on one cell count as a double or triple click.
 const MULTI_CLICK: Duration = Duration::from_millis(400);
-/// Lines per notch of a mouse wheel.
-const WHEEL_LINES: f32 = 3.0;
 /// A finger held this long opens the menu (BH-term-11).
 const LONG_PRESS: Duration = Duration::from_millis(500);
 /// How often an open question about a plugin command looks whether that still runs.
@@ -39,8 +38,7 @@ struct Pointer {
     cell: CellPos,
     held: Option<MouseButton>,
     last_press: Option<(Instant, CellPos, MouseButton, u8)>,
-    /// Wheel movement not yet worth a line.
-    wheel: f32,
+    wheel: scroll::Wheel,
     /// The finger that may be a long press: its number, when it counts, where it went down.
     finger: Option<(u64, Instant, PhysicalPosition<f64>)>,
 }
@@ -424,22 +422,35 @@ impl Window {
     }
 
     fn wheel(&mut self, delta: MouseScrollDelta) -> Vec<Effect> {
-        self.pointer.wheel += match delta {
-            MouseScrollDelta::LineDelta(_, y) => y * WHEEL_LINES,
-            MouseScrollDelta::PixelDelta(moved) => {
-                moved.y as f32 / self.renderer.cell_metrics().height as f32
-            }
+        // A program that takes the mouse gets its events at the usual pace.
+        let takes = self
+            .terminal
+            .program_takes_wheel(self.pointer.cell, self.modifiers);
+        let speed = if takes {
+            1.0
+        } else {
+            self.settings.scroll_speed()
         };
-        let whole = self.pointer.wheel.trunc();
-        self.pointer.wheel -= whole;
-        if whole == 0.0 {
+        let high = self.renderer.cell_metrics().height;
+        let lines = self.pointer.wheel.lines(delta, high, speed);
+        if lines == 0 {
             return Vec::new();
         }
-        let lines = whole as i32;
         self.mouse(MouseKind::Scroll { lines }, 1)
     }
 
+    /// Settings and the menu scroll by the wheel at the chosen speed; a view counts its own.
+    fn paced(&self, mut event: WindowEvent) -> WindowEvent {
+        if let WindowEvent::MouseWheel { delta, .. } = &mut event
+            && (self.settings.is_open() || self.terminal.menu.is_open())
+        {
+            *delta = scroll::paced(*delta, self.settings.scroll_speed());
+        }
+        event
+    }
+
     pub fn event(&mut self, event: WindowEvent) -> Vec<Effect> {
+        let event = self.paced(event);
         let held = self.pointer.held.is_some();
         if self
             .settings
