@@ -682,6 +682,8 @@ fn area(window: GridSize, top_bar: bool) -> GridSize {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    mod issues;
     mod last_review;
     mod menu_enter;
     mod menus;
