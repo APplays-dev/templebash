@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::{self, DirEntry};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::tokens::Dialect;
 use crate::{files, printable};
@@ -22,6 +22,8 @@ struct Folder {
     /// When it had last changed as it was read, `None` before the first read.
     read_at: Option<Option<std::time::SystemTime>>,
     programs: Vec<Program>,
+    /// Files that may not run yet. Allowing one does not change the folder's time.
+    waiting: Vec<PathBuf>,
 }
 
 pub(crate) struct Scanner(Vec<Folder>);
@@ -38,19 +40,20 @@ impl Scanner {
                     path,
                     read_at: None,
                     programs: Vec::new(),
+                    waiting: Vec::new(),
                 })
                 .collect(),
         )
     }
 
     /// One program per name, from the first folder that has it, if a folder
-    /// changed since the last call. Only those that changed are read again.
+    /// changed or a file in one may run since the last call. Only those are read again.
     pub(crate) fn changed(&mut self) -> Option<Vec<Program>> {
         let mut news = false;
         for folder in &mut self.0 {
             let now = files::changed(&folder.path);
-            if folder.read_at != Some(now) {
-                folder.programs = read(&folder.path);
+            if folder.read_at != Some(now) || folder.waiting.iter().any(|file| runs(file)) {
+                (folder.programs, folder.waiting) = read(&folder.path);
                 folder.read_at = Some(now);
                 news = true;
             }
@@ -67,27 +70,45 @@ impl Scanner {
     }
 }
 
-fn read(folder: &std::path::Path) -> Vec<Program> {
+/// The programs of a folder, and its files that are not allowed to run.
+fn read(folder: &Path) -> (Vec<Program>, Vec<PathBuf>) {
     let entries = fs::read_dir(folder).into_iter().flatten();
-    entries
+    let mut waiting = Vec::new();
+    let programs = entries
         .take(ENTRY_LIMIT)
         .flatten()
         .filter_map(|entry| {
             let name = program_name(&entry).filter(|name| printable(name))?;
-            Some(Program {
-                name,
-                path: entry.path(),
-            })
+            let path = entry.path();
+            if cfg!(unix) && !runs(&path) {
+                waiting.push(path);
+                return None;
+            }
+            Some(Program { name, path })
         })
-        .collect()
+        .collect();
+    (programs, waiting)
+}
+
+#[cfg(unix)]
+fn runs(file: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    fs::metadata(file).is_ok_and(|about| about.permissions().mode() & 0o111 != 0)
+}
+
+/// Windows has no such permission, so no file waits for one.
+#[cfg(not(unix))]
+fn runs(_: &Path) -> bool {
+    false
 }
 
 #[cfg(unix)]
 fn program_name(entry: &DirEntry) -> Option<String> {
-    use std::os::unix::fs::PermissionsExt;
     let about = fs::metadata(entry.path()).ok()?;
-    let runs = about.is_file() && about.permissions().mode() & 0o111 != 0;
-    runs.then(|| entry.file_name().into_string().ok()).flatten()
+    about
+        .is_file()
+        .then(|| entry.file_name().into_string().ok())
+        .flatten()
 }
 
 #[cfg(not(unix))]
