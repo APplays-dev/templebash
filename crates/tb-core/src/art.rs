@@ -154,7 +154,8 @@ struct Packed {
 }
 
 /// A built-in piece from its file, the only place where packed frames are read. `None` when the
-/// file is not a piece or a frame changes a row that is not there.
+/// file is not a piece, a frame changes a row that is not there, or a picture is not of the piece's
+/// size.
 fn read_built_in(file: &str) -> Option<TextArt> {
     let mut fields: serde_json::Map<String, serde_json::Value> = serde_json::from_str(file).ok()?;
     let stored: Vec<Stored> = match fields.remove("frames") {
@@ -179,7 +180,15 @@ fn read_built_in(file: &str) -> Option<TextArt> {
         };
         art.frames.push(next);
     }
-    Some(art)
+    let fits = |picture: &Vec<String>| {
+        picture.len() == usize::from(art.rows)
+            && picture
+                .iter()
+                .all(|row| row.chars().count() == usize::from(art.columns))
+    };
+    let later = art.frames.iter().flat_map(|f| [&f.lines, &f.roles]);
+    let whole = [&art.lines, &art.roles].into_iter().chain(later).all(fits);
+    whole.then_some(art)
 }
 
 /// The pieces built into the program, and apart from them their masters.
@@ -368,7 +377,7 @@ mod tests {
         assert_eq!(roles, ["ttt aaa", "ggg aaa", "fff fff"]);
     }
 
-    /// Bug: a bad built-in frame loads, and shows a blank picture to the user.
+    /// Bug: a bad built-in frame loads, and shows a blank or ragged picture to the user.
     #[test]
     fn a_bad_frame_is_refused() {
         for frame in [
@@ -376,6 +385,8 @@ mod tests {
             r#"{"lines":["abc","def"]}"#,
             r#"{"lines":["abc","def"],"roles":["ttt","ddd"],"changed":[]}"#,
             r#"{"changed":[[2,"xyz","aaa"]]}"#,
+            r#"{"changed":[[1,"xy","aaa"]]}"#,
+            r#"{"lines":["abc"],"roles":["ttt","ddd"]}"#,
         ] {
             assert!(read_built_in(&file(frame)).is_none(), "{frame}");
         }
