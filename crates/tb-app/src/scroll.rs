@@ -122,8 +122,14 @@ impl Bar {
         let right = u32::from(at.cells.origin.col + at.cells.size.cols) * cell.width;
         // In a split it stands beside the text, inside the border; else at the window's edge.
         let (x, reach) = if at.framed {
-            let own = if at.beside >= 2 { cell.width } else { wide };
-            (right, right..right + own)
+            // With padding there is a whole column, so it stands off the text; without, it
+            // fills the space before the border line.
+            let (off, own) = if at.beside >= 2 {
+                ((cell.width - wide) / 2, cell.width)
+            } else {
+                (0, wide)
+            };
+            (right + off, right..right + own)
         } else {
             let x = size.width.saturating_sub(wide + px(GAP)).max(right);
             (x, x.saturating_sub(px(WIDTH)).max(right)..size.width)
