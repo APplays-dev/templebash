@@ -34,3 +34,19 @@ fn prompt_command_sees_the_status_of_each_part_of_a_pipe() {
         shell.wait_row(shown);
     }
 }
+
+// Bug: our hooks hand the failed status on and set the trap off again, so a trap that logs or counts
+// does it several times for one failure (issue 144).
+#[test]
+fn an_err_trap_fires_once_for_one_failure() {
+    let mut shell = bash("PS1='$ '\ntrap 'echo \"ERR $?\"' ERR\nPROMPT_COMMAND=true\n");
+    for line in ["false", "true | false", "echo ran"] {
+        shell.run(line);
+    }
+    let fired: Vec<String> = shell
+        .screen()
+        .into_iter()
+        .filter(|row| row.starts_with("ERR"))
+        .collect();
+    assert_eq!(fired, ["ERR 1", "ERR 1"]);
+}
