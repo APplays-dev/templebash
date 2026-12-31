@@ -37,3 +37,6 @@
 - On Windows, Ctrl+Alt with a letter of another alphabet, such as Russian, does not work as a shortcut.
 - If you point a link on your `PATH` at another folder that has the same change time, suggestions keep the old folder's programs until you restart templebash.
 - With templebash running twice, undoing a change to one of your own templates or themes puts back all of it, also what the other copy changed in it.
+- A project's own setting that turns a Codex server on or off still counts in that project after you change your own row.
+- One entry that cannot be understood among your own servers in `~/.claude.json` still hides every Claude Code server and blocks changes.
+- A `.mcp.json` or `.codex/config.toml` in a folder above that cannot be understood hides all of that agent's servers in the folders below it.
