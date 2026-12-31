@@ -1,5 +1,6 @@
 //! Text art: the format of `docs/design-system/art`.
 
+mod focus;
 mod resize;
 
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
@@ -10,6 +11,7 @@ use crate::geom::GridSize;
 use crate::id::ArtId;
 use crate::template::{ArtSize as Cells, Crop};
 
+pub use focus::Focus;
 pub use resize::resized;
 
 /// The narrowest and the widest picture that is made from an image, in cells. The widest is that of
@@ -82,6 +84,10 @@ pub struct TextArt {
     /// The frames after the first, which `lines` and `roles` hold. They repeat without end.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub frames: Vec<ArtFrame>,
+    /// What stays in view when the picture is cropped to fit. Written only where it is not the
+    /// middle, so that older files stay as they were.
+    #[serde(default, skip_serializing_if = "Focus::is_middle")]
+    pub focus: Focus,
 }
 
 /// One more picture of a moving piece, of the piece's own size.
@@ -212,7 +218,9 @@ impl BuiltIn {
     }
 
     fn read(&self) -> TextArt {
-        read_built_in(self.file).expect("art that the tests load")
+        let mut art = read_built_in(self.file).expect("art that the tests load");
+        art.focus = focus::of_built_in(self.id);
+        art
     }
 
     fn named(id: &str) -> Option<&'static TextArt> {
