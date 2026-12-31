@@ -13,6 +13,8 @@
 - With a shell that sends no prompt marks, `clear` and Ctrl+L leave a blank screen, and what its files print stays.
 - On Linux, `clear -x`, or a `clear` that keeps the scrollback, does not bring the start screen back when a copy of it is in the scrollback.
 - On a Mac, what another program wipes with `H J` or `H 2J` and leaves blank is taken for `clear`. The program's name in the warning about shell files is known on Linux only.
+- On Windows, a change to the template, text boxes or layout does not show on a start screen that is already open. Open a new window to see it.
+- In a wide but low window, Lighthouse watch has a gap above the sea.
 - On Windows the start screen does not rearrange after a resize. In a shell that does not mark its commands (sh, bash before 4.4 such as the one of macOS, fish before 4), it cannot grow back after a command has run.
 - The released files do not include a built-in Bash or GNU tools yet: their licence check is not done.
 - The installs that the setup starts have been tested only with stand-in programs, not with the real installers.
