@@ -94,6 +94,23 @@ fn scaled(v: u16, to: u16, from: u16) -> u16 {
     (f32::from(v) * f32::from(to) / f32::from(from)).round() as u16
 }
 
+/// In `columns`, fewer than the `design` it was placed in, `piece` and a picture beside it no longer
+/// fit at their widths.
+fn crowded(piece: &Piece, others: &[&Piece], columns: u16, design: u16) -> bool {
+    let at = |p: &Piece| scaled(p.x, columns, design).min(columns.saturating_sub(p.width));
+    let collide = |left: &Piece, right: &Piece| {
+        left.x.saturating_add(left.width) <= right.x
+            && at(left).saturating_add(left.width) > at(right)
+    };
+    columns < design
+        && others.iter().any(|other| {
+            matches!(other.kind, PieceKind::Art { .. })
+                && other.y < piece.y.saturating_add(piece.height)
+                && piece.y < other.y.saturating_add(other.height)
+                && (collide(piece, other) || collide(other, piece))
+        })
+}
+
 /// The `x` that `layout::place` draws at column `col` for art `cols` wide, in a size whose
 /// `design` columns are drawn in `width`. Art is not scaled, and art that is centred in the design
 /// stays centred, so there the scaled column is not always the answer.
@@ -226,9 +243,14 @@ pub fn place(
         // Art first, so that the boxes give way to it.
         pieces.sort_by_key(|p| (!is_art(p), p.y));
         let has_art = pieces.iter().any(|p| is_art(p));
-        for piece in pieces {
+        for &piece in &pieces {
             let mut col = scale(piece.x);
             let mut row = piece.y;
+            // Under art that gave way to a smaller version, a piece moves up with its end.
+            if anchor != Anchor::Spread {
+                let above = spared.iter().filter(|(end, _)| *end <= piece.y);
+                row -= above.map(|(_, rows)| *rows).max().unwrap_or(0).min(row);
+            }
             let size = if is_art(piece) {
                 // At the left edge there is nothing beside it to keep free: the window is its room.
                 let room = if anchor == Anchor::Left {
@@ -237,11 +259,19 @@ pub fn place(
                     wide
                 };
                 let end = piece.y.saturating_add(piece.height);
-                let Some(size) = size(piece, room) else {
-                    spared.push((end, piece.height.saturating_add(1)));
+                // A picture with a size of its own shrinks in proportion, so that the pictures
+                // beside each other stay so.
+                let resizes = matches!(piece.kind, PieceKind::Art { size: Some(_), .. });
+                let offered = if resizes && crowded(piece, &pieces, wide, design) {
+                    scale(piece.width)
+                } else {
+                    room
+                };
+                let Some(size) = size(piece, offered) else {
+                    spared.push((end, end.saturating_sub(row).saturating_add(1)));
                     continue;
                 };
-                spared.push((end, piece.height.saturating_sub(size.rows)));
+                spared.push((end, end.saturating_sub(row.saturating_add(size.rows))));
                 // Art that the template centres stays centred at its own width.
                 if anchor != Anchor::Left
                     && piece.x.saturating_add(piece.width / 2).abs_diff(design / 2) <= 2
@@ -253,11 +283,6 @@ pub fn place(
                 col = col.min(room.saturating_sub(size.cols));
                 size
             } else {
-                // Under art that gave way to a smaller version, a box moves up with its end.
-                if anchor != Anchor::Spread {
-                    let above = spared.iter().filter(|(end, _)| *end <= piece.y);
-                    row -= above.map(|(_, rows)| *rows).max().unwrap_or(0).min(row);
-                }
                 col = col.min(wide.saturating_sub(NARROWEST_BOX));
                 let mut width = scale(piece.width).max(NARROWEST_BOX).min(wide - col);
                 // With all the art left out, the boxes take its side too.

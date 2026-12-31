@@ -5,9 +5,11 @@
 //! is four columns and two rows smaller. A window from 100 to 111 columns brings the places of the
 //! wide size closer together and leaves the pictures as large, so there are gaps to take that up.
 
+use crate::art;
 use crate::color::ColorRole;
 use crate::template::{
-    ArtFrame, BoxLine, Crop, Field, Piece, PieceKind, Template, TextAlign, TextBox,
+    ArtFrame, ArtSize, ArtSource, BoxLine, Crop, Field, Piece, PieceKind, Template, TextAlign,
+    TextBox,
 };
 
 use super::{aligned, crop, headed, line, picture, placed, sized, text_at, text_lines, trimmed};
@@ -20,6 +22,20 @@ fn framed(mut piece: Piece, title: &str, title_color: ColorRole) -> Piece {
             title_color,
             ..ArtFrame::default()
         });
+    }
+    piece
+}
+
+/// `piece` as a picture of its drawing's size, which shrinks in proportion where the window is too
+/// narrow for it: the medium sizes are drawn for 76 columns and serve from 60.
+fn shrinks(mut piece: Piece) -> Piece {
+    if let PieceKind::Art {
+        source: ArtSource::Piece(id),
+        size,
+        ..
+    } = &mut piece.kind
+    {
+        *size = art::find(id).map(|art| ArtSize::new(art.columns, art.rows));
     }
     piece
 }
@@ -87,12 +103,17 @@ pub(super) fn filmstrip() -> Template {
         ],
         // The planet gives way: two small pictures fill the width.
         placed(vec![
-            lake(trimmed(
+            shrinks(lake(trimmed(
                 picture("art", "temple-lake-large", (0, 0), (76, 15)),
                 crop(0, 4, 0, 5),
+            ))),
+            shrinks(train((0, 16), (38, 11), crop(0, 3, 0, 0))),
+            shrinks(windmill(
+                "03  Mars windmill",
+                (40, 16),
+                (36, 11),
+                Crop::default(),
             )),
-            train((0, 16), (38, 11), crop(0, 3, 0, 0)),
-            windmill("03  Mars windmill", (40, 16), (36, 11), Crop::default()),
             centred("today", (0, 28), 38, day()),
             centred("system", (40, 28), 36, facts()),
         ]),
@@ -172,7 +193,8 @@ pub(super) fn launch_night() -> Template {
                 rocket("rocket-liftoff-large", (30, 24), crop(25, 0, 21, 0)),
                 lake("temple-lake-large", (32, 0), (44, 14), crop(24, 4, 8, 6)),
                 train("night-train", (0, 25), (76, 9), crop(0, 11, 0, 4)),
-            ],
+            ]
+            .map(shrinks),
             story(32, 15, 44),
             now((32, 20), 44),
         )),
@@ -271,9 +293,14 @@ pub(super) fn triptych() -> Template {
         ),
         placed(with(
             vec![
-                rocket("rocket-liftoff-large", (22, 24), crop(35, 0, 19, 0)),
-                water("waterfall-large", (23, 0), (25, 24), crop(27, 0, 24, 0)),
-                mill((49, 0), (27, 24), crop(18, 0, 31, 0)),
+                shrinks(rocket("rocket-liftoff-large", (22, 24), crop(35, 0, 19, 0))),
+                shrinks(water(
+                    "waterfall-large",
+                    (23, 0),
+                    (25, 24),
+                    crop(27, 0, 24, 0),
+                )),
+                shrinks(mill((49, 0), (27, 24), crop(18, 0, 31, 0))),
             ],
             vec![
                 caption(
