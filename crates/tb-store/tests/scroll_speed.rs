@@ -25,7 +25,7 @@ fn a_speed_outside_the_range_is_held_to_it() {
         assert_eq!(store.snapshot().scroll_speed, held);
 
         store.apply(Change::SetScrollSpeed(2.0)).unwrap();
-        let (mut again, _) = Store::open(path.clone(), Arc::new(ManualClock::default()));
+        let (again, _) = Store::open(path.clone(), Arc::new(ManualClock::default()));
         assert_eq!(again.snapshot().scroll_speed, 2.0);
     }
 }
