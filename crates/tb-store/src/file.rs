@@ -180,7 +180,12 @@ pub(crate) fn save(path: &Path, state: &State, kept: &Kept) -> io::Result<Vec<u8
         serde_json::to_vec_pretty(&file)?
     };
     bytes.push(b'\n');
+    replace(path, &bytes)?;
+    Ok(bytes)
+}
 
+/// Writes `bytes` to a new file and renames it over `path`. On an error the old file is as it was.
+pub(crate) fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     // Write through a symlink, so that a linked settings file stays linked.
     let target = target(path)?;
     let folder = match target.parent() {
@@ -189,7 +194,7 @@ pub(crate) fn save(path: &Path, state: &State, kept: &Kept) -> io::Result<Vec<u8
     };
     fs::create_dir_all(folder)?;
     let mut new = tempfile::NamedTempFile::new_in(folder)?;
-    new.write_all(&bytes)?;
+    new.write_all(bytes)?;
     new.as_file().sync_all()?;
 
     let mut waiting = Some(new);
@@ -201,8 +206,7 @@ pub(crate) fn save(path: &Path, state: &State, kept: &Kept) -> io::Result<Vec<u8
             waiting = Some(e.file);
             e.error
         })
-    })?;
-    Ok(bytes)
+    })
 }
 
 /// The file that `path` stands for: links are followed, also to a file that is not there yet.

@@ -2848,6 +2848,7 @@ dependencies = [
  "egui-winit",
  "pollster",
  "rfd",
+ "rustix 1.1.7",
  "tb-core",
  "tb-image",
  "tb-panes",
