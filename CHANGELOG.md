@@ -34,6 +34,7 @@
 - Making a picture narrower in a small window size no longer makes it bigger (#188).
 - A cropped picture gets the size you type. Number fields in Layout now apply when you press Enter or leave the field (#189).
 - With templebash running twice, changing one window, cursor, split line or suggestion setting no longer undoes another one changed in the other copy (#123).
+- A cursor effect added by a later version no longer makes this one treat the whole settings file as damaged. It uses the default effect and keeps the rest (#199).
 
 ## 1.0.0-beta.3 (beta)
 
