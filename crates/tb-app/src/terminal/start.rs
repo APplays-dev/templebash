@@ -32,6 +32,9 @@ pub(super) struct Look {
     template: Template,
     own_art: Vec<TextArt>,
     font_size: u16,
+    /// The start screen has the art and the name of an older theme: another one was chosen while it
+    /// was turned off.
+    old_theme: bool,
 }
 
 impl Look {
@@ -43,6 +46,7 @@ impl Look {
             template: template.clone(),
             own_art: settings.own_art.clone(),
             font_size: settings.font_size,
+            old_theme: false,
         })
     }
 }
@@ -114,18 +118,22 @@ impl Terminal {
         ];
         // On Windows the rows must not move: only the colours change where they stand. A view
         // that has run a command keeps what it shows, and has them when its start screen comes
-        // back.
+        // back. Nor may the one that is open go away because start screens are turned off.
+        let shown = Look::of(settings).is_some();
         for view in self
             .tabs
             .sessions
             .values_mut()
             .filter_map(Session::view_mut)
         {
-            if cfg!(windows) || !view.has_opening() {
+            if cfg!(windows) || !shown || !view.has_opening() {
                 view.recolor_opening(&changed);
             }
+            if let Some(look) = &mut self.start_look {
+                look.old_theme |= !shown && view.has_opening();
+            }
         }
-        if !cfg!(windows) {
+        if shown && !cfg!(windows) {
             self.redraw_start_screen(settings);
         }
         self.start_theme = Some(theme.clone());

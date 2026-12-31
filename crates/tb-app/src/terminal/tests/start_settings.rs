@@ -1,6 +1,7 @@
 //! Tests of the open start screen while the settings change.
 
 use super::*;
+use tb_core::grid::CellColor;
 use tb_core::id::TemplateId;
 use tb_core::settings::Settings;
 
@@ -40,6 +41,39 @@ fn a_template_chosen_in_settings_shows_on_the_open_start_screen() {
     chosen.start_screen = false;
     window.terminal.follow_start_screen(&chosen);
     assert_eq!(window.view_text(), seen);
+}
+
+// Bugs: another theme wipes the open start screen once it is turned off, or leaves it in the old
+// colours; turned on again, it keeps the art of the old theme.
+#[cfg(unix)]
+#[test]
+fn a_start_screen_turned_off_outlives_another_theme() {
+    let opened = |settings: &Settings| {
+        let mut window = Window::open();
+        window.terminal.resize(GridSize::new(112, 40));
+        window.terminal.show_start_screen(settings);
+        window
+    };
+    let themes = tb_core::builtin::themes();
+    let mut chosen = settings("side-left");
+    chosen.theme = themes[1].id.clone();
+    let mut window = opened(&chosen);
+    let first = window.view_text();
+
+    chosen.start_screen = false;
+    window.terminal.follow_start_screen(&chosen);
+    chosen.theme = themes[4].id.clone();
+    window.terminal.follow_start_screen(&chosen);
+    assert_eq!(window.view_text(), first);
+    let grid = window.terminal.view().expect("a view").snapshot();
+    let faint = CellColor::Rgb(themes[4].colors.faint);
+    assert!(grid.cells().iter().any(|c| c.fg == faint));
+
+    chosen.start_screen = true;
+    window.terminal.follow_start_screen(&chosen);
+    let fresh = opened(&chosen).view_text();
+    assert_ne!(fresh, first);
+    assert_eq!(window.view_text(), fresh);
 }
 
 // Bug: once a command has run, a chosen template does not show (BH-set-08), or drawing it loses or
