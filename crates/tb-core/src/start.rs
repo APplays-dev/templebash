@@ -154,6 +154,23 @@ pub struct Screen<'a> {
     pub time_ms: u64,
 }
 
+/// What the lines with a command show, by the command's exact text. A command without an entry is
+/// not allowed, and its line says so (BR-start-40). `None` is an allowed command with nothing to
+/// show: its line is left out. `Some` is what it printed, of which the first line is shown.
+pub type CommandValues = HashMap<String, Option<String>>;
+
+/// What the line of a command without an entry in [`CommandValues`] says.
+const NOT_ALLOWED: &str = "command not allowed";
+/// The most characters of a command's line that are shown.
+const MAX_COMMAND_CHARS: usize = 256;
+
+/// The values that lines are drawn with.
+#[derive(Clone, Copy)]
+struct Values<'a> {
+    fields: &'a HashMap<Field, String>,
+    commands: &'a CommandValues,
+}
+
 /// The piece `id` of the user's art or, without one, of the library.
 fn find<'a>(own_art: &'a [TextArt], id: &ArtId) -> Option<&'a TextArt> {
     let own = own_art.iter().find(|a| &a.id == id);
@@ -261,9 +278,15 @@ pub fn pace(template: &Template, theme_art: &ArtId, own_art: &[TextArt]) -> Opti
 
 /// The start screen. It is never wider than the window. Art that is wider or taller than the view
 /// is replaced by its smaller version; what is still too wide is cropped round its best point
-/// unless the user cropped it, and what is too tall is left out.
+/// unless the user cropped it, and what is too tall is left out. No command has a value: see
+/// [`compose_with`].
 pub fn compose(screen: &Screen<'_>) -> Canvas {
     compose_in_place(screen, screen.values)
+}
+
+/// [`compose`] with what the lines with a command show.
+pub fn compose_with(screen: &Screen<'_>, commands: &CommandValues) -> Canvas {
+    compose_in_place_with(screen, screen.values, commands, commands)
 }
 
 /// [`compose`] with the rows and columns that `laid` gave, for values that changed on a screen
@@ -271,7 +294,8 @@ pub fn compose(screen: &Screen<'_>) -> Canvas {
 /// with a mark. A field that `laid` lacks stays left out, and one that `screen` no longer has keeps
 /// what it said.
 pub fn compose_in_place(screen: &Screen<'_>, laid: &HashMap<Field, String>) -> Canvas {
-    compose_narrowest(screen, laid, DEFAULT_NARROWEST_BOX)
+    let none = CommandValues::new();
+    compose_in_place_with(screen, laid, &none, &none)
 }
 
 /// [`compose_in_place`] with `narrowest` as the narrowest text box, in columns (BH-start-44).
@@ -280,9 +304,41 @@ pub fn compose_narrowest(
     laid: &HashMap<Field, String>,
     narrowest: u16,
 ) -> Canvas {
+    let none = CommandValues::new();
+    compose_narrowest_with(screen, laid, &none, &none, narrowest)
+}
+
+/// [`compose_in_place`] for a screen that [`compose_with`] laid out: `laid_commands` is what it was
+/// given then, `commands` what the lines with a command show now.
+pub fn compose_in_place_with(
+    screen: &Screen<'_>,
+    laid: &HashMap<Field, String>,
+    laid_commands: &CommandValues,
+    commands: &CommandValues,
+) -> Canvas {
+    let narrowest = DEFAULT_NARROWEST_BOX;
+    compose_narrowest_with(screen, laid, laid_commands, commands, narrowest)
+}
+
+/// [`compose_in_place_with`] with `narrowest` as the narrowest text box, in columns.
+pub fn compose_narrowest_with(
+    screen: &Screen<'_>,
+    laid: &HashMap<Field, String>,
+    laid_commands: &CommandValues,
+    commands: &CommandValues,
+    narrowest: u16,
+) -> Canvas {
+    let laid = Values {
+        fields: laid,
+        commands: laid_commands,
+    };
+    let now = Values {
+        fields: screen.values,
+        commands,
+    };
     let mut less = Less::default();
     loop {
-        let (canvas, used) = draw(screen, laid, &less, narrowest);
+        let (canvas, used) = draw(screen, laid, now, &less, narrowest);
         let over = (canvas.rows.len() + 2).saturating_sub(usize::from(screen.rows));
         if over == 0 || less.smaller.len() + less.rows.len() > 8 {
             return canvas;
@@ -324,7 +380,8 @@ enum Drawn {
 /// One pass. Also returns the art it drew.
 fn draw(
     screen: &Screen<'_>,
-    laid: &HashMap<Field, String>,
+    laid: Values<'_>,
+    now: Values<'_>,
     less: &Less,
     narrowest: u16,
 ) -> (Canvas, Vec<Drawn>) {
@@ -394,7 +451,7 @@ fn draw(
                     } else {
                         text.align
                     };
-                    text_box(screen, laid, piece, text, align, width)?
+                    text_box(laid, now, piece, text, align, width)?
                 }
             };
             let size = GridSize::new(block.width, block.rows.len() as u16);
@@ -517,17 +574,23 @@ fn draw_border(
 /// Text in one colour.
 type Run = (String, ColorRole, bool);
 
-fn value_runs(
-    values: &HashMap<Field, String>,
-    value: &LineValue,
-    color: ColorRole,
-) -> Option<Vec<Run>> {
+fn value_runs(values: Values<'_>, value: &LineValue, color: ColorRole) -> Option<Vec<Run>> {
     let one = |text: &str, color, bold| (clean(text), color, bold);
     let field = match value {
         LineValue::Text(text) => return Some(vec![one(text, color, false)]),
+        LineValue::Command(command) => {
+            return match values.commands.get(command) {
+                None => Some(vec![one(NOT_ALLOWED, ColorRole::Dim, false)]),
+                Some(printed) => {
+                    let first = printed.as_deref()?.lines().next().unwrap_or_default();
+                    let short: String = first.chars().take(MAX_COMMAND_CHARS).collect();
+                    Some(vec![one(&short, color, false)])
+                }
+            };
+        }
         LineValue::Field(field) => *field,
     };
-    let value = values.get(&field).map(String::as_str);
+    let value = values.fields.get(&field).map(String::as_str);
     Some(match field {
         Field::App => {
             let mut runs = vec![one("templebash", color, true)];
@@ -638,8 +701,8 @@ fn border(style: LineStyle) -> Option<[char; 6]> {
 /// `None` when the box has lines and none of them has a value. The rows and columns are those of
 /// the values in `laid`; what they say is from the screen.
 fn text_box(
-    screen: &Screen<'_>,
-    laid: &HashMap<Field, String>,
+    laid: Values<'_>,
+    now_values: Values<'_>,
     piece: &Piece,
     text: &TextBox,
     align: TextAlign,
@@ -656,7 +719,7 @@ fn text_box(
         .iter()
         .filter_map(|l| {
             let runs = value_runs(laid, &l.value, text.value_color)?;
-            let now = value_runs(screen.values, &l.value, text.value_color);
+            let now = value_runs(now_values, &l.value, text.value_color);
             let now = now.filter(|now| *now != runs);
             Some((clean(&l.label), runs, now))
         })

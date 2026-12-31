@@ -1,7 +1,8 @@
 //! The start screen as Settings shows it: the real layout and drawing of `tb-core`, with sample
 //! values, and the way back from a place on screen to the position a piece is saved with.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Vec2, pos2, vec2};
 use tb_core::art::{self, TextArt};
@@ -10,7 +11,7 @@ use tb_core::geom::{CELL_ADVANCE, GridSize};
 use tb_core::id::{ArtId, PieceId};
 use tb_core::layout::{self, Area, Placed};
 use tb_core::settings::Settings;
-use tb_core::start::{self, Canvas, Screen, WIDE_REST};
+use tb_core::start::{self, Canvas, CommandValues, Screen, WIDE_REST};
 use tb_core::template::{
     Anchor, ArtSource, DESIGN_COLUMNS, Field, Fill, Layout, LayoutMode, MAX_PIECE_X, MAX_PIECE_Y,
     Piece, PieceKind, SizeClass, Template,
@@ -121,6 +122,20 @@ pub fn moment(ui: &egui::Ui, frame_ms: Option<u16>) -> u64 {
     (ui.input(|i| i.time) * 1000.0) as u64
 }
 
+/// Where a frame of Settings keeps what the previews say for the allowed commands.
+fn allowed_commands() -> egui::Id {
+    egui::Id::unique("start screen commands")
+}
+
+/// Previews say that an allowed command prints something, and of the others that they are not
+/// allowed. No command runs here.
+pub fn preview_commands(ctx: &egui::Context, allowed: &BTreeSet<String>) {
+    // As long as what a line without permission says, so that the box keeps its size.
+    let sample = || Some("what it prints here".to_owned());
+    let values: CommandValues = allowed.iter().map(|c| (c.clone(), sample())).collect();
+    ctx.data_mut(|d| d.insert_temp(allowed_commands(), Arc::new(values)));
+}
+
 /// [`compose_at`] for the frame that moving art shows now.
 pub fn compose_now(
     ui: &egui::Ui,
@@ -130,16 +145,24 @@ pub fn compose_now(
 ) -> Canvas {
     let theme_art = &themes::current(settings).art;
     let pace = start::pace(template, theme_art, &settings.own_art);
-    compose_at(template, settings, columns, moment(ui, pace))
+    let commands: Option<Arc<CommandValues>> = ui.data(|d| d.get_temp(allowed_commands()));
+    let commands = commands.unwrap_or_default();
+    compose_at(template, settings, columns, moment(ui, pace), &commands)
 }
 
 /// The start screen at `columns` with moving art at its first frame.
 fn compose(template: &Template, settings: &Settings, columns: u16) -> Canvas {
-    compose_at(template, settings, columns, 0)
+    compose_at(template, settings, columns, 0, &CommandValues::new())
 }
 
 /// The start screen at `columns`, in a view tall enough that no art gives way.
-fn compose_at(template: &Template, settings: &Settings, columns: u16, time_ms: u64) -> Canvas {
+fn compose_at(
+    template: &Template,
+    settings: &Settings,
+    columns: u16,
+    time_ms: u64,
+    commands: &CommandValues,
+) -> Canvas {
     let values = sample_values();
     let screen = Screen {
         template,
@@ -151,7 +174,8 @@ fn compose_at(template: &Template, settings: &Settings, columns: u16, time_ms: u
         values: &values,
         time_ms,
     };
-    start::compose_narrowest(&screen, &values, settings.narrowest_box)
+    let narrowest = settings.narrowest_box;
+    start::compose_narrowest_with(&screen, &values, commands, commands, narrowest)
 }
 
 /// The art the user made, then the pieces of the library, as the start screen looks them up.

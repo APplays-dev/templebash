@@ -24,6 +24,10 @@ rfd.workspace = true
 wgpu.workspace = true
 winit.workspace = true
 
+# A command of the start screen is stopped with its process group. Already in the tree.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1", features = ["process"] }
+
 [lints]
 workspace = true
 
