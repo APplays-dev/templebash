@@ -2,12 +2,14 @@
 //! small ones take the same parts with the small pictures.
 
 use crate::color::ColorRole;
-use crate::template::{BoxLine, Crop, Field, Fill, LineStyle, Piece, Template, TextAlign, TextBox};
+use crate::template::{
+    BoxLine, Crop, Field, Fill, LineStyle, Piece, PieceKind, Template, TextAlign, TextBox,
+};
 
-use super::{ART, line, picture, placed, sized, text_at, text_lines, trimmed};
+use super::{ART, aligned, line, picture, placed, sized, text_at, text_lines, trimmed};
 
 pub(super) fn build() -> Vec<Template> {
-    vec![departures(), launch_pad(), neon_street()]
+    vec![departures(), launch_pad(), neon_street(), waterfall()]
 }
 
 fn noted(note: &str, template: Template) -> Template {
@@ -349,6 +351,153 @@ fn neon_street() -> Template {
                 machine((0, 25), 44),
                 session((0, 28), 44),
                 today((0, 31), 44),
+            ]),
+        ),
+    )
+}
+
+/// The labels without the padding after them, for a box that has no column to spare.
+fn tight(mut piece: Piece) -> Piece {
+    if let PieceKind::Text(text) = &mut piece.kind {
+        for line in &mut text.lines {
+            line.label.truncate(line.label.trim_end().len());
+        }
+    }
+    piece
+}
+
+/// Falling water in the middle, readings on both banks.
+fn waterfall() -> Template {
+    let heading = |id: &str, at, width, rule: &str, align| {
+        let text = TextBox {
+            value_color: ColorRole::Cyan,
+            ..bare(text_lines(&[("", rule)]))
+        };
+        text_at(id, at, width, aligned(align, text))
+    };
+    let machine = |at, width| {
+        let lines = vec![
+            line("Host   ", Field::Host),
+            line("CPU    ", Field::Cpu),
+            line("GPU    ", Field::Gpu),
+            line("Memory ", Field::Memory),
+            line("Disk   ", Field::Disk),
+        ];
+        text_at("machine", at, width, bare(lines))
+    };
+    let system = |at, width| {
+        let lines = vec![
+            line("OS     ", Field::Os),
+            line("Kernel ", Field::Kernel),
+            line("Shell  ", Field::Shell),
+            line("Theme  ", Field::ThemeName),
+        ];
+        text_at("system", at, width, bare(lines))
+    };
+    let session = |at, width| {
+        let lines = vec![
+            line("User     ", Field::User),
+            line("Uptime   ", Field::Uptime),
+            line("Load     ", Field::Load),
+            line("Processes", Field::Processes),
+            line("Window   ", Field::TerminalSize),
+        ];
+        text_at("session", at, width, bare(lines))
+    };
+    let keys = |at, width| {
+        let lines = text_lines(&[
+            ("Tab      ", "finish a name"),
+            ("Ctrl+R   ", "find in history"),
+            ("Ctrl+L   ", "clear the screen"),
+            ("Ctrl+C   ", "stop a program"),
+        ]);
+        text_at("keys", at, width, bare(lines))
+    };
+    let hello = |at, width| {
+        let lines = vec![
+            line("", Field::Greeting),
+            line("", Field::Date),
+            line("", Field::Tip),
+        ];
+        text_at("hello", at, width, aligned(TextAlign::Center, bare(lines)))
+    };
+    let left = TextAlign::Left;
+    // At the right edge, so that a heading too long for its box still ends there.
+    let right = TextAlign::Right;
+    // The small falls, without the empty sides and the empty row over them.
+    let falls = Crop {
+        top: 1,
+        ..sides(5, 5)
+    };
+    let top = Crop {
+        top: 1,
+        ..Crop::default()
+    };
+    noted(
+        "Falling water in the middle, readings on both banks.",
+        sized(
+            "waterfall",
+            "Waterfall",
+            vec![
+                trimmed(
+                    picture("art", "waterfall-large", (30, 0), (52, 22)),
+                    sides(10, 10),
+                ),
+                heading("h-machine", (0, 3), 27, "MACHINE ───────────────────", left),
+                machine((0, 5), 27),
+                heading("h-system", (0, 13), 27, "SYSTEM ────────────────────", left),
+                system((0, 15), 27),
+                heading(
+                    "h-session",
+                    (85, 3),
+                    27,
+                    "─────────────────── SESSION",
+                    right,
+                ),
+                session((85, 5), 27),
+                heading("h-keys", (85, 13), 27, "────────────────────── KEYS", right),
+                keys((85, 15), 27),
+                hello((30, 23), 52),
+            ],
+            placed(vec![
+                trimmed(picture("art", "waterfall-small", (27, 0), (24, 11)), falls),
+                heading("h-machine", (0, 1), 26, "MACHINE ──────────────────", left),
+                tight(machine((0, 3), 26)),
+                heading("h-system", (0, 10), 26, "SYSTEM ───────────────────", left),
+                tight(system((0, 12), 26)),
+                heading("h-session", (52, 1), 24, "──────────────── SESSION", right),
+                tight(session((52, 3), 24)),
+                heading("h-keys", (52, 10), 24, "─────────────────── KEYS", right),
+                tight(keys((52, 12), 24)),
+                hello((27, 12), 24),
+            ]),
+            placed(vec![
+                trimmed(picture("art", "waterfall-small", (0, 0), (34, 11)), top),
+                hello((0, 12), 34),
+                heading(
+                    "h-machine",
+                    (0, 16),
+                    34,
+                    "MACHINE ──────────────────────────",
+                    left,
+                ),
+                machine((0, 18), 44),
+                heading(
+                    "h-system",
+                    (0, 24),
+                    34,
+                    "SYSTEM ───────────────────────────",
+                    left,
+                ),
+                system((0, 26), 44),
+                heading(
+                    "h-session",
+                    (0, 31),
+                    34,
+                    "SESSION ──────────────────────────",
+                    left,
+                ),
+                session((0, 33), 44),
             ]),
         ),
     )
