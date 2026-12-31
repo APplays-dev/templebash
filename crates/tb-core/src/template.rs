@@ -177,6 +177,24 @@ pub enum Field {
     Tip,
     #[serde(alias = "color_dots")]
     ColorDots,
+    #[serde(alias = "cpu_use")]
+    CpuUse,
+    #[serde(alias = "cpu_temp")]
+    CpuTemp,
+    #[serde(alias = "gpu_use")]
+    GpuUse,
+    #[serde(alias = "gpu_temp")]
+    GpuTemp,
+    #[serde(alias = "net_down")]
+    NetDown,
+    #[serde(alias = "net_up")]
+    NetUp,
+    #[serde(alias = "net_received")]
+    NetReceived,
+    #[serde(alias = "net_sent")]
+    NetSent,
+    #[serde(alias = "disk_name")]
+    DiskName,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
