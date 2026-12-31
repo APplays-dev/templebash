@@ -178,36 +178,69 @@ fn entry(dialect: Dialect, name: &str, scope: McpScope, table: &dyn TableLike) -
     Saved::new(name, scope, dialect.on_off.then_some(enabled), raw)
 }
 
-/// Adds the file's servers. `None` when the file cannot be understood.
+/// `over` laid on `under`, table by table, as Codex lays a project's file on the user's.
+fn join(under: &dyn TableLike, over: &dyn TableLike) -> Table {
+    let mut joined = Table::new();
+    for (key, item) in under.iter() {
+        joined.insert(key, item.clone());
+    }
+    for (key, item) in over.iter() {
+        let below = joined.get(key).and_then(Item::as_table_like);
+        let item = match below.zip(item.as_table_like()) {
+            Some((below, above)) => Item::Table(join(below, above)),
+            None => item.clone(),
+        };
+        joined.insert(key, item);
+    }
+    joined
+}
+
+/// Adds the file's servers and gives back their tables. `under` holds the user's tables, which a
+/// project's file is laid on. `None` when the file cannot be understood.
 fn take(
     dialect: Dialect,
     all: &mut Vec<Saved>,
     scope: McpScope,
     path: &Path,
-) -> Result<Option<()>, PluginError> {
+    under: &Item,
+) -> Result<Option<Item>, PluginError> {
     let text = match read(path) {
         Ok(Some(text)) => text,
-        Ok(None) => return Ok(Some(())),
+        Ok(None) => return Ok(Some(Item::None)),
         Err(e) if e.kind() == io::ErrorKind::InvalidData => return Ok(None),
         Err(e) => return Err(e.into()),
     };
     let Ok(document) = parse_config(&text) else {
         return Ok(None);
     };
-    let Some(servers) = document.get("mcp_servers") else {
-        return Ok(Some(()));
+    let Some(item) = document.get("mcp_servers") else {
+        return Ok(Some(Item::None));
     };
-    let Some(servers) = servers.as_table_like() else {
+    let Some(servers) = item.as_table_like() else {
         return Ok(None);
     };
-    for (name, item) in servers.iter() {
-        let table = item.as_table_like();
-        let Some(saved) = table.and_then(|t| entry(dialect, name, scope, t)) else {
+    for (name, server) in servers.iter() {
+        let Some(table) = server.as_table_like() else {
+            return Ok(None);
+        };
+        // A project may set only part of a server, such as `enabled = false`.
+        let part = scope == McpScope::Project
+            && !table.contains_key("command")
+            && !table.contains_key("url");
+        let saved = match under.get(name).and_then(Item::as_table_like) {
+            Some(base) if part => entry(dialect, name, scope, &join(base, table)),
+            // Nothing to lay it on: no server, and with no values in it no keys to hide either.
+            None if part && !table.contains_key("env") && !table.contains_key(dialect.headers) => {
+                continue;
+            }
+            _ => entry(dialect, name, scope, table),
+        };
+        let Some(saved) = saved else {
             return Ok(None);
         };
         all.push(saved);
     }
-    Ok(Some(()))
+    Ok(Some(item.clone()))
 }
 
 fn strings(pairs: &[(String, String)]) -> Item {
@@ -384,11 +417,18 @@ impl Files<'_> {
 
     fn saved(&self) -> Read {
         let mut all = Vec::new();
-        if take(self.dialect, &mut all, McpScope::User, self.config)?.is_none() {
+        let user = take(
+            self.dialect,
+            &mut all,
+            McpScope::User,
+            self.config,
+            &Item::None,
+        )?;
+        let Some(user) = user else {
             return Ok(None);
-        }
+        };
         if let Some(project) = self.project_config()
-            && take(self.dialect, &mut all, McpScope::Project, &project)?.is_none()
+            && take(self.dialect, &mut all, McpScope::Project, &project, &user)?.is_none()
         {
             return Ok(None);
         }
