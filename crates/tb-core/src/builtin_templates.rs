@@ -9,6 +9,9 @@ use crate::template::{
     LineValue, Piece, PieceKind, StackAlign, Template, TextAlign, TextBox,
 };
 
+#[path = "builtin_templates/scenes.rs"]
+mod scenes;
+
 /// The size of the small library pieces that the themes use.
 const ART: (u16, u16) = (34, 12);
 
@@ -59,7 +62,7 @@ const NOTES: [(&str, &str); 19] = [
     ),
 ];
 
-/// The order is the order in Settings, oldest first.
+/// The order is the order in Settings: the newest scenes, then the rest, oldest first.
 pub(super) fn build() -> Vec<Template> {
     let templates = vec![
         art_left(),
@@ -82,7 +85,8 @@ pub(super) fn build() -> Vec<Template> {
         magazine(),
         gallery(),
     ];
-    templates.into_iter().map(with_note).collect()
+    let noted = templates.into_iter().map(with_note);
+    scenes::build().into_iter().chain(noted).collect()
 }
 
 fn with_note(template: Template) -> Template {

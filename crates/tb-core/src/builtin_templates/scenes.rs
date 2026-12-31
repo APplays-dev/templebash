@@ -1,0 +1,156 @@
+//! The five big scenes at the head of the list. The wide sizes are placed as drawn; the medium and
+//! small ones take the same parts with the small pictures.
+
+use crate::color::ColorRole;
+use crate::template::{BoxLine, Crop, Field, Piece, Template, TextBox};
+
+use super::{line, picture, placed, sized, text_at, text_lines, trimmed};
+
+pub(super) fn build() -> Vec<Template> {
+    vec![departures()]
+}
+
+fn noted(note: &str, template: Template) -> Template {
+    Template {
+        note: note.into(),
+        ..template
+    }
+}
+
+fn sides(left: u16, right: u16) -> Crop {
+    Crop {
+        left,
+        right,
+        ..Crop::default()
+    }
+}
+
+/// Text without a border.
+fn plain(title: &str, color: ColorRole, lines: Vec<BoxLine>) -> TextBox {
+    TextBox {
+        title: title.into(),
+        title_color: color,
+        lines,
+        ..TextBox::default()
+    }
+}
+
+/// A flip board over a timetable of readings.
+fn departures() -> Template {
+    let section = |id: &str, title: &str, at, width, lines| {
+        text_at(id, at, width, plain(title, ColorRole::Yellow, lines))
+    };
+    let machine = |at, width| {
+        let lines = vec![
+            line("Host     ", Field::Host),
+            line("CPU      ", Field::Cpu),
+            line("GPU      ", Field::Gpu),
+            line("Memory   ", Field::Memory),
+        ];
+        section("machine", "A  MACHINE", at, width, lines)
+    };
+    let system = |at, width| {
+        let lines = vec![
+            line("OS       ", Field::Os),
+            line("Kernel   ", Field::Kernel),
+            line("Shell    ", Field::Shell),
+            line("Window   ", Field::TerminalSize),
+        ];
+        section("system", "B  SYSTEM", at, width, lines)
+    };
+    let session = |at, width| {
+        let lines = vec![
+            line("User     ", Field::User),
+            line("Uptime   ", Field::Uptime),
+            line("Processes", Field::Processes),
+            line("Load     ", Field::Load),
+        ];
+        section("session", "C  SESSION", at, width, lines)
+    };
+    // A title is cut at the window's edge; a line of text would go on to a second row.
+    let rule = |at, width: u16| {
+        let title = "═".repeat(usize::from(width));
+        Piece {
+            height: 2,
+            ..text_at(
+                "rule",
+                at,
+                width,
+                plain(&title, ColorRole::Faint, Vec::new()),
+            )
+        }
+    };
+    let announcements = |at, width| {
+        let lines = vec![
+            line("", Field::Greeting),
+            line("", Field::Date),
+            line("", Field::Tip),
+        ];
+        section("now", "ANNOUNCEMENTS", at, width, lines)
+    };
+    let baggage = |at, width| {
+        let lines = vec![
+            line("Disk ", Field::Disk),
+            line("Theme", Field::ThemeName),
+            line("", Field::ColorDots),
+        ];
+        section("store", "BAGGAGE", at, width, lines)
+    };
+    let connections = |at, width| {
+        let lines = text_lines(&[
+            ("Tab      ", "finish a name"),
+            ("Ctrl+R   ", "find in history"),
+            ("Ctrl+C   ", "stop a program"),
+        ]);
+        section("keys", "CONNECTIONS", at, width, lines)
+    };
+    // The small board without the blank cells round it.
+    let board = || {
+        let crop = Crop {
+            left: 2,
+            top: 1,
+            right: 3,
+            bottom: 2,
+        };
+        trimmed(picture("art", "split-flap-small", (0, 0), (29, 9)), crop)
+    };
+    noted(
+        "A flip board with the readings set out like a timetable.",
+        sized(
+            "departures",
+            "Departures",
+            vec![
+                trimmed(
+                    picture("art", "split-flap-large", (0, 0), (62, 22)),
+                    sides(5, 5),
+                ),
+                machine((65, 1), 47),
+                system((65, 8), 47),
+                session((65, 15), 47),
+                rule((0, 22), 112),
+                announcements((0, 24), 38),
+                baggage((40, 24), 23),
+                connections((65, 24), 47),
+            ],
+            placed(vec![
+                board(),
+                machine((32, 0), 44),
+                system((32, 6), 44),
+                rule((0, 11), 76),
+                session((0, 13), 30),
+                announcements((32, 13), 44),
+                baggage((0, 19), 30),
+                connections((32, 19), 44),
+            ]),
+            placed(vec![
+                board(),
+                machine((0, 10), 44),
+                system((0, 16), 44),
+                session((0, 22), 44),
+                rule((0, 28), 44),
+                announcements((0, 30), 44),
+                baggage((0, 35), 44),
+            ]),
+        ),
+    )
+}
