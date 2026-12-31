@@ -120,26 +120,13 @@ fn long_values() -> HashMap<Field, String> {
 /// BH-start-05. Bugs: in a window of 100 to 111 columns the places close up, so that a piece runs
 /// into its neighbour and is pushed under it, or a line of fixed text goes on to a second row.
 #[test]
-fn a_big_template_keeps_its_arrangement_at_every_wide_width() {
+fn every_template_keeps_its_arrangement_at_every_wide_width() {
     let values = long_values();
     let short = values.keys().map(|&f| (f, "x".to_owned())).collect();
     let mut faults = Vec::new();
-    for id in [
-        "departures",
-        "launch-pad",
-        "neon-street",
-        "waterfall",
-        "lighthouse-watch",
-        "panorama",
-        "control-room",
-        "gallery",
-        "gallery-launch-night",
-        "gallery-triptych",
-        "gallery-night-shift",
-    ] {
-        let wanted = TemplateId::new(id);
-        let template = builtin::templates().iter().find(|t| t.id == wanted);
-        let template = template.expect(id);
+    assert_eq!(builtin::templates().len(), 27);
+    for template in builtin::templates() {
+        let id = template.id.as_str();
         for columns in 100..=DESIGN_COLUMNS {
             let placed = layout::place(template, columns, 8.4, |piece, width| {
                 let cols = match piece.kind {
