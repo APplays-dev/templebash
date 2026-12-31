@@ -124,7 +124,7 @@ fn every_template_keeps_its_arrangement_at_every_wide_width() {
     let values = long_values();
     let short = values.keys().map(|&f| (f, "x".to_owned())).collect();
     let mut faults = Vec::new();
-    assert_eq!(builtin::templates().len(), 27);
+    assert_eq!(builtin::templates().len(), 28);
     for template in builtin::templates() {
         let id = template.id.as_str();
         for columns in 100..=DESIGN_COLUMNS {

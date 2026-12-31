@@ -8,7 +8,7 @@ use tb_core::id::ArtId;
 use tb_core::layout::{self, Placed};
 use tb_core::start::{Canvas, Screen, compose};
 use tb_core::template::{
-    Anchor, ArtSource, Field, LayoutMode, LineValue, PieceKind, StackAlign, Template,
+    Anchor, ArtSource, Field, LayoutMode, LineValue, PieceKind, SizeClass, StackAlign, Template,
 };
 
 fn piece(id: &str) -> &'static TextArt {
@@ -47,9 +47,10 @@ fn values() -> HashMap<Field, String> {
         .collect()
 }
 
-/// The fields that the text boxes of a template show and that have a value here.
-fn marks(template: &Template) -> Vec<String> {
-    let lines = template.pieces.iter().filter_map(|p| match &p.kind {
+/// The fields that the text boxes of a template show at this width and that have a value here.
+fn marks(template: &Template, columns: u16) -> Vec<String> {
+    let drawn = template.at(SizeClass::of(columns)).pieces;
+    let lines = drawn.iter().filter_map(|p| match &p.kind {
         PieceKind::Text(text) => Some(&text.lines),
         PieceKind::Art { .. } => None,
     });
@@ -97,7 +98,7 @@ fn nothing_is_cut_or_covered_at_any_width() {
             for columns in [20, 34, 40, 57, 58, 60, 80, 112, 200] {
                 let screen = draw(template, &theme.art, columns, 200);
                 let at = format!("{} {} {columns}:\n{screen}", theme.name, template.name);
-                for mark in marks(template) {
+                for mark in marks(template, columns) {
                     assert!(screen.contains(&mark), "{mark} {at}");
                 }
                 if template.id.as_str() == "sym-boxes" {
