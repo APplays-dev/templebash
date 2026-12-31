@@ -19,16 +19,13 @@ pub enum Style {
     BigArt,
 }
 
-impl Style {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Minimal => "Minimal",
-            Self::Cards => "Cards",
-            Self::Filled => "Filled",
-            Self::BigArt => "Big art",
-        }
-    }
-}
+const STYLES: [(Option<Style>, &str); 5] = [
+    (None, "All styles"),
+    (Some(Style::Minimal), "Minimal"),
+    (Some(Style::Cards), "Cards"),
+    (Some(Style::Filled), "Filled"),
+    (Some(Style::BigArt), "Big art"),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -81,7 +78,7 @@ impl Facts {
         }
         let styles = styles(widest, boxes);
         let moving = start::pace(template, theme_art, &settings.own_art).is_some();
-        said.extend(styles.iter().map(|style| style.label()));
+        said.extend(styles.iter().filter_map(|&style| label_of(&STYLES, style)));
         said.push(motion_label(moving));
         let kind = if screen::is_builtin(template) {
             Kind::BuiltIn
@@ -99,7 +96,8 @@ impl Facts {
 
     /// What the card says of the template, as in "Filled · Big art · Still".
     pub fn tags(&self) -> String {
-        let styles = self.styles.iter().map(|style| style.label());
+        let styles = self.styles.iter();
+        let styles = styles.filter_map(|&style| label_of(&STYLES, style));
         let all = styles.chain([motion_label(self.moving)]);
         all.collect::<Vec<_>>().join(" · ")
     }
@@ -122,11 +120,13 @@ fn label_of<T: Copy + PartialEq>(
 pub struct Filter {
     find: String,
     kind: Option<Kind>,
+    style: Option<Style>,
 }
 
 impl Filter {
     pub fn takes(&self, facts: &Facts) -> bool {
         self.kind.is_none_or(|kind| kind == facts.kind)
+            && self.style.is_none_or(|style| facts.styles.contains(&style))
             && art_filter::has_words(&facts.said, &self.find)
     }
 
@@ -146,6 +146,7 @@ impl Filter {
             }
         });
         kit::row(ui, "Kind", |ui| choices(ui, &mut self.kind, &KINDS));
+        kit::row(ui, "Style", |ui| choices(ui, &mut self.style, &STYLES));
     }
 
     /// Said where the list is when nothing is left in it.
@@ -230,8 +231,8 @@ mod tests {
         }
     }
 
-    /// The tags of a picture `columns` wide beside `boxes` bordered boxes and one plain text.
-    fn tags(columns: u16, boxes: usize) -> String {
+    /// A picture `columns` wide, one plain text and `boxes` bordered boxes.
+    fn pieces(columns: u16, boxes: usize) -> Vec<Piece> {
         let text = |border| {
             PieceKind::Text(TextBox {
                 border,
@@ -245,7 +246,11 @@ mod tests {
         let kinds = kinds
             .into_iter()
             .chain((0..boxes).map(|_| text(LineStyle::Thin)));
-        of(kinds.enumerate().map(|(n, kind)| piece(n, kind)).collect())
+        kinds.enumerate().map(|(n, kind)| piece(n, kind)).collect()
+    }
+
+    fn tags(columns: u16, boxes: usize) -> String {
+        of(pieces(columns, boxes))
     }
 
     fn of(pieces: Vec<Piece>) -> String {
@@ -305,12 +310,34 @@ mod tests {
         let chosen = |kind, find: &str| Filter {
             kind: Some(kind),
             find: find.into(),
+            ..Filter::default()
         };
         assert!(chosen(Kind::Yours, "").takes(&yours));
         assert!(!chosen(Kind::Yours, "").takes(&built_in));
         assert!(chosen(Kind::BuiltIn, "").takes(&built_in));
         assert!(!chosen(Kind::BuiltIn, "").takes(&yours));
         assert!(!chosen(Kind::Yours, "zeppelin").takes(&yours));
+    }
+
+    /// Bug: the Style filter drops a template that is of two styles, or keeps one that is not of
+    /// the chosen style.
+    #[test]
+    fn a_style_keeps_every_template_that_is_of_it() {
+        let filled_and_big = Facts::of(
+            &Template::new(TemplateId::new("t"), "T", Layout::default(), pieces(41, 3)),
+            &Settings::default(),
+        );
+        let takes = |style| {
+            let filter = Filter {
+                style: Some(style),
+                ..Filter::default()
+            };
+            filter.takes(&filled_and_big)
+        };
+        assert!(takes(Style::Filled));
+        assert!(takes(Style::BigArt));
+        assert!(!takes(Style::Minimal));
+        assert!(!takes(Style::Cards));
     }
 
     /// Bug: a template whose picture moves is listed as still.
