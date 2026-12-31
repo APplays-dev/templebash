@@ -153,6 +153,8 @@ templebash drives the agents on your computer. The setup can install Claude Code
 
 Change settings in the Settings window. They are saved to `settings.json`.
 
+While the start screen is still in view, a change to its template, text boxes or layout shows on it at once. On Windows the open start screen does not change. Open a new window to see the change.
+
 | System | Folder that holds `settings.json` and `templebash.log` |
 |---|---|
 | Linux | `~/.config/templebash/`, or `$XDG_CONFIG_HOME/templebash/` if you set it |
