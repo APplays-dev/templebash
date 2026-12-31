@@ -7,6 +7,7 @@
 ### Added
 
 - Fireworks, a picture that moves: rockets burst over a city with homes and a park, with drones in the sky.
+- New Year, a picture that moves: drones write 2027 over homes and a park, under the words MAKE. BREAK. SHIP.
 
 ### Fixed
 
