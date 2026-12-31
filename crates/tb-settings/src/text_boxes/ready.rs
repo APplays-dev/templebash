@@ -94,7 +94,7 @@ fn ready(name: &'static str, note: &'static str, kinds: &'static [Kind], text: T
     }
 }
 
-/// The 15 boxes, in the order they are shown.
+/// The ready-made boxes, in the order they are shown.
 pub(super) fn all() -> &'static [Ready] {
     static ALL: OnceLock<Vec<Ready>> = OnceLock::new();
     ALL.get_or_init(build)
