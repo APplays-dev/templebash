@@ -313,9 +313,6 @@ impl ArtFrame {
     /// Where the picture sits inside the frame: past the border and one blank cell from the left,
     /// and past the border from the top. The frame takes as much again on the far sides.
     pub const INSET: GridSize = GridSize::new(2, 1);
-    /// What a frame adds to the picture.
-    pub const COLUMNS: u16 = 2 * Self::INSET.cols;
-    pub const ROWS: u16 = 2 * Self::INSET.rows;
 
     /// A frame whose border is [`LineStyle::None`] draws nothing.
     pub fn is_drawn(&self) -> bool {
