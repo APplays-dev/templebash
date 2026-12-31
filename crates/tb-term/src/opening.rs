@@ -441,24 +441,21 @@ impl View {
         if free && opening.ran {
             opening.owed = false;
         }
-        if reason == Reason::Settled
-            && (opening.ran || !free)
-            && text == opening.drawn
-            && block.len() == rows
-        {
-            return false;
-        }
         opening.drawn = text;
         opening.space = space;
         if reason == Reason::Reopened {
             // Held to the rows it has, it may lack some of its own.
             opening.owed |= !free;
-            let grid = self.term.grid();
-            let top = -(grid.history_size() as i32);
-            let mut shown = (top..).zip(&block);
-            if block.len() == rows && shown.all(|(line, row)| grid[Line(line)] == *row) {
-                return false;
-            }
+        }
+        // A settled block that is free and has no command under it is laid again all the same:
+        // that drops the stale copies of the prompt.
+        let may_stay = match reason {
+            Reason::Resized => false,
+            Reason::Settled => opening.ran || !free,
+            Reason::Reopened => true,
+        };
+        if may_stay && stands(self.term.grid(), rows, &block) {
+            return false;
         }
         let drop_copies = reason == Reason::Settled && !opening.ran;
 
@@ -605,6 +602,15 @@ fn block_rows(grid: &Grid<Cell>) -> usize {
             inside
         })
         .count()
+}
+
+/// True when the first `rows` rows are `block`, in text and in looks.
+fn stands(grid: &Grid<Cell>, rows: usize, block: &[Row<Cell>]) -> bool {
+    let top = -(grid.history_size() as i32);
+    block.len() == rows
+        && (top..)
+            .zip(block)
+            .all(|(line, row)| grid[Line(line)] == *row)
 }
 
 /// The first `rows` rows as lines, those that reflow wrapped joined again.
