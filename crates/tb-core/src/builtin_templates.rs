@@ -19,65 +19,6 @@ mod scenes;
 /// The size of the small library pieces that the themes use.
 const ART: (u16, u16) = (34, 12);
 
-/// What each built-in shows, in one line.
-const NOTES: [(&str, &str); 22] = [
-    ("side-left", "The picture with the facts at its right."),
-    ("side-right", "The facts first, the picture at their right."),
-    ("center-top", "The text centred under the picture."),
-    ("boxed", "The facts in a rounded box beside the picture."),
-    ("wide-banner", "A picture over one block of facts."),
-    (
-        "sym-boxes",
-        "A temple beside Hardware, Software and Session boxes.",
-    ),
-    (
-        "columns",
-        "The picture, the name under it, and one row of three facts.",
-    ),
-    (
-        "note",
-        "A welcome beside the picture. No facts about the computer.",
-    ),
-    ("card", "The picture over a card a little wider than it."),
-    ("twin-cards", "The picture over two cards."),
-    ("art-below", "The text first and the picture under it."),
-    (
-        "dashboard",
-        "Four boxes of everything the start screen can tell.",
-    ),
-    ("big-temple", "The largest temple over two boxes."),
-    (
-        "moon-valley",
-        "A large moon over mountains with the boxes beside it.",
-    ),
-    ("big-wordmark", "The name in large letters over the facts."),
-    (
-        "panorama",
-        "A cabin across the window over boxes and a strip with the day.",
-    ),
-    (
-        "control-room",
-        "The Mars base over three boxes, and readings at its side.",
-    ),
-    ("magazine", "Pictures and boxes change sides half way down."),
-    (
-        "gallery",
-        "A temple by a lake at night over three small framed pictures.",
-    ),
-    (
-        "gallery-launch-night",
-        "A rocket lifting off beside a temple and a night train.",
-    ),
-    (
-        "gallery-triptych",
-        "Three tall pictures side by side, a short caption under each.",
-    ),
-    (
-        "gallery-night-shift",
-        "Large lettering and a text column beside a cabin, a rocket and a lighthouse.",
-    ),
-];
-
 /// The order is the order in Settings: big scenes first, the basic templates last (BH-start-17).
 pub(super) fn build() -> Vec<Template> {
     let templates = vec![
@@ -93,16 +34,8 @@ pub(super) fn build() -> Vec<Template> {
         dashboard(),
         magazine(),
     ];
-    let noted = templates.into_iter().chain(basics::build()).map(with_note);
-    scenes::build().into_iter().chain(noted).collect()
-}
-
-fn with_note(template: Template) -> Template {
-    let note = NOTES.iter().find(|(id, _)| *id == template.id.as_str());
-    Template {
-        note: note.map(|(_, note)| (*note).into()).unwrap_or_default(),
-        ..template
-    }
+    let scenes = scenes::build().into_iter();
+    scenes.chain(templates).chain(basics::build()).collect()
 }
 
 /// Four boxes of everything the start screen can tell, with the picture.
@@ -151,6 +84,7 @@ fn dashboard() -> Template {
     sized(
         "dashboard",
         "Dashboard",
+        "Four boxes of everything the start screen can tell.",
         vec![
             art_at(0, 0),
             system((40, 0), 35),
@@ -207,6 +141,7 @@ fn big_temple() -> Template {
     sized(
         "big-temple",
         "Big temple",
+        "The largest temple over two boxes.",
         vec![
             library_art("temple-full", (104, 30)),
             system_box((0, 31), 51),
@@ -234,6 +169,7 @@ fn moon_valley() -> Template {
     sized(
         "moon-valley",
         "Moon valley",
+        "A large moon over mountains with the boxes beside it.",
         vec![
             // Short of its last columns, so that the boxes stay beside it in any wide window.
             trimmed(
@@ -287,6 +223,7 @@ fn big_wordmark() -> Template {
     sized(
         "big-wordmark",
         "Big wordmark",
+        "The name in large letters over the facts.",
         vec![
             word("templebash-wordmark-banner", (71, 18), letters),
             facts((79, 0), 33),
@@ -319,6 +256,7 @@ fn panorama() -> Template {
     sized(
         "panorama",
         "Panorama",
+        "A cabin across the window over boxes and a strip with the day.",
         vec![
             trimmed(picture("art", "forest-cabin-night", (0, 0), (100, 18)), sky),
             tile("system", "System", (0, 19), 36, 6, system_lines()),
@@ -382,6 +320,7 @@ fn control_room() -> Template {
     sized(
         "control-room",
         "Control room",
+        "The Mars base over three boxes, and readings at its side.",
         vec![
             trimmed(picture("art", "mars-base-truck", (0, 0), (68, 22)), sides),
             tile("system", "System", (70, 0), 42, 7, machine()),
@@ -453,6 +392,7 @@ fn magazine() -> Template {
     sized(
         "magazine",
         "Magazine",
+        "Pictures and boxes change sides half way down.",
         vec![
             picture("art", "ringed-planet-small", (0, 0), ART),
             tile("today", "Today", (38, 0), 68, 5, today_lines()),
@@ -587,15 +527,18 @@ fn text_lines(all: &[(&str, &str)]) -> Vec<BoxLine> {
     all.iter().map(line).collect()
 }
 
-/// A template with its wide pieces and its own medium and small sizes.
+/// A template with its wide pieces and its own medium and small sizes. `note` says in one line what
+/// it shows.
 fn sized(
     id: &str,
     name: &str,
+    note: &str,
     wide: Vec<Piece>,
     medium: Arrangement,
     small: Arrangement,
 ) -> Template {
     Template {
+        note: note.into(),
         medium: Some(medium),
         small: Some(small),
         ..Template::new(TemplateId::new(id), name, Layout::default(), wide)

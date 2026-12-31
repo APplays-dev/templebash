@@ -29,6 +29,7 @@ fn art_left() -> Template {
     sized(
         "side-left",
         "Art left",
+        "The picture with the facts at its right.",
         vec![theme_art(), text_at("info", (40, 3), 60, info())],
         placed(vec![art_at(0, 0), text_at("info", (38, 4), 38, info())]),
         column(
@@ -42,6 +43,7 @@ fn art_right() -> Template {
     sized(
         "side-right",
         "Art right",
+        "The facts first, the picture at their right.",
         vec![
             text_at("info", (0, 3), 50, info()),
             Piece {
@@ -64,6 +66,7 @@ fn centred() -> Template {
     sized(
         "center-top",
         "Above, centred",
+        "The text centred under the picture.",
         vec![art_at(2, 0), text_at("info", (0, 13), ART.0 + 4, info())],
         placed(vec![
             art_at(2, 0),
@@ -84,6 +87,7 @@ fn rounded_box() -> Template {
     sized(
         "boxed",
         "Rounded box",
+        "The facts in a rounded box beside the picture.",
         vec![
             art_piece(ArtSource::Theme, ArtColor::Theme, (0, 0), (28, 15)),
             text_at("info", (32, 0), 60, info()),
@@ -101,6 +105,7 @@ fn wide_banner() -> Template {
     sized(
         "wide-banner",
         "Wide banner",
+        "A picture over one block of facts.",
         vec![
             art_piece(ArtSource::Theme, ArtColor::Theme, (0, 0), (64, 14)),
             text_at("info", (0, 15), 112, info()),
@@ -170,6 +175,7 @@ fn symbols_and_boxes() -> Template {
     sized(
         "sym-boxes",
         "Symbols and 3 boxes",
+        "A temple beside Hardware, Software and Session boxes.",
         with(temple((0, 0), (38, 17)), boxes(42, 0, 46)),
         placed(with(temple((0, 0), ART), boxes(36, 0, 38))),
         placed(with(temple((0, 0), ART), boxes(0, 13, 44))),
@@ -204,6 +210,7 @@ fn three_columns() -> Template {
     sized(
         "columns",
         "Three columns",
+        "The picture, the name under it, and one row of three facts.",
         with(
             art_at(0, 0),
             text_at("info", (0, 13), 56, name()),
@@ -238,6 +245,7 @@ fn side_note() -> Template {
     sized(
         "note",
         "Side note",
+        "A welcome beside the picture. No facts about the computer.",
         vec![art_at(0, 0), text_at("info", (38, 4), 44, note())],
         placed(vec![art_at(0, 0), text_at("info", (37, 4), 39, note())]),
         column(
@@ -262,7 +270,14 @@ fn small_card() -> Template {
     };
     // Two columns past the picture on each side, so that a system's name stays on one line.
     let at = || vec![art_at(2, 0), text_at("info", (0, 13), ART.0 + 4, about())];
-    sized("card", "Small card", at(), placed(at()), placed(at()))
+    sized(
+        "card",
+        "Small card",
+        "The picture over a card a little wider than it.",
+        at(),
+        placed(at()),
+        placed(at()),
+    )
 }
 
 /// The picture over two cards. Mars's own.
@@ -286,6 +301,7 @@ fn twin_cards() -> Template {
     sized(
         "twin-cards",
         "Twin cards",
+        "The picture over two cards.",
         vec![art_at(0, 0), system((0, 13), 37), session((39, 13), 37)],
         placed(vec![
             art_at(0, 0),
@@ -306,6 +322,7 @@ fn art_below() -> Template {
     sized(
         "art-below",
         "Art below",
+        "The text first and the picture under it.",
         at(56),
         placed(at(76)),
         placed(at(44)),

@@ -86,6 +86,7 @@ pub(super) fn filmstrip() -> Template {
     sized(
         "gallery",
         "Gallery filmstrip",
+        "A temple by a lake at night over three small framed pictures.",
         vec![
             lake(trimmed(
                 picture("art", "temple-lake", (0, 0), (100, 17)),
@@ -170,6 +171,7 @@ pub(super) fn launch_night() -> Template {
     sized(
         "gallery-launch-night",
         "Gallery launch night",
+        "A rocket lifting off beside a temple and a night train.",
         with(
             [
                 rocket("rocket-liftoff", (32, 32), cut(38, 0, 38, 0)),
@@ -240,6 +242,7 @@ pub(super) fn triptych() -> Template {
     sized(
         "gallery-triptych",
         "Gallery triptych",
+        "Three tall pictures side by side, a short caption under each.",
         with(
             vec![
                 rocket("rocket-liftoff-large", (33, 24), cut(23, 0, 20, 0)),
@@ -407,6 +410,7 @@ pub(super) fn night_shift() -> Template {
     sized(
         "gallery-night-shift",
         "Gallery night shift",
+        "Large lettering and a text column beside a cabin, a rocket and a lighthouse.",
         with(
             vec![
                 headline(),

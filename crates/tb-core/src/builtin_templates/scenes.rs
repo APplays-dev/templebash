@@ -18,13 +18,6 @@ pub(super) fn build() -> Vec<Template> {
     ]
 }
 
-fn noted(note: &str, template: Template) -> Template {
-    Template {
-        note: note.into(),
-        ..template
-    }
-}
-
 fn sides(left: u16, right: u16) -> Crop {
     Crop {
         left,
@@ -122,44 +115,42 @@ fn departures() -> Template {
         };
         trimmed(picture("art", "split-flap-small", (0, 0), (29, 9)), crop)
     };
-    noted(
+    sized(
+        "departures",
+        "Departures",
         "A flip board with the readings set out like a timetable.",
-        sized(
-            "departures",
-            "Departures",
-            vec![
-                trimmed(
-                    picture("art", "split-flap-large", (0, 0), (62, 22)),
-                    sides(5, 5),
-                ),
-                machine((65, 1), 47),
-                system((65, 8), 47),
-                session((65, 15), 47),
-                rule((0, 22), 112),
-                announcements((0, 24), 38),
-                baggage((40, 24), 23),
-                connections((65, 24), 47),
-            ],
-            placed(vec![
-                board(),
-                machine((32, 0), 44),
-                system((32, 6), 44),
-                rule((0, 11), 76),
-                session((0, 13), 30),
-                announcements((32, 13), 44),
-                baggage((0, 19), 30),
-                connections((32, 19), 44),
-            ]),
-            placed(vec![
-                board(),
-                machine((0, 10), 44),
-                system((0, 16), 44),
-                session((0, 22), 44),
-                rule((0, 28), 44),
-                announcements((0, 30), 44),
-                baggage((0, 35), 44),
-            ]),
-        ),
+        vec![
+            trimmed(
+                picture("art", "split-flap-large", (0, 0), (62, 22)),
+                sides(5, 5),
+            ),
+            machine((65, 1), 47),
+            system((65, 8), 47),
+            session((65, 15), 47),
+            rule((0, 22), 112),
+            announcements((0, 24), 38),
+            baggage((40, 24), 23),
+            connections((65, 24), 47),
+        ],
+        placed(vec![
+            board(),
+            machine((32, 0), 44),
+            system((32, 6), 44),
+            rule((0, 11), 76),
+            session((0, 13), 30),
+            announcements((32, 13), 44),
+            baggage((0, 19), 30),
+            connections((32, 19), 44),
+        ]),
+        placed(vec![
+            board(),
+            machine((0, 10), 44),
+            system((0, 16), 44),
+            session((0, 22), 44),
+            rule((0, 28), 44),
+            announcements((0, 30), 44),
+            baggage((0, 35), 44),
+        ]),
     )
 }
 
@@ -226,40 +217,38 @@ fn launch_pad() -> Template {
         text_at("mission", at, width, text)
     };
     let rocket = |at| picture("art", "rocket-launch-small", at, ART);
-    noted(
+    sized(
+        "launch-pad",
+        "Launch pad",
         "A pre-flight checklist beside a rocket about to leave.",
-        sized(
-            "launch-pad",
-            "Launch pad",
-            vec![
-                preflight((0, 1), 37),
-                fuel((0, 10), 37),
-                crew((0, 16), 37),
-                controls((0, 23), 37),
-                // Short of the empty ends of its ground, so that the checklist fits beside it in
-                // any wide window.
-                trimmed(
-                    picture("art", "rocket-launch-large", (43, 0), (66, 22)),
-                    sides(3, 3),
-                ),
-                mission((40, 23), 72),
-            ],
-            placed(vec![
-                preflight((0, 1), 40),
-                fuel((0, 9), 40),
-                crew((0, 14), 40),
-                rocket((42, 0)),
-                mission((42, 13), 34),
-                controls((42, 18), 34),
-            ]),
-            placed(vec![
-                rocket((0, 0)),
-                mission((0, 13), 34),
-                preflight((0, 18), 44),
-                fuel((0, 26), 44),
-                crew((0, 31), 44),
-            ]),
-        ),
+        vec![
+            preflight((0, 1), 37),
+            fuel((0, 10), 37),
+            crew((0, 16), 37),
+            controls((0, 23), 37),
+            // Short of the empty ends of its ground, so that the checklist fits beside it in
+            // any wide window.
+            trimmed(
+                picture("art", "rocket-launch-large", (43, 0), (66, 22)),
+                sides(3, 3),
+            ),
+            mission((40, 23), 72),
+        ],
+        placed(vec![
+            preflight((0, 1), 40),
+            fuel((0, 9), 40),
+            crew((0, 14), 40),
+            rocket((42, 0)),
+            mission((42, 13), 34),
+            controls((42, 18), 34),
+        ]),
+        placed(vec![
+            rocket((0, 0)),
+            mission((0, 13), 34),
+            preflight((0, 18), 44),
+            fuel((0, 26), 44),
+            crew((0, 31), 44),
+        ]),
     )
 }
 
@@ -337,44 +326,42 @@ fn neon_street() -> Template {
         bottom: 1,
         ..sides(5, 5)
     };
-    noted(
+    sized(
+        "neon-street",
+        "Neon street",
         "A neon sign and a rainy street over one strip of facts.",
-        sized(
-            "neon-street",
-            "Neon street",
-            vec![
-                trimmed(
-                    picture("art", "neon-sign-large", (0, 1), (62, 21)),
-                    wide_sign,
-                ),
-                trimmed(
-                    picture("art-2", "rainy-city", (74, 0), (38, 22)),
-                    sides(21, 13),
-                ),
-                // A column is free in the middle of the strip, so that rounding in a narrower
-                // window does not run one box into the next.
-                system((0, 23), 31),
-                machine((31, 23), 25),
-                session((57, 23), 29),
-                today((86, 23), 26),
-            ],
-            placed(vec![
-                sign(),
-                street((42, 0), ART),
-                system((0, 13), 38),
-                machine((38, 13), 38),
-                session((0, 16), 38),
-                today((38, 16), 38),
-            ]),
-            placed(vec![
-                sign(),
-                trimmed(street((0, 12), (34, 9)), near),
-                level(system((0, 22), 44)),
-                level(machine((0, 25), 44)),
-                level(session((0, 28), 44)),
-                today((0, 31), 44),
-            ]),
-        ),
+        vec![
+            trimmed(
+                picture("art", "neon-sign-large", (0, 1), (62, 21)),
+                wide_sign,
+            ),
+            trimmed(
+                picture("art-2", "rainy-city", (74, 0), (38, 22)),
+                sides(21, 13),
+            ),
+            // A column is free in the middle of the strip, so that rounding in a narrower
+            // window does not run one box into the next.
+            system((0, 23), 31),
+            machine((31, 23), 25),
+            session((57, 23), 29),
+            today((86, 23), 26),
+        ],
+        placed(vec![
+            sign(),
+            street((42, 0), ART),
+            system((0, 13), 38),
+            machine((38, 13), 38),
+            session((0, 16), 38),
+            today((38, 16), 38),
+        ]),
+        placed(vec![
+            sign(),
+            trimmed(street((0, 12), (34, 9)), near),
+            level(system((0, 22), 44)),
+            level(machine((0, 25), 44)),
+            level(session((0, 28), 44)),
+            today((0, 31), 44),
+        ]),
     )
 }
 
@@ -455,73 +442,71 @@ fn waterfall() -> Template {
         top: 1,
         ..Crop::default()
     };
-    noted(
+    sized(
+        "waterfall",
+        "Waterfall",
         "Falling water in the middle, readings on both banks.",
-        sized(
-            "waterfall",
-            "Waterfall",
-            vec![
-                trimmed(
-                    picture("art", "waterfall-large", (33, 0), (44, 22)),
-                    sides(14, 14),
-                ),
-                heading("h-machine", (0, 3), 29, "MACHINE ──────────────────", left),
-                machine((0, 5), 27),
-                heading("h-system", (0, 13), 29, "SYSTEM ───────────────────", left),
-                system((0, 15), 27),
-                heading(
-                    "h-session",
-                    (83, 3),
-                    29,
-                    "────────────────── SESSION",
-                    right,
-                ),
-                session((83, 5), 29),
-                heading("h-keys", (83, 13), 29, "───────────────────── KEYS", right),
-                keys((83, 15), 29),
-                hello((30, 23), 52),
-            ],
-            placed(vec![
-                trimmed(picture("art", "waterfall-small", (27, 0), (24, 11)), falls),
-                heading("h-machine", (0, 1), 26, "MACHINE ──────────────────", left),
-                tight(machine((0, 3), 26)),
-                heading("h-system", (0, 10), 26, "SYSTEM ───────────────────", left),
-                tight(system((0, 12), 26)),
-                heading("h-session", (52, 1), 24, "──────────────── SESSION", right),
-                tight(session((52, 3), 24)),
-                heading("h-keys", (52, 10), 24, "─────────────────── KEYS", right),
-                tight(keys((52, 12), 24)),
-                hello((27, 12), 24),
-            ]),
-            placed(vec![
-                trimmed(picture("art", "waterfall-small", (0, 0), (34, 11)), top),
-                hello((0, 12), 34),
-                heading(
-                    "h-machine",
-                    (0, 16),
-                    34,
-                    "MACHINE ──────────────────────────",
-                    left,
-                ),
-                machine((0, 18), 44),
-                heading(
-                    "h-system",
-                    (0, 24),
-                    34,
-                    "SYSTEM ───────────────────────────",
-                    left,
-                ),
-                system((0, 26), 44),
-                heading(
-                    "h-session",
-                    (0, 31),
-                    34,
-                    "SESSION ──────────────────────────",
-                    left,
-                ),
-                session((0, 33), 44),
-            ]),
-        ),
+        vec![
+            trimmed(
+                picture("art", "waterfall-large", (33, 0), (44, 22)),
+                sides(14, 14),
+            ),
+            heading("h-machine", (0, 3), 29, "MACHINE ──────────────────", left),
+            machine((0, 5), 27),
+            heading("h-system", (0, 13), 29, "SYSTEM ───────────────────", left),
+            system((0, 15), 27),
+            heading(
+                "h-session",
+                (83, 3),
+                29,
+                "────────────────── SESSION",
+                right,
+            ),
+            session((83, 5), 29),
+            heading("h-keys", (83, 13), 29, "───────────────────── KEYS", right),
+            keys((83, 15), 29),
+            hello((30, 23), 52),
+        ],
+        placed(vec![
+            trimmed(picture("art", "waterfall-small", (27, 0), (24, 11)), falls),
+            heading("h-machine", (0, 1), 26, "MACHINE ──────────────────", left),
+            tight(machine((0, 3), 26)),
+            heading("h-system", (0, 10), 26, "SYSTEM ───────────────────", left),
+            tight(system((0, 12), 26)),
+            heading("h-session", (52, 1), 24, "──────────────── SESSION", right),
+            tight(session((52, 3), 24)),
+            heading("h-keys", (52, 10), 24, "─────────────────── KEYS", right),
+            tight(keys((52, 12), 24)),
+            hello((27, 12), 24),
+        ]),
+        placed(vec![
+            trimmed(picture("art", "waterfall-small", (0, 0), (34, 11)), top),
+            hello((0, 12), 34),
+            heading(
+                "h-machine",
+                (0, 16),
+                34,
+                "MACHINE ──────────────────────────",
+                left,
+            ),
+            machine((0, 18), 44),
+            heading(
+                "h-system",
+                (0, 24),
+                34,
+                "SYSTEM ───────────────────────────",
+                left,
+            ),
+            system((0, 26), 44),
+            heading(
+                "h-session",
+                (0, 31),
+                34,
+                "SESSION ──────────────────────────",
+                left,
+            ),
+            session((0, 33), 44),
+        ]),
     )
 }
 
@@ -589,31 +574,29 @@ fn lighthouse_watch() -> Template {
         text_at("sea", (0, 18), 112, text)
     };
     let small = || picture("art", "lighthouse-small", (0, 0), ART);
-    noted(
+    sized(
+        "lighthouse-watch",
+        "Lighthouse watch",
         "A turning light over the sea, with a quiet column in the sky.",
-        sized(
-            "lighthouse-watch",
-            "Lighthouse watch",
-            [
-                trimmed(picture("art", "lighthouse", (0, 0), (65, 18)), light),
-                sea,
-            ]
-            .into_iter()
-            .chain(column())
-            .chain([tip((0, 23), 72), dots((74, 23), 38)])
-            .collect(),
-            placed(vec![
-                small(),
-                watch((38, 0), 38),
-                tip((0, 15), 36),
-                dots((38, 15), 38),
-            ]),
-            placed(vec![
-                small(),
-                watch((0, 13), 44),
-                tip((0, 28), 44),
-                dots((0, 30), 44),
-            ]),
-        ),
+        [
+            trimmed(picture("art", "lighthouse", (0, 0), (65, 18)), light),
+            sea,
+        ]
+        .into_iter()
+        .chain(column())
+        .chain([tip((0, 23), 72), dots((74, 23), 38)])
+        .collect(),
+        placed(vec![
+            small(),
+            watch((38, 0), 38),
+            tip((0, 15), 36),
+            dots((38, 15), 38),
+        ]),
+        placed(vec![
+            small(),
+            watch((0, 13), 44),
+            tip((0, 28), 44),
+            dots((0, 30), 44),
+        ]),
     )
 }
