@@ -7,7 +7,7 @@
 <p align="center">A Bash-like terminal with customizable themes, split views and a start screen you can design.</p>
 
 <p align="center">
-  <img src="docs/images/start-gallery.png" width="800" alt="The Gallery start screen in the Midnight theme: a windmill, an aquarium and a lighthouse with a sailing boat drawn in characters, with boxes for the date, system, load and uptime, above the prompt">
+  <img src="docs/images/start-gallery.png" width="800" alt="The Gallery triptych start screen in the Midnight theme: three framed pictures drawn in characters, a rocket lifting off, a waterfall and a windmill under two moons on Mars, each with a short caption, above the prompt">
 </p>
 
 templebash runs the shell that is already on your computer. Around it you get a start screen made of text art, a `/` command menu, and a Settings window for the parts you would otherwise edit by hand.
