@@ -251,9 +251,17 @@ pub fn pace(template: &Template, theme_art: &ArtId, own_art: &[TextArt]) -> Opti
 /// cropped it: art that is wider or taller than the view is replaced by its smaller version, or left
 /// out.
 pub fn compose(screen: &Screen<'_>) -> Canvas {
+    compose_in_place(screen, screen.values)
+}
+
+/// [`compose`] with the rows and columns that `laid` gave, for values that changed on a screen
+/// already drawn (BR-start-38): no row or label moves. A new value too long for its place is cut
+/// with a mark. A field that `laid` lacks stays left out, and one that `screen` no longer has keeps
+/// what it said.
+pub fn compose_in_place(screen: &Screen<'_>, laid: &HashMap<Field, String>) -> Canvas {
     let mut less = Less::default();
     loop {
-        let (canvas, used) = draw(screen, &less);
+        let (canvas, used) = draw(screen, laid, &less);
         let over = (canvas.rows.len() + 2).saturating_sub(usize::from(screen.rows));
         if over == 0 || less.smaller.len() + less.rows.len() > 8 {
             return canvas;
@@ -293,7 +301,7 @@ enum Drawn {
 }
 
 /// One pass. Also returns the art it drew.
-fn draw(screen: &Screen<'_>, less: &Less) -> (Canvas, Vec<Drawn>) {
+fn draw(screen: &Screen<'_>, laid: &HashMap<Field, String>, less: &Less) -> (Canvas, Vec<Drawn>) {
     let template = screen.template;
     let arranged = template.at(SizeClass::of(screen.columns));
     let area = layout::area(arranged.layout, screen.columns, screen.cell_width);
@@ -353,7 +361,7 @@ fn draw(screen: &Screen<'_>, less: &Less) -> (Canvas, Vec<Drawn>) {
                     } else {
                         text.align
                     };
-                    text_box(screen, piece, text, align, width)?
+                    text_box(screen, laid, piece, text, align, width)?
                 }
             };
             let size = GridSize::new(block.width, block.rows.len() as u16);
@@ -476,13 +484,17 @@ fn draw_border(
 /// Text in one colour.
 type Run = (String, ColorRole, bool);
 
-fn value_runs(screen: &Screen<'_>, value: &LineValue, color: ColorRole) -> Option<Vec<Run>> {
+fn value_runs(
+    values: &HashMap<Field, String>,
+    value: &LineValue,
+    color: ColorRole,
+) -> Option<Vec<Run>> {
     let one = |text: &str, color, bold| (clean(text), color, bold);
     let field = match value {
         LineValue::Text(text) => return Some(vec![one(text, color, false)]),
         LineValue::Field(field) => *field,
     };
-    let value = screen.values.get(&field).map(String::as_str);
+    let value = values.get(&field).map(String::as_str);
     Some(match field {
         Field::App => {
             let mut runs = vec![one("templebash", color, true)];
@@ -546,6 +558,36 @@ fn wrap(runs: &[Run], most: u16) -> Vec<Vec<Run>> {
     lines
 }
 
+/// `line` in `room` cells, ending in a mark when it is longer or when `more` of the value follows.
+fn cut_line(mut line: Vec<Run>, room: u16, more: bool) -> Vec<Run> {
+    while let Some(last) = line.last_mut() {
+        last.0.truncate(last.0.trim_end().len());
+        if !last.0.is_empty() {
+            break;
+        }
+        line.pop();
+    }
+    if !more && line.iter().map(|r| width(&r.0)).sum::<u16>() <= room {
+        return line;
+    }
+    let mut left = room.saturating_sub(1);
+    let mut kept: Vec<Run> = Vec::new();
+    for (text, color, bold) in line {
+        let head = cut(&text, left);
+        left -= width(head);
+        let whole = head.len() == text.len();
+        kept.push((head.into(), color, bold));
+        if !whole {
+            break;
+        }
+    }
+    match kept.last_mut() {
+        Some(last) => last.0.push('…'),
+        None => kept.push(("…".into(), ColorRole::Dim, false)),
+    }
+    kept
+}
+
 /// Top left, top right, bottom left, bottom right, across, down.
 fn border(style: LineStyle) -> Option<[char; 6]> {
     let chars = match style {
@@ -560,9 +602,11 @@ fn border(style: LineStyle) -> Option<[char; 6]> {
     Some(std::array::from_fn(|_| chars.next().unwrap_or(' ')))
 }
 
-/// `None` when the box has lines and none of them has a value.
+/// `None` when the box has lines and none of them has a value. The rows and columns are those of
+/// the values in `laid`; what they say is from the screen.
 fn text_box(
     screen: &Screen<'_>,
+    laid: &HashMap<Field, String>,
     piece: &Piece,
     text: &TextBox,
     align: TextAlign,
@@ -573,34 +617,43 @@ fn text_box(
     let wide = width_given.max(2 * pad + 1);
     let inner = wide - 2 * pad;
 
-    let shown: Vec<(String, Vec<Run>)> = text
+    // Each line: its label, what it was laid out with and, where that differs, what it says now.
+    let shown: Vec<(String, Vec<Run>, Option<Vec<Run>>)> = text
         .lines
         .iter()
         .filter_map(|l| {
-            Some((
-                clean(&l.label),
-                value_runs(screen, &l.value, text.value_color)?,
-            ))
+            let runs = value_runs(laid, &l.value, text.value_color)?;
+            let now = value_runs(screen.values, &l.value, text.value_color);
+            let now = now.filter(|now| *now != runs);
+            Some((clean(&l.label), runs, now))
         })
         .collect();
     if shown.is_empty() && !text.lines.is_empty() {
         return None;
     }
-    let labels = shown.iter().map(|(l, _)| width(l)).max().unwrap_or(0);
+    let labels = shown.iter().map(|(l, ..)| width(l)).max().unwrap_or(0);
     // Labels take at most half, so that the values keep some room.
     let labels = (labels + u16::from(labels > 0)).min(inner / 2);
 
     // A row: the label column if its line has a label (empty on the rows after the first), the
-    // value, and the length of both.
-    let mut rows: Vec<(Option<&str>, Vec<Run>, u16)> = Vec::new();
-    for (label, runs) in &shown {
+    // value, the length of both, and the changed value with whether more of it follows.
+    type Row<'a> = (Option<&'a str>, Vec<Run>, u16, Option<(Vec<Run>, bool)>);
+    let mut rows: Vec<Row<'_>> = Vec::new();
+    for (label, runs, now) in &shown {
         let beside = !label.is_empty() && labels > 0;
         let indent = if beside { labels } else { 0 };
-        let lines = wrap(runs, inner.saturating_sub(indent).max(1));
+        let wide = inner.saturating_sub(indent).max(1);
+        let lines = wrap(runs, wide);
+        let count = lines.len();
+        let mut now = now.as_ref().map(|now| wrap(now, wide).into_iter());
         for (i, line) in lines.into_iter().enumerate() {
             let label = beside.then(|| if i == 0 { cut(label, labels) } else { "" });
             let length = indent + line.iter().map(|r| width(&r.0)).sum::<u16>();
-            rows.push((label, line, length));
+            let now = now.as_mut().map(|now| {
+                let line = now.next().unwrap_or_default();
+                (line, i + 1 == count && now.len() > 0)
+            });
+            rows.push((label, line, length, now));
         }
     }
     // Labelled rows move together, so that their values stay in one column.
@@ -638,9 +691,13 @@ fn text_box(
     }
 
     let top = edge_rows + own_line;
-    for (y, (label, line, length)) in rows.into_iter().enumerate() {
+    for (y, (label, line, length, now)) in rows.into_iter().enumerate() {
         let y = top + y as u16;
-        let length = if label.is_some() { labelled } else { length };
+        let length = match (&label, &now) {
+            (Some(_), _) => labelled,
+            (None, Some((now, _))) => now.iter().map(|r| width(&r.0)).sum::<u16>().min(inner),
+            (None, None) => length,
+        };
         let offset = match align {
             TextAlign::Left => 0,
             TextAlign::Center => inner.saturating_sub(length) / 2,
@@ -652,6 +709,10 @@ fn text_box(
             canvas.put(x, y, label, ink(text.label_color, false));
             x = start + labels;
         }
+        let line = match now {
+            Some((now, more)) => cut_line(now, (pad + inner).saturating_sub(x), more),
+            None => line,
+        };
         for (run, color, bold) in line {
             x = canvas.put(x, y, &run, ink(color, bold));
         }

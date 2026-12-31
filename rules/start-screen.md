@@ -10,7 +10,7 @@ Rev: 10 | Updated: 2027-01-01
 - BR-start-06 Every picture is drawn with characters. No solid image appears on the start screen or in Settings.
 - BH-start-07 The user can add their own images, SVG included, one or many; each is turned into text art.
 - BH-start-08 The library has small, large and full pieces for each theme and a neutral set, and takes its colours from the theme.
-- BR-start-09 A piece that does not fit is replaced by its smaller version; it is never cut off, except where the user crops it (BR-start-20).
+- BR-start-09 A piece that does not fit is replaced by its smaller version; it is never cut off, except where the user crops it (BR-start-20) or where BH-start-45 applies.
 - BR-start-10 The default start screen of each theme is minimal.
 - BH-start-11 Built-in themes: Daylight, Midnight, Organic, Mars, Forest, Ocean, Dusk, Blossom, each with its own default template and art, and colours that are easy to tell from the others. Midnight is neutral black, with no blue tint. (U-60)
 - NF-start-12 In built-in themes, text colours have a contrast of at least 4.5:1 on the background.
@@ -44,3 +44,8 @@ Rev: 10 | Updated: 2027-01-01
 - BR-start-40 Such a command never runs before the user has allowed exactly that command in Settings on this computer, after seeing its full text. A changed command must be allowed again. A template or settings file from someone else never brings a permission with it. Until then the line says that the command is not allowed. (U-87, U-96)
 - BR-start-41 An allowed command runs outside the view's shell, in the user's home folder, at most once every 30 seconds, and only while the start screen is in view. After 2 seconds it is stopped with everything it started, and the line is left out. It never delays the prompt, and what it prints is shown as plain text only. (U-87) ASSUMED: the times and the folder
 - NF-start-42 Refreshing readings takes at most 1% of one processor core on average. ASSUMED 2027-01-01
+- BH-start-43 A text box that would get narrower than the limit moves to a new row below its neighbours, where it has more width, instead of being squeezed. If the whole view is narrower than the limit, the box takes the view's full width. The saved template does not change, and the boxes go back when there is room again. (U-102)
+- BH-start-44 The limit is a setting: the narrowest text box, in columns. A change shows at once in open start screens. (U-102) ASSUMED: 24 columns, from 12 to 60
+- BH-start-45 A picture that the user has not cropped for this size is first made smaller. Where that would make it unreadable, or no smaller version fits, it is cropped to the room there is, around its best point, instead of being squeezed or left out. A crop made by the user always wins. (U-102)
+- BH-start-46 Every built-in picture has a best point: the part that stays visible when it is cropped. A picture the user adds gets one when it is made: the middle, unless the user picks another. A picture without one uses its middle. (U-102) ASSUMED: the middle
+- BH-start-47 In a text box a label that is cut still has one empty cell between it and its value. ASSUMED 2027-01-01

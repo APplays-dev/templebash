@@ -59,7 +59,7 @@ where
 }
 
 /// What a local program prints.
-fn output(program: impl AsRef<Path>, args: &[&str]) -> Option<String> {
+pub(super) fn output(program: impl AsRef<Path>, args: &[&str]) -> Option<String> {
     let mut command = Command::new(program.as_ref());
     command
         .args(args)
@@ -72,7 +72,7 @@ fn output(program: impl AsRef<Path>, args: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
-fn file(path: &str) -> Option<String> {
+pub(super) fn file(path: &str) -> Option<String> {
     Some(fs::read_to_string(path).ok()?.trim().to_owned())
 }
 
@@ -84,7 +84,7 @@ fn user() -> Option<String> {
     variable(if cfg!(windows) { "USERNAME" } else { "USER" })
 }
 
-fn value(field: Field, shell: &Path) -> Option<String> {
+pub(super) fn value(field: Field, shell: &Path) -> Option<String> {
     let linux = cfg!(target_os = "linux");
     let mac = cfg!(target_os = "macos");
     let unix = cfg!(unix);
@@ -175,7 +175,7 @@ fn value(field: Field, shell: &Path) -> Option<String> {
         }
         Field::Date if unix => output("date", &["+%A %-d %B %Y · %H:%M"]),
         Field::Tip => Some("Type / for commands".into()),
-        _ => None,
+        _ => super::readings::value(field),
     }
 }
 
