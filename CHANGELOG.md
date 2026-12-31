@@ -2,6 +2,28 @@
 
 0.4.0 is the first version you can download. Versions 0.1.0 to 0.3.0 are steps on the way to it and were not released.
 
+## 1.0.0-beta.3 (not released yet)
+
+### Added
+
+- Five start screen templates: Departures, Launch pad, Neon street, Waterfall and Lighthouse watch.
+- Four Gallery templates with framed, titled pictures and text: Gallery filmstrip, Gallery launch night, Gallery triptych and Gallery night shift. There are 27 templates now.
+- Fifteen more moving pictures, some of them animated lettering. There are 24 now.
+- In Control room, a pickup truck drives past the Mars base, in wide and medium windows. In Panorama, the smoke, light, stars and trees around the cabin move.
+- Picture frames. In Settings, Layout, give a picture a border, a title in the border and colors.
+- Template search, with filters by kind, style and motion, and a one-line note on each template card.
+- A Text page in Settings with 15 ready-made text boxes to search, filter and add to the start screen.
+
+### Changed
+
+- Gallery filmstrip takes the place of the old Gallery, also where you had that in use. A built-in Panorama or Control room that you had chosen shows its new design. Copies you made of these three stay as they were.
+- The list of templates starts with the big scenes. The 11 basic templates come last.
+- A change to the template, text boxes or layout shows on the open start screen at once. On Windows, open a new window to see it.
+
+### Fixed
+
+- From 100 to 111 columns, Moon valley and Big wordmark keep their boxes beside the picture.
+
 ## 1.0.0-beta.2 (beta)
 
 ### Added
