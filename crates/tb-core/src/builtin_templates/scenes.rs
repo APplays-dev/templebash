@@ -6,7 +6,9 @@ use crate::template::{
     BoxLine, Crop, Field, Fill, LineStyle, Piece, PieceKind, Template, TextAlign, TextBox,
 };
 
-use super::{ART, aligned, line, picture, placed, sized, text_at, text_lines, trimmed};
+use super::{
+    ART, aligned, crop, headed, line, picture, placed, sized, text_at, text_lines, trimmed,
+};
 
 pub(super) fn build() -> Vec<Template> {
     vec![
@@ -18,28 +20,10 @@ pub(super) fn build() -> Vec<Template> {
     ]
 }
 
-fn sides(left: u16, right: u16) -> Crop {
-    Crop {
-        left,
-        right,
-        ..Crop::default()
-    }
-}
-
-/// Text without a border.
-fn plain(title: &str, color: ColorRole, lines: Vec<BoxLine>) -> TextBox {
-    TextBox {
-        title: title.into(),
-        title_color: color,
-        lines,
-        ..TextBox::default()
-    }
-}
-
 /// A flip board over a timetable of readings.
 fn departures() -> Template {
     let section = |id: &str, title: &str, at, width, lines| {
-        text_at(id, at, width, plain(title, ColorRole::Yellow, lines))
+        text_at(id, at, width, headed(title, ColorRole::Yellow, lines))
     };
     let machine = |at, width| {
         let lines = vec![
@@ -77,7 +61,7 @@ fn departures() -> Template {
                 "rule",
                 at,
                 width,
-                plain(&title, ColorRole::Faint, Vec::new()),
+                headed(&title, ColorRole::Faint, Vec::new()),
             )
         }
     };
@@ -122,7 +106,7 @@ fn departures() -> Template {
         vec![
             trimmed(
                 picture("art", "split-flap-large", (0, 0), (62, 22)),
-                sides(5, 5),
+                crop(5, 0, 5, 0),
             ),
             machine((65, 1), 47),
             system((65, 8), 47),
@@ -159,7 +143,7 @@ fn launch_pad() -> Template {
     let checked = |id: &str, title: &str, at, width, lines| {
         let text = TextBox {
             label_color: ColorRole::Green,
-            ..plain(title, ColorRole::Accent, lines)
+            ..headed(title, ColorRole::Accent, lines)
         };
         text_at(id, at, width, text)
     };
@@ -199,7 +183,7 @@ fn launch_pad() -> Template {
         ]);
         let text = TextBox {
             value_color: ColorRole::Dim,
-            ..plain("CONTROLS", ColorRole::Accent, lines)
+            ..headed("CONTROLS", ColorRole::Accent, lines)
         };
         text_at("keys", at, width, text)
     };
@@ -208,7 +192,7 @@ fn launch_pad() -> Template {
             border: LineStyle::Heavy,
             border_color: ColorRole::Dim,
             align: TextAlign::Center,
-            ..plain(
+            ..headed(
                 "Mission control",
                 ColorRole::Accent,
                 vec![line("", Field::Greeting), line("", Field::Date)],
@@ -230,7 +214,7 @@ fn launch_pad() -> Template {
             // any wide window.
             trimmed(
                 picture("art", "rocket-launch-large", (43, 0), (66, 22)),
-                sides(3, 3),
+                crop(3, 0, 3, 0),
             ),
             mission((40, 23), 72),
         ],
@@ -253,7 +237,7 @@ fn launch_pad() -> Template {
 }
 
 fn bare(lines: Vec<BoxLine>) -> TextBox {
-    plain("", ColorRole::Accent, lines)
+    headed("", ColorRole::Accent, lines)
 }
 
 /// A neon sign and a rainy street over one strip of facts.
@@ -302,7 +286,7 @@ fn neon_street() -> Template {
     let sign = || {
         trimmed(
             picture("art", "neon-sign-small", (0, 0), (30, 12)),
-            sides(2, 2),
+            crop(2, 0, 2, 0),
         )
     };
     let street = |at, size| picture("art-2", "rainy-city-small", at, size);
@@ -324,7 +308,7 @@ fn neon_street() -> Template {
     // lose its frame.
     let wide_sign = Crop {
         bottom: 1,
-        ..sides(5, 5)
+        ..crop(5, 0, 5, 0)
     };
     sized(
         "neon-street",
@@ -337,7 +321,7 @@ fn neon_street() -> Template {
             ),
             trimmed(
                 picture("art-2", "rainy-city", (74, 0), (38, 22)),
-                sides(21, 13),
+                crop(21, 0, 13, 0),
             ),
             // A column is free in the middle of the strip, so that rounding in a narrower
             // window does not run one box into the next.
@@ -436,7 +420,7 @@ fn waterfall() -> Template {
     // The small falls, without the empty sides and the empty row over them.
     let falls = Crop {
         top: 1,
-        ..sides(5, 5)
+        ..crop(5, 0, 5, 0)
     };
     let top = Crop {
         top: 1,
@@ -449,7 +433,7 @@ fn waterfall() -> Template {
         vec![
             trimmed(
                 picture("art", "waterfall-large", (33, 0), (44, 22)),
-                sides(14, 14),
+                crop(14, 0, 14, 0),
             ),
             heading("h-machine", (0, 3), 29, "MACHINE ──────────────────", left),
             machine((0, 5), 27),
@@ -531,7 +515,7 @@ fn lighthouse_watch() -> Template {
         ]
     };
     let part = |id: &str, title: &str, at, width, lines| {
-        text_at(id, at, width, plain(title, ColorRole::Yellow, lines))
+        text_at(id, at, width, headed(title, ColorRole::Yellow, lines))
     };
     // One box for the medium and small sizes, a dot between its groups.
     let watch = |at, width| {

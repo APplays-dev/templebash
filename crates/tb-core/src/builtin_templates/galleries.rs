@@ -10,16 +10,7 @@ use crate::template::{
     ArtFrame, BoxLine, Crop, Field, Piece, PieceKind, Template, TextAlign, TextBox,
 };
 
-use super::{aligned, line, picture, placed, sized, text_at, text_lines, trimmed};
-
-fn cut(left: u16, top: u16, right: u16, bottom: u16) -> Crop {
-    Crop {
-        left,
-        top,
-        right,
-        bottom,
-    }
-}
+use super::{aligned, crop, headed, line, picture, placed, sized, text_at, text_lines, trimmed};
 
 /// `piece` in a thin frame with `title` in it.
 fn framed(mut piece: Piece, title: &str, title_color: ColorRole) -> Piece {
@@ -33,21 +24,16 @@ fn framed(mut piece: Piece, title: &str, title_color: ColorRole) -> Piece {
     piece
 }
 
-/// Text without a border, under a heading if it has one.
-fn headed(title: &str, lines: Vec<BoxLine>) -> TextBox {
-    TextBox {
-        title: title.into(),
-        title_color: ColorRole::Accent,
-        lines,
-        ..TextBox::default()
-    }
+/// Text under a heading in the accent colour, as the Galleries write it.
+fn accented(title: &str, lines: Vec<BoxLine>) -> TextBox {
+    headed(title, ColorRole::Accent, lines)
 }
 
 /// Fixed lines of text in the dim colour.
 fn dim(lines: &[&str]) -> TextBox {
     TextBox {
         value_color: ColorRole::Dim,
-        ..headed("", plain_lines(lines))
+        ..accented("", plain_lines(lines))
     }
 }
 
@@ -90,11 +76,11 @@ pub(super) fn filmstrip() -> Template {
         vec![
             lake(trimmed(
                 picture("art", "temple-lake", (0, 0), (100, 17)),
-                cut(4, 6, 4, 5),
+                crop(4, 6, 4, 5),
             )),
-            train((0, 18), (31, 11), cut(4, 3, 3, 0)),
-            planet((35, 18), (31, 11), cut(4, 1, 3, 2)),
-            windmill("04  Mars windmill", (70, 18), (30, 11), cut(2, 0, 4, 0)),
+            train((0, 18), (31, 11), crop(4, 3, 3, 0)),
+            planet((35, 18), (31, 11), crop(4, 1, 3, 2)),
+            windmill("04  Mars windmill", (70, 18), (30, 11), crop(2, 0, 4, 0)),
             centred("today", (0, 30), 37, day()),
             centred("system", (38, 30), 29, system()),
             centred("load", (70, 30), 30, room()),
@@ -103,9 +89,9 @@ pub(super) fn filmstrip() -> Template {
         placed(vec![
             lake(trimmed(
                 picture("art", "temple-lake-large", (0, 0), (76, 15)),
-                cut(0, 4, 0, 5),
+                crop(0, 4, 0, 5),
             )),
-            train((0, 16), (38, 11), cut(0, 3, 0, 0)),
+            train((0, 16), (38, 11), crop(0, 3, 0, 0)),
             windmill("03  Mars windmill", (40, 16), (36, 11), Crop::default()),
             centred("today", (0, 28), 38, day()),
             centred("system", (40, 28), 36, facts()),
@@ -143,7 +129,7 @@ pub(super) fn launch_night() -> Template {
                 "story",
                 (x, y),
                 width,
-                headed("Launch night", plain_lines(&opening)),
+                accented("Launch night", plain_lines(&opening)),
             ),
             text_at(
                 "train",
@@ -151,7 +137,7 @@ pub(super) fn launch_night() -> Template {
                 width,
                 dim(&["The last train is heading home."]),
             ),
-            text_at("tip", (x, y + 3), width, headed("", tip)),
+            text_at("tip", (x, y + 3), width, accented("", tip)),
         ]
     };
     let now = |at, width| {
@@ -160,7 +146,7 @@ pub(super) fn launch_night() -> Template {
             line("Disk", Field::Disk),
             line("Uptime", Field::Uptime),
         ];
-        text_at("now", at, width, headed("Right now", lines))
+        text_at("now", at, width, accented("Right now", lines))
     };
     let with = |art: [Piece; 3], story: [Piece; 3], now: Piece| {
         let mut pieces = art.to_vec();
@@ -174,18 +160,18 @@ pub(super) fn launch_night() -> Template {
         "A rocket lifting off beside a temple and a night train.",
         with(
             [
-                rocket("rocket-liftoff", (32, 32), cut(38, 0, 38, 0)),
-                lake("temple-lake", (36, 0), (68, 17), cut(29, 6, 11, 5)),
-                train("night-train", (36, 23), (68, 9), cut(8, 11, 0, 4)),
+                rocket("rocket-liftoff", (32, 32), crop(38, 0, 38, 0)),
+                lake("temple-lake", (36, 0), (68, 17), crop(29, 6, 11, 5)),
+                train("night-train", (36, 23), (68, 9), crop(8, 11, 0, 4)),
             ],
             story(36, 18, 41),
             now((78, 18), 34),
         ),
         placed(with(
             [
-                rocket("rocket-liftoff-large", (30, 24), cut(25, 0, 21, 0)),
-                lake("temple-lake-large", (32, 0), (44, 14), cut(24, 4, 8, 6)),
-                train("night-train", (0, 25), (76, 9), cut(0, 11, 0, 4)),
+                rocket("rocket-liftoff-large", (30, 24), crop(25, 0, 21, 0)),
+                lake("temple-lake-large", (32, 0), (44, 14), crop(24, 4, 8, 6)),
+                train("night-train", (0, 25), (76, 9), crop(0, 11, 0, 4)),
             ],
             story(32, 15, 44),
             now((32, 20), 44),
@@ -194,7 +180,7 @@ pub(super) fn launch_night() -> Template {
         placed({
             let mut pieces = vec![
                 rocket("rocket-liftoff-small", (38, 14), Crop::default()),
-                train("night-train-small", (0, 15), (38, 9), cut(0, 4, 0, 1)),
+                train("night-train-small", (0, 15), (38, 9), crop(0, 4, 0, 1)),
             ];
             pieces.extend(story(0, 25, 44));
             pieces.push(now((0, 30), 44));
@@ -223,12 +209,17 @@ pub(super) fn triptych() -> Template {
         let below = (at.0, at.1 + first.len() as u16);
         let after = format!("{id}-more");
         [
-            text_at(id, at, width, text(headed("", plain_lines(first)))),
+            text_at(id, at, width, text(accented("", plain_lines(first)))),
             text_at(&after, below, width, text(dim(rest))),
         ]
     };
     let reading = |id: &str, at, width, lines| {
-        text_at(id, at, width, aligned(TextAlign::Center, headed("", lines)))
+        text_at(
+            id,
+            at,
+            width,
+            aligned(TextAlign::Center, accented("", lines)),
+        )
     };
     let date = || vec![line("", Field::Date)];
     let memory = || vec![line("Memory", Field::Memory)];
@@ -245,9 +236,9 @@ pub(super) fn triptych() -> Template {
         "Three tall pictures side by side, a short caption under each.",
         with(
             vec![
-                rocket("rocket-liftoff-large", (33, 24), cut(23, 0, 20, 0)),
-                water("waterfall-large", (37, 0), (34, 24), cut(23, 0, 19, 0)),
-                mill((75, 0), (33, 24), cut(12, 0, 31, 0)),
+                rocket("rocket-liftoff-large", (33, 24), crop(23, 0, 20, 0)),
+                water("waterfall-large", (37, 0), (34, 24), crop(23, 0, 19, 0)),
+                mill((75, 0), (33, 24), crop(12, 0, 31, 0)),
             ],
             vec![
                 caption(
@@ -280,9 +271,9 @@ pub(super) fn triptych() -> Template {
         ),
         placed(with(
             vec![
-                rocket("rocket-liftoff-large", (22, 24), cut(35, 0, 19, 0)),
-                water("waterfall-large", (23, 0), (25, 24), cut(27, 0, 24, 0)),
-                mill((49, 0), (27, 24), cut(18, 0, 31, 0)),
+                rocket("rocket-liftoff-large", (22, 24), crop(35, 0, 19, 0)),
+                water("waterfall-large", (23, 0), (25, 24), crop(27, 0, 24, 0)),
+                mill((49, 0), (27, 24), crop(18, 0, 31, 0)),
             ],
             vec![
                 caption(
@@ -313,15 +304,15 @@ pub(super) fn triptych() -> Template {
                 76,
                 aligned(
                     TextAlign::Center,
-                    headed("", [date(), memory(), uptime()].concat()),
+                    accented("", [date(), memory(), uptime()].concat()),
                 ),
             )],
         )),
         // Two panels: the windmill gives way.
         placed(with(
             vec![
-                rocket("rocket-liftoff-small", (21, 14), cut(8, 0, 9, 0)),
-                water("waterfall-small", (21, 0), (23, 14), cut(10, 0, 5, 0)),
+                rocket("rocket-liftoff-small", (21, 14), crop(8, 0, 9, 0)),
+                water("waterfall-small", (21, 0), (23, 14), crop(10, 0, 5, 0)),
             ],
             vec![
                 caption(
@@ -345,7 +336,7 @@ pub(super) fn triptych() -> Template {
                 44,
                 aligned(
                     TextAlign::Center,
-                    headed("", [date(), memory(), uptime()].concat()),
+                    accented("", [date(), memory(), uptime()].concat()),
                 ),
             )],
         )),
@@ -357,7 +348,7 @@ pub(super) fn night_shift() -> Template {
     // The lettering without the blank columns after it.
     let headline = || {
         let art = picture("art", "headline-night-shift", (0, 0), (32, 11));
-        trimmed(art, cut(0, 0, 4, 0))
+        trimmed(art, crop(0, 0, 4, 0))
     };
     let cabin = |id, at, size, crop| {
         let art = trimmed(picture("art-2", id, at, size), crop);
@@ -372,7 +363,7 @@ pub(super) fn night_shift() -> Template {
             "below is waiting for you.",
         ]);
         [
-            text_at("after", (x, y), width, headed("After dark", lines)),
+            text_at("after", (x, y), width, accented("After dark", lines)),
             text_at(
                 "after-more",
                 (x, y + 5),
@@ -389,7 +380,7 @@ pub(super) fn night_shift() -> Template {
             ("cd -", "the last folder"),
             ("ls -la", "every file"),
         ]);
-        text_at("worth", at, width, headed("Worth knowing", lines))
+        text_at("worth", at, width, accented("Worth knowing", lines))
     };
     let now = |at, width| {
         let lines = vec![
@@ -399,7 +390,7 @@ pub(super) fn night_shift() -> Template {
             line("Uptime", Field::Uptime),
             line("Shell", Field::Shell),
         ];
-        text_at("now", at, width, headed("Right now", lines))
+        text_at("now", at, width, accented("Right now", lines))
     };
     let with = |art: Vec<Piece>, after: [Piece; 2], rest: Vec<Piece>| {
         let mut pieces = art;
@@ -418,12 +409,12 @@ pub(super) fn night_shift() -> Template {
                     "forest-pines-cabin-large",
                     (43, 0),
                     (65, 17),
-                    cut(6, 5, 5, 2),
+                    crop(6, 5, 5, 2),
                 ),
                 framed(
                     trimmed(
                         picture("art-3", "rocket-liftoff-small", (43, 18), (30, 14)),
-                        cut(3, 0, 5, 0),
+                        crop(3, 0, 5, 0),
                     ),
                     "Lift off",
                     ColorRole::Dim,
@@ -431,7 +422,7 @@ pub(super) fn night_shift() -> Template {
                 framed(
                     trimmed(
                         picture("art-4", "lighthouse-small", (76, 20), (32, 12)),
-                        cut(6, 1, 0, 1),
+                        crop(6, 1, 0, 1),
                     ),
                     "Lighthouse",
                     ColorRole::Dim,
@@ -448,7 +439,7 @@ pub(super) fn night_shift() -> Template {
                     "forest-pines-cabin-large",
                     (0, 12),
                     (76, 16),
-                    cut(0, 7, 0, 1),
+                    crop(0, 7, 0, 1),
                 ),
             ],
             after(34, 0, 42),

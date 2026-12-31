@@ -441,6 +441,16 @@ fn picture(piece: &str, id: &str, at: (u16, u16), size: (u16, u16)) -> Piece {
     }
 }
 
+/// The cells cut off a picture at each of its edges.
+fn crop(left: u16, top: u16, right: u16, bottom: u16) -> Crop {
+    Crop {
+        left,
+        top,
+        right,
+        bottom,
+    }
+}
+
 fn trimmed(mut piece: Piece, cut: Crop) -> Piece {
     if let PieceKind::Art { crop, .. } = &mut piece.kind {
         *crop = cut;
@@ -599,6 +609,16 @@ fn line(label: &str, field: Field) -> BoxLine {
 
 fn aligned(align: TextAlign, text: TextBox) -> TextBox {
     TextBox { align, ..text }
+}
+
+/// Text without a border, under a heading if it has one.
+fn headed(title: &str, color: ColorRole, lines: Vec<BoxLine>) -> TextBox {
+    TextBox {
+        title: title.into(),
+        title_color: color,
+        lines,
+        ..TextBox::default()
+    }
 }
 
 /// A quiet box: a faint border, and the accent only in its title.
