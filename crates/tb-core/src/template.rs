@@ -488,7 +488,7 @@ impl Template {
 /// A template as the settings file holds it. With every size automatic this is the 0.5.0 form. With
 /// an own size the mode is one that 0.4.0 to 0.5.0 do not know, so that they leave the whole
 /// template alone and write it back as it was. An anchor or a crop does the same for 0.6.0, and a
-/// picture size for 1.0.0-beta.1, and a frame or a note for the version after it.
+/// picture size for 1.0.0-beta.1, and a frame for the version after it. A note is plain text that an older version drops without harm.
 #[derive(Serialize, Deserialize)]
 struct TemplateFile {
     id: TemplateId,
@@ -530,7 +530,7 @@ enum FileMode {
     Anchored,
     /// Some picture has an [`ArtSize`].
     Sized,
-    /// Some picture has an [`ArtFrame`], or the template has a note.
+    /// Some picture has an [`ArtFrame`].
     Framed,
 }
 
@@ -576,9 +576,7 @@ impl From<Template> for TemplateFile {
         };
         let anchored = arranged()
             .any(|(layout, pieces)| !layout.anchor.is_spread() || pieces.iter().any(cropped));
-        let (mode, wide_mode) = if !template.note.is_empty()
-            || arranged().any(|(_, pieces)| pieces.iter().any(framed))
-        {
+        let (mode, wide_mode) = if arranged().any(|(_, pieces)| pieces.iter().any(framed)) {
             (FileMode::Framed, Some(real))
         } else if arranged().any(|(_, pieces)| pieces.iter().any(sized)) {
             (FileMode::Sized, Some(real))

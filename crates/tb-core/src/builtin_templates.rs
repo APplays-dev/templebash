@@ -19,20 +19,44 @@ const NOTES: [(&str, &str); 19] = [
     ("center-top", "The text centred under the picture."),
     ("boxed", "The facts in a rounded box beside the picture."),
     ("wide-banner", "A picture over one block of facts."),
-    ("sym-boxes", "A temple beside Hardware, Software and Session boxes."),
-    ("columns", "The picture, the name under it, and one row of three facts."),
-    ("note", "A welcome beside the picture. No facts about the computer."),
+    (
+        "sym-boxes",
+        "A temple beside Hardware, Software and Session boxes.",
+    ),
+    (
+        "columns",
+        "The picture, the name under it, and one row of three facts.",
+    ),
+    (
+        "note",
+        "A welcome beside the picture. No facts about the computer.",
+    ),
     ("card", "The picture over a card a little wider than it."),
     ("twin-cards", "The picture over two cards."),
     ("art-below", "The text first and the picture under it."),
-    ("dashboard", "Four boxes of everything the start screen can tell."),
+    (
+        "dashboard",
+        "Four boxes of everything the start screen can tell.",
+    ),
     ("big-temple", "The largest temple over two boxes."),
-    ("moon-valley", "A large moon over mountains with the boxes beside it."),
+    (
+        "moon-valley",
+        "A large moon over mountains with the boxes beside it.",
+    ),
     ("big-wordmark", "The name in large letters over the facts."),
-    ("panorama", "A cabin across the window over boxes and a strip with the day."),
-    ("control-room", "The Mars base over three boxes, and readings at its side."),
+    (
+        "panorama",
+        "A cabin across the window over boxes and a strip with the day.",
+    ),
+    (
+        "control-room",
+        "The Mars base over three boxes, and readings at its side.",
+    ),
     ("magazine", "Pictures and boxes change sides half way down."),
-    ("gallery", "Three framed pictures hung together, with their plaques."),
+    (
+        "gallery",
+        "Three framed pictures hung together, with their plaques.",
+    ),
 ];
 
 /// The order is the order in Settings, oldest first.
