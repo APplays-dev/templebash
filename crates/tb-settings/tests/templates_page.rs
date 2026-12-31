@@ -132,6 +132,6 @@ fn a_copy_that_the_filter_hides_is_still_told_of() {
     page.click("Built in");
     let name = &builtin::templates()[0].name;
     let (_, labels) = page.click(&format!("Duplicate {name}"));
-    let said = format!("A copy of {name} added to yours.");
+    let said = format!("A copy of {name} added to yours and now in use.");
     assert!(labels.contains(&said), "{labels:?}");
 }

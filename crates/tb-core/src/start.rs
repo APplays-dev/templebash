@@ -9,8 +9,8 @@ use crate::geom::GridSize;
 use crate::id::{ArtId, PieceId};
 use crate::layout::{self, Placed};
 use crate::template::{
-    ArtColor, ArtFrame, ArtSize, ArtSource, Crop, Field, Fill, LineStyle, LineValue, Piece,
-    PieceKind, SizeClass, StackAlign, Template, TextAlign, TextBox,
+    ArtColor, ArtSize, ArtSource, Crop, Field, Fill, LineStyle, LineValue, Piece, PieceKind,
+    SizeClass, StackAlign, Template, TextAlign, TextBox,
 };
 
 /// The second cell of a wide character.
@@ -166,7 +166,7 @@ impl Screen<'_> {
         whole: &ArtId,
         crop: Crop,
         width: u16,
-        frame_rows: u16,
+        kind: &PieceKind,
     ) -> Option<(&TextArt, Crop)> {
         let whole = self.art(whole)?;
         let mut art = self.art(id)?;
@@ -174,7 +174,7 @@ impl Screen<'_> {
         for _ in 0..8 {
             let crop = whole.crop_in(crop, art);
             let part = crop.of(art.cells());
-            if part.cols <= width && part.rows.saturating_add(2 + frame_rows) <= self.rows {
+            if part.cols <= width && kind.outer(part).rows.saturating_add(2) <= self.rows {
                 return Some((art, crop));
             }
             art = self.art(art.fallback.as_ref()?)?;
@@ -307,25 +307,17 @@ fn draw(screen: &Screen<'_>, less: &Less) -> (Canvas, Vec<Drawn>) {
                     color,
                     crop,
                     size,
-                    frame,
                     ..
                 } => {
-                    let frame = frame.as_ref().filter(|f| f.is_drawn());
-                    let GridSize {
-                        cols: across,
-                        rows: down,
-                    } = piece.kind.frame_cells();
-                    let width = width.saturating_sub(across);
+                    let room = piece.kind.inner(GridSize::new(width, screen.rows));
+                    let width = room.cols;
                     let whole = match source {
                         ArtSource::Theme => screen.theme_art,
                         ArtSource::Piece(id) => id,
                     };
                     if let Some(size) = *size {
                         let whole = screen.art(whole)?;
-                        let rows = less
-                            .rows
-                            .get(&piece.id)
-                            .map_or(screen.rows.saturating_sub(down), |r| r + 2);
+                        let rows = less.rows.get(&piece.id).map_or(room.rows, |r| r + 2);
                         let (size, crop) = fit(size, *crop, width, rows)?;
                         used.push(Drawn::Sized(piece.id.clone(), crop.of(size.cells()).rows));
                         // At its own size the piece is read where it is, so that no frame is
@@ -338,15 +330,15 @@ fn draw(screen: &Screen<'_>, less: &Less) -> (Canvas, Vec<Drawn>) {
                             made = art::drawn(largest, size, screen.time_ms);
                             &made
                         };
-                        framed(picture(art, *color, crop, screen.time_ms), frame)
+                        framed(picture(art, *color, crop, screen.time_ms), &piece.kind)
                     } else {
                         let mut id = whole;
                         for _ in 0..8 {
                             id = less.smaller.get(id).unwrap_or(id);
                         }
-                        let (art, crop) = screen.fitting(id, whole, *crop, width, down)?;
+                        let (art, crop) = screen.fitting(id, whole, *crop, width, &piece.kind)?;
                         used.push(Drawn::Version(art.id.clone()));
-                        framed(picture(art, *color, crop, screen.time_ms), frame)
+                        framed(picture(art, *color, crop, screen.time_ms), &piece.kind)
                     }
                 }
                 PieceKind::Text(text) => {
@@ -404,17 +396,22 @@ fn picture(art: &TextArt, color: ArtColor, crop: Crop, ms: u64) -> Canvas {
     canvas
 }
 
-/// `picture` inside `frame`, if there is one.
-fn framed(picture: Canvas, frame: Option<&ArtFrame>) -> Canvas {
-    let Some(frame) = frame else {
+/// `picture` inside the frame of `kind`, if it draws one.
+fn framed(picture: Canvas, kind: &PieceKind) -> Canvas {
+    let PieceKind::Art {
+        frame: Some(frame), ..
+    } = kind
+    else {
         return picture;
     };
-    let wide = picture.width + ArtFrame::COLUMNS;
-    let tall = picture.rows.len() as u16 + ArtFrame::ROWS;
+    if !frame.is_drawn() {
+        return picture;
+    }
+    let size = kind.outer(GridSize::new(picture.width, picture.rows.len() as u16));
     let blank = Cell::BLANK;
-    let mut canvas = Canvas::new(wide);
-    for row in 0..tall {
-        for col in 0..wide {
+    let mut canvas = Canvas::new(size.cols);
+    for row in 0..size.rows {
+        for col in 0..size.cols {
             canvas.set(col, row, blank);
         }
     }
@@ -430,12 +427,13 @@ fn framed(picture: Canvas, frame: Option<&ArtFrame>) -> Canvas {
     draw_border(
         &mut canvas,
         frame.border,
-        tall,
+        size.rows,
         &clean(&frame.title),
         edge,
         title,
     );
-    canvas.blit(&picture, 2, 1);
+    let inset = kind.inset();
+    canvas.blit(&picture, inset.cols, inset.rows);
     canvas
 }
 

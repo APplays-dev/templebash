@@ -1,4 +1,4 @@
-//! Long moving art stored as the rows that changed, and played without copying its other frames.
+//! Long moving art, played without copying its other frames; packed frames are the library's only.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -12,42 +12,6 @@ use tb_core::template::{ArtSize, ArtSource, PieceKind};
 const HEAD: &str = r#""id":"packed","name":"Packed","theme":"neutral","size":"small","technique":"line-drawing",
     "techniques":["line-drawing"],"bg":"any","columns":3,"rows":2,"fallback":null,"note":"",
     "lines":["abc","def"],"roles":["ttt","ddd"],"frame_ms":100"#;
-
-/// Bug: a frame that lists only its changed rows is read with the wrong rows, or without the rows that
-/// it leaves as they were in the frame before it.
-#[test]
-fn a_frame_of_changed_rows_is_read_whole() {
-    let file = format!(
-        r#"{{{HEAD},"frames":[
-            {{"changed":[[1,"xyz","aaa"]]}},
-            {{"changed":[[0,"123","ggg"]]}},
-            {{"lines":["---","==="],"roles":["fff","fff"]}}]}}"#
-    );
-    let art: TextArt = serde_json::from_str(&file).unwrap();
-    let frame = |i: usize| (&art.frames[i].lines, &art.frames[i].roles);
-    assert_eq!(
-        frame(0),
-        (
-            &vec!["abc".into(), "xyz".into()],
-            &vec!["ttt".into(), "aaa".into()]
-        )
-    );
-    assert_eq!(
-        frame(1),
-        (
-            &vec!["123".into(), "xyz".into()],
-            &vec!["ggg".into(), "aaa".into()]
-        )
-    );
-    assert_eq!(frame(2).0, &["---".to_string(), "===".to_string()]);
-}
-
-/// A row that the piece does not have is an error, not a panic when it is played.
-#[test]
-fn a_changed_row_that_is_not_there_is_refused() {
-    let file = format!(r#"{{{HEAD},"frames":[{{"changed":[[2,"xyz","aaa"]]}}]}}"#);
-    assert!(serde_json::from_str::<TextArt>(&file).is_err());
-}
 
 fn longest() -> &'static TextArt {
     art::library()
@@ -109,4 +73,14 @@ fn art_sized_as_it_is_drawn_plays_on_the_start_screen() {
     let sized = screens(Some(own));
     assert!(sized.iter().any(|screen| *screen != sized[0]));
     assert_eq!(sized, screens(None));
+}
+
+/// Bug: art from a settings file or an import with a `{}` frame loaded with a blank picture in it.
+/// Only the built-in library reads packed frames, so theirs are refused too.
+#[test]
+fn art_from_settings_takes_whole_frames_only() {
+    for frame in ["{}", r#"{"changed":[[1,"xyz","aaa"]]}"#] {
+        let file = format!(r#"{{{HEAD},"frames":[{frame}]}}"#);
+        assert!(serde_json::from_str::<TextArt>(&file).is_err(), "{frame}");
+    }
 }

@@ -43,7 +43,6 @@ def coffee(W, H, f):
     sy = bot + (2 if small else 3)
     D.shape(D.ell(cx, sy, rx * 1.75, ry * 1.5), "t")
     D.set(D.rim(D.ell(cx, sy, rx * 1.3, ry * .95)), "d")
-    # handle
     hx, hy = cx + rx + (1 if small else 2), top + depth * .38
     ring = D.ell(hx, hy, rx * .46, depth * .29) & ~D.ell(hx - 1, hy, rx * .46 - (3 if small else 5), depth * .29 - (2.5 if small else 4))
     ring &= D.X > hx - 2
@@ -65,7 +64,6 @@ def coffee(W, H, f):
     for i in range(0 if small else 30):  # a slow swirl of foam
         a = TAU * (f / 40) + i * (.13 if small else .08)
         D.dot(cx + math.cos(a) * rx * .5, top + .6 + math.sin(a) * max(1, ry - 3), "t")
-    # steam
     rise = top - ry - (2 if small else 3)
     length = rise - (1 if small else 3)
     for n, (dx, ph, hgt) in enumerate(((-.42, .0, .8), (.02, .37, 1.0), (.46, .71, .72))):
@@ -79,7 +77,6 @@ def coffee(W, H, f):
             D.dot(x, rise - d, role)
             if u < .5 and not small:
                 D.dot(x + 1, rise - d, role)
-    # beans
     for bx, by, tilt in (() if small else ((13, 76, 1), (25, 81, -1), (122, 78, -1), (133, 74, 1))):
         D.shape(D.ell(bx, by, 5.5, 3.6), "y")
         D.set(D.path([(bx - 3 * tilt, by + 2), (bx - .5, by + .3), (bx + .5, by - .3), (bx + 3 * tilt, by - 2)], .5), "y")
@@ -201,7 +198,6 @@ def rocket(W, H, f):
             L.text(tx + 3, arm, "═" * (rx - tx - 3 + (1 if small else 3)), "d")
         for px, w in (() if small else ((4, 7), (60, 9))):
             L.sprite(px, gy - 2, ["╭" + "─" * (w - 2) + "╮", "│" + " ▪" * ((w - 2) // 2) + " " * ((w - 2) % 2) + "│", "┴" * w], "f")
-    # the rocket
     bottom = gy - 1 - int(round(alt_r))
     y0 = bottom - rh + 1
     if s >= 66 or bottom > -1:
@@ -232,7 +228,6 @@ def rocket(W, H, f):
             a = (f + i * 4) % 12
             L.put(int(mid) - rw // 2 - 1 - a // 3, gy - (1 if small else 2) - a // 6, "~" if a < 6 else ".", "d")
             L.put(int(mid) + rw // 2 + 2 + a // 3, gy - (1 if small else 2) - a // 6, "~" if a < 6 else ".", "d")
-    # flame
     if flame:
         n = max(1, round((3 if small else 6) * min(1, flame)))
         for j in range(n):
@@ -250,7 +245,6 @@ def rocket(W, H, f):
                     L.put(x, y, "\\" if x < mid else "/", "r")
                 else:
                     L.put(x, y, "'", "r")
-    # the count
     label = "T-%d" % (3 - s // 8) if s < 24 else "IGNITION" if s < 30 else "LIFT OFF" if s < 48 else ""
     lx = (24 if small else 52)
     if s < 24:
@@ -472,24 +466,19 @@ def cat(W, H, f):
         D.set(D.seg(101, 36, 141, 36, .9), "d")
         moon = D.ell(131, 11.5, 5, 5) & ~D.ell(128.5, 10, 4.6, 4.6)
         D.set(moon, "y")
-    # cushion
     cush = ell(66, 76, 58, 9) | poly([(8, 76), (124, 76), (118, 82), (14, 82)]) | ell(66, 80, 52, 6)
     D.shape(cush, "m")
     arc(66, 76, 50, 5, .25, math.pi - .25, "m", .5)
     for x, sgn in ((8, -1), (124, 1)):
         for dy in (-2, 2, 6):
             line([(x, 77), (x + 6 * sgn, 77 + dy)], "m", .5)
-    # body
     rise = 4.0 * br
     body = (ell(76, 55 - rise / 2, 38, 22 + rise / 2) | ell(94, 58, 24, 19)) & (D.Y <= P(0, 75)[1])
     D.shape(body, "t")
-    # stripes down the back
     for x, ln in ((64, 9), (75, 12), (86, 12), (97, 10), (106, 8)):
         yy = 55 - rise / 2 - (22 + rise / 2) * math.sqrt(max(0, 1 - ((x - 76) / 38) ** 2))
         line([(x, yy + 1), (x + 3, yy + ln * .5), (x + 3.5, yy + ln)], "y", 1.0)
-    # haunch
     arc(96, 63, 17, 13, math.pi * 1.02, math.pi * 1.75, "t", .55)
-    # head
     dy = -br * 1.2
     ears = poly([(28, 55 + dy), (30, 33 + dy), (44, 46 + dy)]) | poly([(50, 46 + dy), (64, 33 + dy), (66, 55 + dy)])
     head = ell(47, 60 + dy, 20, 15.5) | ears
@@ -507,7 +496,6 @@ def cat(W, H, f):
     for sgn in (() if small else (-1, 1)):
         line([(47 + sgn * 13, 64 + dy), (47 + sgn * 29, 61 + dy)], "d", .45)
         line([(47 + sgn * 13, 67 + dy), (47 + sgn * 28, 68 + dy)], "d", .45)
-    # front paws
     for x in (41, 55):
         D.shape(ell(x, 75, 7.5, 4.2), "t")
         line([(x - 2, 76), (x - 2, 79)], "d", .45)

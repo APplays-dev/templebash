@@ -170,7 +170,7 @@ impl App {
             let motion = window::start_motion(&settings, self.reduced_motion);
             window.terminal.set_start_motion(motion);
             window.terminal.menu.set_own_themes(&settings.own_themes);
-            window.terminal.retheme_start_screen(&settings);
+            window.terminal.follow_start_screen(&settings);
             window.settings.sync(Arc::clone(&settings), history);
             window.restyle(style.clone());
         }

@@ -201,6 +201,8 @@ pub struct Terminal {
     theme: ThemeId,
     /// The theme the start screen was drawn in.
     start_theme: Option<Theme>,
+    /// What else it was drawn from.
+    start_look: Option<start::Look>,
     /// The program of the view that has the start screen, whatever new views run since.
     start_program: PathBuf,
     /// What the system said for the start screen.
@@ -252,6 +254,7 @@ impl Terminal {
             preedit: String::new(),
             theme: tb_core::builtin::default_theme().id.clone(),
             start_theme: None,
+            start_look: None,
             start_program: PathBuf::new(),
             start_values: HashMap::new(),
             start_motion: start::Motion::default(),
@@ -691,6 +694,7 @@ mod tests {
     mod slash;
     mod splits;
     mod start_screen;
+    mod start_settings;
     #[cfg(unix)]
     mod start_shell;
     mod suggest;

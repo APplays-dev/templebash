@@ -24,16 +24,24 @@ On Windows with WSL, you can run a WSL distribution instead. Pick it in [**Setti
 
 ## Start screen and text art
 
-The start screen shows in the first view of a new window. Nineteen templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
+The start screen shows in the first view of a new window. 27 templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
 
-Four of them fill a wide window with large pictures and boxes about your computer:
+These twelve fill a wide window with large art and text:
 
-| Template | How it is laid out |
+| Template | What it shows |
 |---|---|
-| Panorama | A picture across the window, over a row of boxes. |
-| Control room | A picture over three boxes, and a column of readings beside them. |
+| Departures | A flip board with the readings set out like a timetable. |
+| Launch pad | A pre-flight checklist beside a rocket about to leave. |
+| Neon street | A neon sign and a rainy street over one strip of facts. |
+| Waterfall | Falling water in the middle, readings on both banks. |
+| Lighthouse watch | A turning light over the sea, with a quiet column in the sky. |
+| Panorama | A cabin at night across the window, over boxes and a strip with the day. Smoke, light, stars and trees move. |
+| Control room | The Mars base over three boxes, and readings at its side. In wide and medium windows, a pickup truck drives past the base. |
+| Gallery filmstrip | A temple by a lake at night over three small framed pictures. |
+| Gallery launch night | A rocket lifting off beside a temple and a night train. |
+| Gallery triptych | Three tall pictures side by side, with a short caption under each. |
+| Gallery night shift | Large lettering and a text column beside a cabin, a rocket and a lighthouse. |
 | Magazine | Pictures and boxes that change sides half way down. |
-| Gallery | Three pictures hung together, with their plaques. |
 
 A start screen has a wide, a medium and a small size, for windows and splits of different widths. Pick the size in **Layout** and edit it by itself. A size you have not edited follows the wide one. On Linux and macOS the start screen rearranges while you resize.
 
@@ -43,13 +51,49 @@ To crop a picture, select it in **Layout** and turn on **Crop the picture**. Dra
 
 To resize a picture, select it and drag an edge or corner; a corner keeps the proportions unless Shift is held. **Width** and **Height** do the same, and **Original size** goes back.
 
+To frame a picture, select it in **Layout** and pick a border style under **Frame**. A frame can have a title in its border, and its own colors. It counts to the size of the picture.
+
 <p align="center">
   <img src="images/layout-editor.png" width="800" alt="The Layout page of Settings with the start screen as pieces you can drag, the temple art selected">
 </p>
 
 The **Text art** page has a library of pieces, and turns your own SVG, PNG, JPEG, WebP, GIF or BMP images into characters. Search it by name, or filter it by kind, size and theme.
 
-Aquarium, Rainy city, Lighthouse, Campfire, Night train, Windmill, Orbiting planets, Mars base and Ringed planet move. They stand still when your system asks for less motion, and **Let moving text art move** in **Layout** turns the movement off.
+24 pictures move:
+
+- Aquarium, Cabin at night, Campfire, Cliff waterfall, Coffee, Hourglass, Lighthouse, Mars base, Mars base and pickup, Mars windmill, Night train, Orbiting planets, Rainy city, Ringed planet, Rocket launch, Rocket lift-off, Sleeping cat, Temple lake and Windmill.
+- As animated lettering: Decode, Neon sign, Split-flap board, Typewriter and Wave word.
+
+They stand still when your system asks for less motion, and **Let moving text art move** in **Layout** turns the movement off.
+
+### Find a template
+
+**Settings**, **Templates** lists the big scenes first and the basic templates last. Each card has a one-line note, the style of the template and whether it moves.
+
+Search by words from the name, the note or a picture in the template. You can also filter the list:
+
+- **Kind:** built in or yours.
+- **Style:** minimal, cards, filled or big art.
+- **Motion:** moving or still.
+
+<p align="center">
+  <img src="images/templates.png" width="800" alt="The Templates page of Settings: a search field, filters for kind, style and motion, a count of 27 templates and cards for Departures and Launch pad, each with a preview, a note and its buttons">
+</p>
+
+## Text boxes
+
+**Settings**, **Text** has 15 ready-made text boxes, among them a system card, a Git cheat sheet, a to-do list and a name plate. Search them by words, or filter them by kind: system, time, commands, personal or decorative.
+
+To add one:
+
+1. Under **Add to**, pick the wide, medium or small size.
+2. Press **Add to start screen** on the box you want.
+
+The box goes to a free place in the template you use, and you can undo it. If the template is built in, you get a copy with the box in it. A size holds 14 pieces; when it is full, the page says so and adds nothing. Move, resize and rewrite the box in **Layout**.
+
+<p align="center">
+  <img src="images/text-boxes.png" width="800" alt="The Text page of Settings: the choice of wide, medium or small size, and ready-made text boxes, among them the System card and Hardware, each with an Add to start screen button">
+</p>
 
 ## Eight themes
 
@@ -116,6 +160,8 @@ templebash drives the agents on your computer. The setup can install Claude Code
 ## Settings and log
 
 Change settings in the Settings window. They are saved to `settings.json`.
+
+While the start screen is still in view, a change to its template, text boxes or layout shows on it at once. On Windows the open start screen does not change. Open a new window to see the change.
 
 | System | Folder that holds `settings.json` and `templebash.log` |
 |---|---|

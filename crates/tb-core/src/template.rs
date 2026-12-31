@@ -310,10 +310,9 @@ pub struct ArtFrame {
 }
 
 impl ArtFrame {
-    /// What a frame adds to the picture: the border and one blank cell on each side, and the
-    /// border above and below.
-    pub const COLUMNS: u16 = 4;
-    pub const ROWS: u16 = 2;
+    /// Where the picture sits inside the frame: past the border and one blank cell from the left,
+    /// and past the border from the top. The frame takes as much again on the far sides.
+    pub const INSET: GridSize = GridSize::new(2, 1);
 
     /// A frame whose border is [`LineStyle::None`] draws nothing.
     pub fn is_drawn(&self) -> bool {
@@ -354,14 +353,34 @@ pub enum PieceKind {
 }
 
 impl PieceKind {
-    /// The cells that a drawn frame adds round the picture: none for text and for no frame.
-    pub fn frame_cells(&self) -> GridSize {
+    /// Where the picture sits in the piece's rectangle: [`ArtFrame::INSET`] under a drawn frame,
+    /// in its corner for text and for no frame.
+    pub fn inset(&self) -> GridSize {
         match self {
             Self::Art {
                 frame: Some(frame), ..
-            } if frame.is_drawn() => GridSize::new(ArtFrame::COLUMNS, ArtFrame::ROWS),
+            } if frame.is_drawn() => ArtFrame::INSET,
             _ => GridSize::new(0, 0),
         }
+    }
+
+    /// The size of the piece's rectangle round a picture of size `picture`.
+    pub fn outer(&self, picture: GridSize) -> GridSize {
+        let inset = self.inset();
+        GridSize::new(
+            picture.cols.saturating_add(2 * inset.cols),
+            picture.rows.saturating_add(2 * inset.rows),
+        )
+    }
+
+    /// The room for the picture in a piece's rectangle of size `outer`: nothing where the frame
+    /// takes it all.
+    pub fn inner(&self, outer: GridSize) -> GridSize {
+        let inset = self.inset();
+        GridSize::new(
+            outer.cols.saturating_sub(2 * inset.cols),
+            outer.rows.saturating_sub(2 * inset.rows),
+        )
     }
 }
 
@@ -504,8 +523,9 @@ impl Template {
 
 /// A template as the settings file holds it. With every size automatic this is the 0.5.0 form. With
 /// an own size the mode is one that 0.4.0 to 0.5.0 do not know, so that they leave the whole
-/// template alone and write it back as it was. An anchor or a crop does the same for 0.6.0, and a
-/// picture size for 1.0.0-beta.1, and a frame for the version after it. A note is plain text that an older version drops without harm.
+/// template alone and write it back as it was. An anchor or a crop does the same for 0.6.0, a
+/// picture size for 1.0.0-beta.1, and a frame for 1.0.0-beta.2. A note is plain text that an older
+/// version drops without harm.
 #[derive(Serialize, Deserialize)]
 struct TemplateFile {
     id: TemplateId,

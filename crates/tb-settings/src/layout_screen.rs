@@ -164,9 +164,7 @@ pub fn art_of<'a>(settings: &'a Settings, source: &ArtSource) -> Option<&'a Text
 /// The room a piece takes when `width` columns are offered to it, as `compose` sizes it.
 fn size(piece: &Piece, settings: &Settings, width: u16) -> Option<GridSize> {
     // A frame is round the picture, so the picture gets what is left of the width.
-    let frame = piece.kind.frame_cells();
-    let framed = |part: GridSize| GridSize::new(part.cols + frame.cols, part.rows + frame.rows);
-    let width = width.saturating_sub(frame.cols);
+    let width = piece.kind.inner(GridSize::new(width, 0)).cols;
     match &piece.kind {
         PieceKind::Art {
             crop,
@@ -176,7 +174,7 @@ fn size(piece: &Piece, settings: &Settings, width: u16) -> Option<GridSize> {
         } => {
             art_of(settings, source)?;
             let (size, crop) = start::fit(*size, *crop, width, u16::MAX)?;
-            Some(framed(crop.of(size.cells())))
+            Some(piece.kind.outer(crop.of(size.cells())))
         }
         PieceKind::Art { source, crop, .. } => {
             let whole = art_of(settings, source)?;
@@ -184,7 +182,7 @@ fn size(piece: &Piece, settings: &Settings, width: u16) -> Option<GridSize> {
             for _ in 0..8 {
                 let part = whole.crop_in(*crop, art).of(art.cells());
                 if part.cols <= width {
-                    return Some(framed(part));
+                    return Some(piece.kind.outer(part));
                 }
                 art = find_art(settings, art.fallback.as_ref()?)?;
             }

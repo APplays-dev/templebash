@@ -5,10 +5,12 @@
 use crate::color::ColorRole;
 use crate::id::{ArtId, PieceId, TemplateId};
 use crate::template::{
-    Arrangement, ArtColor, ArtSource, BoxLine, Charset, Crop, Field, Layout, LayoutMode, LineStyle,
-    LineValue, Piece, PieceKind, StackAlign, Template, TextAlign, TextBox,
+    Arrangement, ArtColor, ArtSource, BoxLine, Charset, Crop, Field, Layout, LineStyle, LineValue,
+    Piece, PieceKind, Template, TextAlign, TextBox,
 };
 
+#[path = "builtin_templates/basics.rs"]
+mod basics;
 #[path = "builtin_templates/galleries.rs"]
 mod galleries;
 #[path = "builtin_templates/scenes.rs"]
@@ -16,65 +18,6 @@ mod scenes;
 
 /// The size of the small library pieces that the themes use.
 const ART: (u16, u16) = (34, 12);
-
-/// What each built-in shows, in one line.
-const NOTES: [(&str, &str); 22] = [
-    ("side-left", "The picture with the facts at its right."),
-    ("side-right", "The facts first, the picture at their right."),
-    ("center-top", "The text centred under the picture."),
-    ("boxed", "The facts in a rounded box beside the picture."),
-    ("wide-banner", "A picture over one block of facts."),
-    (
-        "sym-boxes",
-        "A temple beside Hardware, Software and Session boxes.",
-    ),
-    (
-        "columns",
-        "The picture, the name under it, and one row of three facts.",
-    ),
-    (
-        "note",
-        "A welcome beside the picture. No facts about the computer.",
-    ),
-    ("card", "The picture over a card a little wider than it."),
-    ("twin-cards", "The picture over two cards."),
-    ("art-below", "The text first and the picture under it."),
-    (
-        "dashboard",
-        "Four boxes of everything the start screen can tell.",
-    ),
-    ("big-temple", "The largest temple over two boxes."),
-    (
-        "moon-valley",
-        "A large moon over mountains with the boxes beside it.",
-    ),
-    ("big-wordmark", "The name in large letters over the facts."),
-    (
-        "panorama",
-        "A cabin across the window over boxes and a strip with the day.",
-    ),
-    (
-        "control-room",
-        "The Mars base over three boxes, and readings at its side.",
-    ),
-    ("magazine", "Pictures and boxes change sides half way down."),
-    (
-        "gallery",
-        "A temple by a lake at night over three small framed pictures.",
-    ),
-    (
-        "gallery-launch-night",
-        "A rocket lifting off beside a temple and a night train.",
-    ),
-    (
-        "gallery-triptych",
-        "Three tall pictures side by side, a short caption under each.",
-    ),
-    (
-        "gallery-night-shift",
-        "Large lettering and a text column beside a cabin, a rocket and a lighthouse.",
-    ),
-];
 
 /// The order is the order in Settings: big scenes first, the basic templates last (BH-start-17).
 pub(super) fn build() -> Vec<Template> {
@@ -90,315 +33,9 @@ pub(super) fn build() -> Vec<Template> {
         big_wordmark(),
         dashboard(),
         magazine(),
-        art_left(),
-        art_right(),
-        centred(),
-        rounded_box(),
-        wide_banner(),
-        symbols_and_boxes(),
-        three_columns(),
-        side_note(),
-        small_card(),
-        twin_cards(),
-        art_below(),
     ];
-    let noted = templates.into_iter().map(with_note);
-    scenes::build().into_iter().chain(noted).collect()
-}
-
-fn with_note(template: Template) -> Template {
-    let note = NOTES.iter().find(|(id, _)| *id == template.id.as_str());
-    Template {
-        note: note.map(|(_, note)| (*note).into()).unwrap_or_default(),
-        ..template
-    }
-}
-
-fn art_left() -> Template {
-    sized(
-        "side-left",
-        "Art left",
-        vec![theme_art(), text_at("info", (40, 3), 60, info())],
-        placed(vec![art_at(0, 0), text_at("info", (38, 4), 38, info())]),
-        column(
-            StackAlign::Left,
-            vec![art_at(0, 0), text_at("info", (0, 13), 44, info())],
-        ),
-    )
-}
-
-fn art_right() -> Template {
-    sized(
-        "side-right",
-        "Art right",
-        vec![
-            text_at("info", (0, 3), 50, info()),
-            Piece {
-                x: 54,
-                ..theme_art()
-            },
-        ],
-        placed(vec![text_at("info", (0, 4), 40, info()), art_at(42, 0)]),
-        // Text first, the picture under it.
-        column(
-            StackAlign::Left,
-            vec![text_at("info", (0, 0), 44, info()), art_at(0, 5)],
-        ),
-    )
-}
-
-/// The text centred under the picture, both at the left edge.
-fn centred() -> Template {
-    let info = || aligned(TextAlign::Center, info());
-    sized(
-        "center-top",
-        "Above, centred",
-        vec![art_at(2, 0), text_at("info", (0, 13), ART.0 + 4, info())],
-        placed(vec![
-            art_at(2, 0),
-            text_at("info", (0, 13), ART.0 + 4, info()),
-        ]),
-        placed(vec![
-            art_at(2, 0),
-            text_at("info", (0, 13), ART.0 + 4, info()),
-        ]),
-    )
-}
-
-fn rounded_box() -> Template {
-    let info = || TextBox {
-        border: LineStyle::Rounded,
-        ..info()
-    };
-    sized(
-        "boxed",
-        "Rounded box",
-        vec![
-            art_piece(ArtSource::Theme, ArtColor::Theme, (0, 0), (28, 15)),
-            text_at("info", (32, 0), 60, info()),
-        ],
-        // The box stands at the middle of the picture's height.
-        placed(vec![art_at(0, 0), text_at("info", (38, 3), 38, info())]),
-        column(
-            StackAlign::Left,
-            vec![art_at(0, 0), text_at("info", (0, 13), 44, info())],
-        ),
-    )
-}
-
-fn wide_banner() -> Template {
-    sized(
-        "wide-banner",
-        "Wide banner",
-        vec![
-            art_piece(ArtSource::Theme, ArtColor::Theme, (0, 0), (64, 14)),
-            text_at("info", (0, 15), 112, info()),
-        ],
-        placed(vec![art_at(0, 0), text_at("info", (0, 13), 76, info())]),
-        column(
-            StackAlign::Left,
-            vec![art_at(0, 0), text_at("info", (0, 13), 44, info())],
-        ),
-    )
-}
-
-fn symbols_and_boxes() -> Template {
-    let temple = |at, size| {
-        art_piece(
-            ArtSource::Piece(ArtId::new("temple-small")),
-            ArtColor::Role(ColorRole::Accent),
-            at,
-            size,
-        )
-    };
-    // The three boxes, one on the other, from `(x, y)`.
-    let boxes = |x: u16, y: u16, width: u16| {
-        let hardware = titled(
-            "Hardware",
-            ColorRole::Blue,
-            vec![
-                line("Host", Field::Host),
-                line("CPU", Field::Cpu),
-                line("GPU", Field::Gpu),
-                line("Memory", Field::Memory),
-                line("Disk", Field::Disk),
-            ],
-        );
-        let software = titled(
-            "Software",
-            ColorRole::Magenta,
-            vec![
-                line("OS", Field::Os),
-                line("Kernel", Field::Kernel),
-                line("Shell", Field::Shell),
-                line("Theme", Field::ThemeName),
-            ],
-        );
-        let session = titled(
-            "Session",
-            ColorRole::Green,
-            vec![
-                line("Uptime", Field::Uptime),
-                line("Load", Field::Load),
-                line("Processes", Field::Processes),
-                line("Terminal", Field::TerminalSize),
-                line("", Field::ColorDots),
-            ],
-        );
-        [
-            text_at("hardware", (x, y), width, hardware),
-            text_at("software", (x, y + 7), width, software),
-            text_at("session", (x, y + 13), width, session),
-        ]
-    };
-    let with = |art: Piece, boxes: [Piece; 3]| {
-        let mut pieces = vec![art];
-        pieces.extend(boxes);
-        pieces
-    };
-    sized(
-        "sym-boxes",
-        "Symbols and 3 boxes",
-        with(temple((0, 0), (38, 17)), boxes(42, 0, 46)),
-        placed(with(temple((0, 0), ART), boxes(36, 0, 38))),
-        placed(with(temple((0, 0), ART), boxes(0, 13, 44))),
-    )
-}
-
-/// The picture, the name under it, and one row of three facts. Midnight's own.
-fn three_columns() -> Template {
-    let name = || TextBox {
-        lines: vec![line("", Field::App)],
-        ..TextBox::default()
-    };
-    let fact = |id: &str, label: &str, field, at, width| {
-        let text = TextBox {
-            lines: vec![line(label, field)],
-            ..TextBox::default()
-        };
-        text_at(id, at, width, text)
-    };
-    let facts = |[os, shell, window]: [((u16, u16), u16); 3]| {
-        [
-            fact("os", "OS", Field::Os, os.0, os.1),
-            fact("shell", "Shell", Field::Shell, shell.0, shell.1),
-            fact("window", "Window", Field::TerminalSize, window.0, window.1),
-        ]
-    };
-    let with = |art: Piece, name: Piece, facts: [Piece; 3]| {
-        let mut pieces = vec![art, name];
-        pieces.extend(facts);
-        pieces
-    };
-    sized(
-        "columns",
-        "Three columns",
-        with(
-            art_at(0, 0),
-            text_at("info", (0, 13), 56, name()),
-            facts([((0, 15), 34), ((36, 15), 24), ((62, 15), 24)]),
-        ),
-        placed(with(
-            art_at(0, 0),
-            text_at("info", (0, 13), 56, name()),
-            // The system's name is the longest of the three.
-            facts([((0, 15), 30), ((31, 15), 22), ((54, 15), 22)]),
-        )),
-        // No room for three in a row: one under the other.
-        placed(with(
-            art_at(0, 0),
-            text_at("info", (0, 13), 44, name()),
-            facts([((0, 15), 44), ((0, 16), 44), ((0, 17), 44)]),
-        )),
-    )
-}
-
-/// A welcome beside the picture. No facts about the computer. Daylight's own.
-fn side_note() -> Template {
-    let note = || TextBox {
-        lines: vec![
-            line("", Field::Greeting),
-            line("", Field::App),
-            line("", Field::Date),
-            line("", Field::Tip),
-        ],
-        ..TextBox::default()
-    };
-    sized(
-        "note",
-        "Side note",
-        vec![art_at(0, 0), text_at("info", (38, 4), 44, note())],
-        placed(vec![art_at(0, 0), text_at("info", (37, 4), 39, note())]),
-        column(
-            StackAlign::Left,
-            vec![art_at(0, 0), text_at("info", (0, 13), 44, note())],
-        ),
-    )
-}
-
-/// The picture over a card a little wider than it. Organic's own.
-fn small_card() -> Template {
-    let about = || {
-        card(
-            "templebash",
-            LineStyle::Rounded,
-            vec![
-                line("OS", Field::Os),
-                line("Shell", Field::Shell),
-                line("Window", Field::TerminalSize),
-            ],
-        )
-    };
-    // Two columns past the picture on each side, so that a system's name stays on one line.
-    let at = || vec![art_at(2, 0), text_at("info", (0, 13), ART.0 + 4, about())];
-    sized("card", "Small card", at(), placed(at()), placed(at()))
-}
-
-/// The picture over two cards. Mars's own.
-fn twin_cards() -> Template {
-    let system = |at, width| {
-        let lines = vec![line("OS", Field::Os), line("Shell", Field::Shell)];
-        text_at("system", at, width, card("System", LineStyle::Thin, lines))
-    };
-    let session = |at, width| {
-        let lines = vec![
-            line("Uptime", Field::Uptime),
-            line("Window", Field::TerminalSize),
-        ];
-        text_at(
-            "session",
-            at,
-            width,
-            card("Session", LineStyle::Thin, lines),
-        )
-    };
-    sized(
-        "twin-cards",
-        "Twin cards",
-        vec![art_at(0, 0), system((0, 13), 37), session((39, 13), 37)],
-        placed(vec![
-            art_at(0, 0),
-            system((0, 13), 37),
-            session((39, 13), 37),
-        ]),
-        placed(vec![
-            art_at(0, 0),
-            system((0, 13), 44),
-            session((0, 17), 44),
-        ]),
-    )
-}
-
-/// The text first and the picture under it, as the ground.
-fn art_below() -> Template {
-    let at = |width| vec![text_at("info", (0, 0), width, info()), art_at(0, 5)];
-    sized(
-        "art-below",
-        "Art below",
-        at(56),
-        placed(at(76)),
-        placed(at(44)),
-    )
+    let scenes = scenes::build().into_iter();
+    scenes.chain(templates).chain(basics::build()).collect()
 }
 
 /// Four boxes of everything the start screen can tell, with the picture.
@@ -447,6 +84,7 @@ fn dashboard() -> Template {
     sized(
         "dashboard",
         "Dashboard",
+        "Four boxes of everything the start screen can tell.",
         vec![
             art_at(0, 0),
             system((40, 0), 35),
@@ -503,6 +141,7 @@ fn big_temple() -> Template {
     sized(
         "big-temple",
         "Big temple",
+        "The largest temple over two boxes.",
         vec![
             library_art("temple-full", (104, 30)),
             system_box((0, 31), 51),
@@ -530,8 +169,16 @@ fn moon_valley() -> Template {
     sized(
         "moon-valley",
         "Moon valley",
+        "A large moon over mountains with the boxes beside it.",
         vec![
-            library_art("midnight-moon-mountains-large", (72, 22)),
+            // Short of its last columns, so that the boxes stay beside it in any wide window.
+            trimmed(
+                library_art("midnight-moon-mountains-large", (68, 22)),
+                Crop {
+                    right: 4,
+                    ..Crop::default()
+                },
+            ),
             // Wide enough for the longest date on one line.
             hello((73, 0), 39),
             system_box((73, 5), 39),
@@ -576,9 +223,10 @@ fn big_wordmark() -> Template {
     sized(
         "big-wordmark",
         "Big wordmark",
+        "The name in large letters over the facts.",
         vec![
             word("templebash-wordmark-banner", (71, 18), letters),
-            facts((74, 0), 38),
+            facts((79, 0), 33),
         ],
         placed(vec![
             library_art("templebash-wordmark-panel", (64, 18)),
@@ -608,6 +256,7 @@ fn panorama() -> Template {
     sized(
         "panorama",
         "Panorama",
+        "A cabin across the window over boxes and a strip with the day.",
         vec![
             trimmed(picture("art", "forest-cabin-night", (0, 0), (100, 18)), sky),
             tile("system", "System", (0, 19), 36, 6, system_lines()),
@@ -671,13 +320,14 @@ fn control_room() -> Template {
     sized(
         "control-room",
         "Control room",
+        "The Mars base over three boxes, and readings at its side.",
         vec![
             trimmed(picture("art", "mars-base-truck", (0, 0), (68, 22)), sides),
             tile("system", "System", (70, 0), 42, 7, machine()),
             tile("load", "Load", (70, 8), 42, 7, gauges()),
             tile("chips", "Chips", (70, 16), 42, 6, chips()),
-            tile("commands", "Commands", (0, 23), 26, 5, commands(3)),
-            tile("today", "Today", (28, 23), 40, 5, today_lines()),
+            tile("commands", "Commands", (0, 23), 28, 5, commands(3)),
+            tile("today", "Today", (29, 23), 39, 5, today_lines()),
             tile("session", "Session", (70, 23), 42, 5, session()),
         ],
         // The truck is wider than half the window, so the boxes go under it, and only as many as
@@ -742,6 +392,7 @@ fn magazine() -> Template {
     sized(
         "magazine",
         "Magazine",
+        "Pictures and boxes change sides half way down.",
         vec![
             picture("art", "ringed-planet-small", (0, 0), ART),
             tile("today", "Today", (38, 0), 68, 5, today_lines()),
@@ -787,6 +438,16 @@ fn picture(piece: &str, id: &str, at: (u16, u16), size: (u16, u16)) -> Piece {
         x: at.0,
         y: at.1,
         ..library_art(id, size)
+    }
+}
+
+/// The cells cut off a picture at each of its edges.
+fn crop(left: u16, top: u16, right: u16, bottom: u16) -> Crop {
+    Crop {
+        left,
+        top,
+        right,
+        bottom,
     }
 }
 
@@ -862,7 +523,7 @@ fn commands(count: usize) -> Vec<BoxLine> {
         ("ls -la", "all files"),
         ("cd -", "last folder"),
         ("du -sh *", "folder sizes"),
-        ("grep -rn", "search in files"),
+        ("grep -rn", "search files"),
     ]);
     lines.truncate(count);
     lines
@@ -876,15 +537,18 @@ fn text_lines(all: &[(&str, &str)]) -> Vec<BoxLine> {
     all.iter().map(line).collect()
 }
 
-/// A template with its wide pieces and its own medium and small sizes.
+/// A template with its wide pieces and its own medium and small sizes. `note` says in one line what
+/// it shows.
 fn sized(
     id: &str,
     name: &str,
+    note: &str,
     wide: Vec<Piece>,
     medium: Arrangement,
     small: Arrangement,
 ) -> Template {
     Template {
+        note: note.into(),
         medium: Some(medium),
         small: Some(small),
         ..Template::new(TemplateId::new(id), name, Layout::default(), wide)
@@ -898,22 +562,6 @@ fn placed(pieces: Vec<Piece>) -> Arrangement {
         ..Layout::default()
     };
     Arrangement { layout, pieces }
-}
-
-/// An own size in one column, in the order of the pieces.
-fn column(align: StackAlign, pieces: Vec<Piece>) -> Arrangement {
-    let layout = Layout {
-        mode: LayoutMode::Stacked,
-        stack_when_small: false,
-        stack_align: align,
-        ..Layout::default()
-    };
-    Arrangement { layout, pieces }
-}
-
-/// The theme's own art, as the wide sizes of 0.5.0 hold it.
-fn theme_art() -> Piece {
-    art_piece(ArtSource::Theme, ArtColor::Theme, (0, 0), (36, 14))
 }
 
 /// The theme's own art, at the size of its small piece.
@@ -963,27 +611,11 @@ fn aligned(align: TextAlign, text: TextBox) -> TextBox {
     TextBox { align, ..text }
 }
 
-/// App name, then OS, shell and window size.
-fn info() -> TextBox {
-    TextBox {
-        lines: vec![
-            line("", Field::App),
-            line("OS", Field::Os),
-            line("Shell", Field::Shell),
-            line("Window", Field::TerminalSize),
-        ],
-        ..TextBox::default()
-    }
-}
-
-/// A box with its title, border and labels in one colour.
-fn titled(title: &str, color: ColorRole, lines: Vec<BoxLine>) -> TextBox {
+/// Text without a border, under a heading if it has one.
+fn headed(title: &str, color: ColorRole, lines: Vec<BoxLine>) -> TextBox {
     TextBox {
         title: title.into(),
-        border: LineStyle::Thin,
-        border_color: color,
         title_color: color,
-        label_color: color,
         lines,
         ..TextBox::default()
     }

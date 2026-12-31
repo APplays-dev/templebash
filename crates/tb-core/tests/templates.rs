@@ -2,9 +2,10 @@
 
 use std::collections::HashMap;
 
+use tb_core::art;
 use tb_core::builtin;
 use tb_core::geom::{CellPos, GridSize};
-use tb_core::id::TemplateId;
+use tb_core::id::{ArtId, TemplateId};
 use tb_core::layout;
 use tb_core::start::{Screen, compose};
 use tb_core::template::{
@@ -85,12 +86,9 @@ fn rows_of(template: &Template, piece: &Piece, width: u16, values: &HashMap<Fiel
     compose(&screen).rows().len() as u16
 }
 
-/// BH-start-05. Bugs: in a window of 100 to 111 columns the places close up, so that a piece runs
-/// into its neighbour and is pushed under it, or a line of fixed text goes on to a second row.
-#[test]
-fn a_big_template_keeps_its_arrangement_at_every_wide_width() {
-    // Long values, as a machine says them.
-    let values: HashMap<Field, String> = [
+/// Long values, as a machine says them.
+fn long_values() -> HashMap<Field, String> {
+    [
         (Field::Greeting, "Good afternoon, administrator"),
         (Field::User, "administrator"),
         (Field::Host, "thinkpad-x1-carbon-gen11"),
@@ -116,25 +114,19 @@ fn a_big_template_keeps_its_arrangement_at_every_wide_width() {
         (Field::Tip, "Type / for commands"),
     ]
     .map(|(field, value)| (field, value.to_owned()))
-    .into();
+    .into()
+}
+
+/// BH-start-05. Bugs: in a window of 100 to 111 columns the places close up, so that a piece runs
+/// into its neighbour and is pushed under it, or a line of fixed text, such as a command, goes on to a second row.
+#[test]
+fn every_template_keeps_its_arrangement_at_every_wide_width() {
+    let values = long_values();
     let short = values.keys().map(|&f| (f, "x".to_owned())).collect();
     let mut faults = Vec::new();
-    for id in [
-        "departures",
-        "launch-pad",
-        "neon-street",
-        "waterfall",
-        "lighthouse-watch",
-        "panorama",
-        "control-room",
-        "gallery",
-        "gallery-launch-night",
-        "gallery-triptych",
-        "gallery-night-shift",
-    ] {
-        let wanted = TemplateId::new(id);
-        let template = builtin::templates().iter().find(|t| t.id == wanted);
-        let template = template.expect(id);
+    assert_eq!(builtin::templates().len(), 27);
+    for template in builtin::templates() {
+        let id = template.id.as_str();
         for columns in 100..=DESIGN_COLUMNS {
             let placed = layout::place(template, columns, 8.4, |piece, width| {
                 let cols = match piece.kind {
@@ -142,12 +134,12 @@ fn a_big_template_keeps_its_arrangement_at_every_wide_width() {
                     PieceKind::Text(_) => width,
                 };
                 let rows = rows_of(template, piece, width, &values);
-                // A heading or a sentence is as tall here as with all the room there is.
+                // A heading, a sentence or a list of commands is as tall here as with all the room there is.
                 if let PieceKind::Text(text) = &piece.kind
                     && text
                         .lines
                         .iter()
-                        .all(|l| l.label.is_empty() && matches!(l.value, LineValue::Text(_)))
+                        .all(|l| matches!(l.value, LineValue::Text(_)))
                     && rows > rows_of(template, piece, DESIGN_COLUMNS, &values)
                 {
                     faults.push(format!("{id} {columns}: {:?} wraps", piece.id));
@@ -176,6 +168,51 @@ fn a_big_template_keeps_its_arrangement_at_every_wide_width() {
                         ));
                     }
                 }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// BH-start-05. Bugs: the crop under the picture cuts the boat's hull off in the frames where it
+/// dips, or a box beside the picture pushes the sea away from under the boat and the lighthouse.
+#[test]
+fn the_boat_of_lighthouse_watch_is_whole_on_one_sea_in_every_frame() {
+    let id = TemplateId::new("lighthouse-watch");
+    let template = builtin::templates().iter().find(|t| t.id == id);
+    let template = template.expect("a built-in");
+    let values = long_values();
+    let sea = ArtId::new("lighthouse");
+    let art = art::library()
+        .iter()
+        .find(|a| a.id == sea)
+        .expect("a library piece");
+    let frames = art.frames.len() as u64 + 1;
+    let mut faults = Vec::new();
+    for columns in [44, 80, 100, 112] {
+        for frame in 0..frames {
+            let screen = Screen {
+                template,
+                columns,
+                rows: 200,
+                cell_width: 8.4,
+                theme_art: &builtin::default_theme().art,
+                own_art: &[],
+                values: &values,
+                time_ms: frame * u64::from(art.frame_ms),
+            };
+            let rows: Vec<String> = compose(&screen)
+                .rows()
+                .iter()
+                .map(|row| row.iter().map(|c| c.ch).collect())
+                .collect();
+            let hull = if columns >= 100 { r"\__|___/" } else { r"\_/" };
+            if !rows.iter().any(|row| row.contains(hull)) {
+                faults.push(format!("{columns} frame {frame}: no hull"));
+            }
+            let sea: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].contains('~')).collect();
+            if sea.windows(2).any(|pair| pair[1] != pair[0] + 1) {
+                faults.push(format!("{columns} frame {frame}: the sea on rows {sea:?}"));
             }
         }
     }

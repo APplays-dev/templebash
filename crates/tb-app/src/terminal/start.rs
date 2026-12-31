@@ -11,6 +11,7 @@ use std::fmt::Write;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use tb_core::art::TextArt;
 use tb_core::color::{ColorRole, Rgb};
 use tb_core::geom::{CELL_ADVANCE, GridSize};
 use tb_core::layout;
@@ -23,6 +24,32 @@ use tb_term::Space;
 pub(super) use motion::Motion;
 
 use super::{Session, Terminal};
+
+/// What the settings compose a start screen from. The theme is left out: its changes have rules of
+/// their own, in [`Terminal::retheme_start_screen`].
+#[derive(PartialEq)]
+pub(super) struct Look {
+    template: Template,
+    own_art: Vec<TextArt>,
+    font_size: u16,
+    /// The start screen has the art and the name of an older theme: another one was chosen while it
+    /// was turned off.
+    old_theme: bool,
+}
+
+impl Look {
+    /// `None` when the settings show no start screen.
+    fn of(settings: &Settings) -> Option<Self> {
+        let template = settings.find_template(&settings.template);
+        let template = template.filter(|_| settings.start_screen)?;
+        Some(Self {
+            template: template.clone(),
+            own_art: settings.own_art.clone(),
+            font_size: settings.font_size,
+            old_theme: false,
+        })
+    }
+}
 
 impl Terminal {
     /// Prints the start screen in the view in front. Call it right after [`Terminal::new`]: the
@@ -45,9 +72,34 @@ impl Terminal {
             &mut self.start_values,
             &self.start_motion.time,
         ));
-        self.start_motion.follow(settings);
-        self.start_theme = settings.find_theme(&settings.theme).cloned();
-        self.dirty = true;
+        self.drawn_from(settings);
+    }
+
+    /// Shows what a change of the settings does to the start screen that is open.
+    pub fn follow_start_screen(&mut self, settings: &Settings) {
+        self.retheme_start_screen(settings);
+        let look = Look::of(settings);
+        // Turned off, the one that is open stays as it is.
+        if look.is_none() || self.start_look.is_none() || look == self.start_look {
+            return;
+        }
+        // Only the view that opened with a start screen takes another.
+        for view in self
+            .tabs
+            .sessions
+            .values_mut()
+            .filter_map(Session::view_mut)
+        {
+            let size = view.snapshot().size();
+            view.reopen_with(composer_within(
+                settings,
+                size,
+                &self.start_program,
+                &mut self.start_values,
+                &self.start_motion.time,
+            ));
+        }
+        self.drawn_from(settings);
     }
 
     /// Gives the start screen the colours of a theme chosen or edited before any command ran. What
@@ -66,18 +118,22 @@ impl Terminal {
         ];
         // On Windows the rows must not move: only the colours change where they stand. A view
         // that has run a command keeps what it shows, and has them when its start screen comes
-        // back.
+        // back. Nor may the one that is open go away because start screens are turned off.
+        let shown = Look::of(settings).is_some();
         for view in self
             .tabs
             .sessions
             .values_mut()
             .filter_map(Session::view_mut)
         {
-            if cfg!(windows) || !view.has_opening() {
+            if cfg!(windows) || !shown || !view.has_opening() {
                 view.recolor_opening(&changed);
             }
+            if let Some(look) = &mut self.start_look {
+                look.old_theme |= !shown && view.has_opening();
+            }
         }
-        if !cfg!(windows) {
+        if shown && !cfg!(windows) {
             self.redraw_start_screen(settings);
         }
         self.start_theme = Some(theme.clone());
@@ -102,10 +158,16 @@ impl Terminal {
                 &mut self.start_values,
                 &self.start_motion.time,
             ));
-            self.start_motion.follow(settings);
-            self.start_theme = settings.find_theme(&settings.theme).cloned();
-            self.dirty = true;
+            self.drawn_from(settings);
         }
+    }
+
+    /// Notes what the start screen on show was composed from.
+    fn drawn_from(&mut self, settings: &Settings) {
+        self.start_motion.follow(settings);
+        self.start_theme = settings.find_theme(&settings.theme).cloned();
+        self.start_look = Look::of(settings);
+        self.dirty = true;
     }
 }
 

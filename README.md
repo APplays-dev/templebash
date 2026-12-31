@@ -7,7 +7,7 @@
 <p align="center">A Bash-like terminal with customizable themes, split views and a start screen you can design.</p>
 
 <p align="center">
-  <img src="docs/images/start-gallery.png" width="800" alt="The Gallery start screen in the Midnight theme: a windmill, an aquarium and a lighthouse with a sailing boat drawn in characters, with boxes for the date, system, load and uptime, above the prompt">
+  <img src="docs/images/start-gallery.png" width="800" alt="The Gallery triptych start screen in the Midnight theme: three framed pictures drawn in characters, a rocket lifting off, a waterfall and a windmill under two moons on Mars, each with a short caption, above the prompt">
 </p>
 
 templebash runs the shell that is already on your computer. Around it you get a start screen made of text art, a `/` command menu, and a Settings window for the parts you would otherwise edit by hand.
@@ -20,7 +20,7 @@ Two of the filled start screens, in Midnight, the black theme, and in Organic, t
 
 | | Midnight | Organic |
 |---|---|---|
-| **Control room**, with the Mars station | <img src="docs/images/start-mars-midnight.png" width="400" alt="Control room in Midnight, on black: a Mars base with two domes and an antenna sending radio waves, beside boxes for system, load and chips"> | <img src="docs/images/start-mars-organic.png" width="400" alt="Control room in Organic, on cream: the same Mars base and boxes in dark, olive and clay colors"> |
+| **Control room**, with the Mars station | <img src="docs/images/start-mars-midnight.png" width="400" alt="Control room in Midnight, on black: a pickup truck driving past a Mars base with two domes, solar panels and an antenna sending radio waves, beside boxes for system, load and chips"> | <img src="docs/images/start-mars-organic.png" width="400" alt="Control room in Organic, on cream: the same truck, Mars base and boxes in dark, olive and clay colors"> |
 | **Magazine**, with the train | <img src="docs/images/start-train-midnight.png" width="400" alt="Magazine in Midnight, on black: a train crossing a bridge under the moon and a ringed planet, among boxes for commands, keys, system and load"> | <img src="docs/images/start-train-organic.png" width="400" alt="Magazine in Organic, on cream: the same train, planet and boxes in dark, olive and clay colors"> |
 
 ##### AND MUCH MORE!
@@ -40,7 +40,7 @@ Windows and macOS warn you the first time, because the files are not signed. [In
 
 ## What you can do
 
-- **Design the start screen.** Nineteen templates, each with a wide, a medium and a small size, a drag-and-drop editor, text art that moves, and your own images turned into characters. Resize and crop any picture by dragging its edges and corners.
+- **Design the start screen.** 27 templates, each with a wide, a medium and a small size, a drag-and-drop editor, text art that moves, and your own images turned into characters. Resize and crop any picture by dragging its edges and corners.
 - **Pick a theme.** Midnight, Daylight, Organic, Mars, Forest, Ocean, Dusk and Blossom, or a copy with your own colors.
 - **See suggestions while you type.** The rest of a command from your history in gray, and a list of what can come next.
 - **Choose a cursor effect.** Sweep, Fire, Ice or Forest.

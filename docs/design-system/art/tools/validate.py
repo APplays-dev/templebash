@@ -135,7 +135,7 @@ def main():
             if fb not in ids:
                 errs.append(f"{pid}: fallback {fb!r} not in the index")
             elif RANK[ids[fb]["size"]] > RANK[p["size"]]:
-                errs.append(f"{pid}: fallback {fb} is not smaller")
+                errs.append(f"{pid}: fallback {fb} is of a larger size")
             elif ids[fb]["columns"] >= p["columns"]:
                 errs.append(f"{pid}: fallback {fb} is not narrower")
             if p["size"] == "full" and fb in ids and ids[fb]["size"] == "full":

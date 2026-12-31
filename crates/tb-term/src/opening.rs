@@ -60,6 +60,8 @@ pub(crate) struct Opening {
     space: Space,
     /// Colours that [`View::recolor_opening`] has changed since it was composed.
     recolored: Vec<(Rgb, Rgb)>,
+    /// `compose` gives another block than the one on show, which could not be replaced yet.
+    waiting: bool,
     /// A command has run.
     ran: bool,
     /// The shell marks the start of its commands, so that a marked prompt means that none runs.
@@ -103,6 +105,7 @@ impl View {
             drawn: block_text(grid, rows),
             space,
             recolored: Vec::new(),
+            waiting: false,
             ran: false,
             marks_commands: false,
             owed: false,
@@ -155,7 +158,7 @@ impl View {
     ///
     /// `None` when there is no whole block in sight to play. Else whether anything changed.
     pub fn play_opening(&mut self) -> Option<bool> {
-        let opening = self.opening.as_mut().filter(|o| !o.lost)?;
+        let opening = self.opening.as_mut().filter(|o| !o.lost && !o.waiting)?;
         if self.term.mode().contains(TermMode::ALT_SCREEN) {
             return None;
         }
@@ -205,19 +208,24 @@ impl View {
         self.opening.as_ref().is_some_and(|o| !o.ran && !o.lost)
     }
 
-    /// Draws another block in place of the one the view opened with, at once. Does nothing once a
-    /// command has run, and never on Windows.
+    /// Draws another block in place of the one the view opened with: at once, by the rules of a new
+    /// size once a command has run. One that is out of view is not touched, and a clear that puts
+    /// it back draws the new one. Nothing is touched, a selection neither, when it looks like the one
+    /// on show. Never on Windows.
     pub fn reopen_with(&mut self, compose: impl FnMut(Space) -> Vec<u8> + Send + 'static) {
-        if cfg!(windows) || !self.has_opening() {
+        if cfg!(windows) {
             return;
         }
-        if let Some(opening) = &mut self.opening {
-            opening.compose = Box::new(compose);
-            opening.recolored.clear();
-            opening.owed = true;
-        }
+        let Some(opening) = &mut self.opening else {
+            return;
+        };
+        opening.compose = Box::new(compose);
+        opening.recolored.clear();
+        opening.waiting = true;
         if let Some(rows) = self.find_opening() {
             self.lay_opening(rows, Reason::Reopened);
+        } else if let Some(opening) = &mut self.opening {
+            opening.owed = true;
         }
     }
 
@@ -297,6 +305,15 @@ impl View {
     /// Call at the end of a poll; `drew` says that the shell is still writing. True when the block
     /// was drawn again.
     pub(crate) fn settle_opening(&mut self, drew: bool) -> bool {
+        // A shell that does not mark its prompts never says that a full-screen program is over.
+        let unmarked = |o: &Opening| o.waiting && !o.marks_commands;
+        if drew
+            && self.opening.as_ref().is_some_and(unmarked)
+            && !self.term.mode().contains(TermMode::ALT_SCREEN)
+        {
+            self.settle_later();
+            return false;
+        }
         let Some(due) = self.opening.as_ref().and_then(|o| o.due) else {
             return false;
         };
@@ -386,6 +403,7 @@ impl View {
         if let Some(opening) = &mut self.opening {
             opening.drawn = drawn;
             opening.space = space;
+            opening.waiting = false;
             opening.ran = false;
             opening.lost = false;
             opening.owed = false;
@@ -410,7 +428,7 @@ impl View {
         }
         let mut block = render(&(opening.compose)(space), size);
         // One row stays, so that the block can come back when there is room for it again.
-        if free && block.is_empty() && rows > 0 && reason != Reason::Reopened {
+        if free && block.is_empty() && rows > 0 && (reason != Reason::Reopened || opening.ran) {
             block.push(Row::new(usize::from(size.cols)));
         }
         if !free {
@@ -419,6 +437,7 @@ impl View {
         recolor_rows(&mut block, &opening.recolored);
         block.iter_mut().for_each(tag);
         let text: Vec<String> = block.iter().map(row_text).collect();
+        opening.waiting = false;
         if free && opening.ran {
             opening.owed = false;
         }
@@ -431,6 +450,16 @@ impl View {
         }
         opening.drawn = text;
         opening.space = space;
+        if reason == Reason::Reopened {
+            // Held to the rows it has, it may lack some of its own.
+            opening.owed |= !free;
+            let grid = self.term.grid();
+            let top = -(grid.history_size() as i32);
+            let mut shown = (top..).zip(&block);
+            if block.len() == rows && shown.all(|(line, row)| grid[Line(line)] == *row) {
+                return false;
+            }
+        }
         let drop_copies = reason == Reason::Settled && !opening.ran;
 
         if free {

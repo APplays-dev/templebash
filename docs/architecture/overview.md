@@ -1,4 +1,4 @@
-Rev: 3 | Updated: 2026-12-30
+Rev: 4 | Updated: 2026-12-31
 
 # Architecture
 
@@ -72,7 +72,7 @@ Every settings change goes through one call, `Store::apply(Change)`. The termina
 | 6 | Settings file, undo, themes | set-05, 07 to 09, start-11, 12 | 1 |
 | 7 | Start screen, templates, art library | start-01 to 10 | 4, 6 |
 | 8 | Settings frame, Themes, Cursor, Window, Shortcuts | set-01, 02, 06, 10, term-15 | 4, 6 |
-| 9 | Settings: Layout, Templates, Text art, image to text | set-03, 04, start-07 | 7, 8 |
+| 9 | Settings: Layout, Templates, Text art, Text, image to text | set-03, 04, 11, 12, start-07 | 7, 8 |
 | 10 | `/` command menu and right-click menu | term-09 to 11 | 4 |
 | 11 | Claude and Codex plugins | plug-01 to 08 | 10 |
 | 12 | Bundled shell on Windows and macOS, WSL profile | shell-02 to 07 | 4, bundle proof |
