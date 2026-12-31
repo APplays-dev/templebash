@@ -2,7 +2,7 @@
 
 0.4.0 is the first version you can download. Versions 0.1.0 to 0.3.0 are steps on the way to it and were not released.
 
-## 1.0.0-beta.3 (not released yet)
+## 1.0.0-beta.3 (beta, 2026-12-31)
 
 ### Added
 
