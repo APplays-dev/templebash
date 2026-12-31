@@ -47,6 +47,7 @@
 - In a subfolder of a project, `/mcp` shows the project's Claude Code and Codex servers, and changes them in the file where they are (#100).
 - After `cd`, `/mcp` works on the new folder, so a server is no longer added to the project you left (#129).
 - A key written as `NAME=value` in front of a server's command is no longer shown on the screen: it becomes a hidden variable, and a command pasted as one line is split into its parts. A tool's error also hides the keys of servers that are not in the list (#134).
+- `/` and Enter in a history search, such as the one of Ctrl+R, go to the shell and no longer open the `/` menu (#115).
 
 ## 1.0.0-beta.3 (beta)
 
