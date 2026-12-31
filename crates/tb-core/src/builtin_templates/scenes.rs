@@ -348,12 +348,14 @@ fn neon_street() -> Template {
                     wide_sign,
                 ),
                 trimmed(
-                    picture("art-2", "rainy-city", (63, 0), (49, 22)),
-                    sides(11, 12),
+                    picture("art-2", "rainy-city", (74, 0), (38, 22)),
+                    sides(21, 13),
                 ),
+                // A column is free in the middle of the strip, so that rounding in a narrower
+                // window does not run one box into the next.
                 system((0, 23), 31),
-                machine((31, 23), 27),
-                session((58, 23), 28),
+                machine((31, 23), 25),
+                session((57, 23), 29),
                 today((86, 23), 26),
             ],
             placed(vec![
