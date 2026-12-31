@@ -2,7 +2,7 @@
 
 mod resize;
 
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
@@ -191,33 +191,70 @@ fn read_built_in(file: &str) -> Option<TextArt> {
     whole.then_some(art)
 }
 
-/// The pieces built into the program, and apart from them their masters.
-fn built_in() -> &'static (Vec<TextArt>, Vec<TextArt>) {
-    static FILES: &[&str] = include!(concat!(env!("OUT_DIR"), "/art.rs"));
-    static LIBRARY: LazyLock<(Vec<TextArt>, Vec<TextArt>)> = LazyLock::new(|| {
-        let parse = |file: &&str| read_built_in(file).expect("art that the tests load");
-        let all = FILES.iter().map(parse);
-        all.partition(|a: &TextArt| !a.id.as_str().ends_with(MASTER))
-    });
+/// A piece or a master built into the program, read when it is first asked for: a start screen shows
+/// a few of them, and reading them all would hold up the start.
+struct BuiltIn {
+    /// The name of its file, which is its id.
+    id: &'static str,
+    file: &'static str,
+    art: OnceLock<TextArt>,
+}
+
+include!(concat!(env!("OUT_DIR"), "/art.rs"));
+
+impl BuiltIn {
+    const fn new(id: &'static str, file: &'static str) -> Self {
+        Self {
+            id,
+            file,
+            art: OnceLock::new(),
+        }
+    }
+
+    fn read(&self) -> TextArt {
+        read_built_in(self.file).expect("art that the tests load")
+    }
+
+    fn named(id: &str) -> Option<&'static TextArt> {
+        let built_in = BUILT_IN.iter().find(|b| b.id == id)?;
+        Some(built_in.art.get_or_init(|| built_in.read()))
+    }
+}
+
+static LIBRARY: LazyLock<Vec<TextArt>> = LazyLock::new(|| {
+    let pieces = BUILT_IN.iter().filter(|b| !b.id.ends_with(MASTER));
+    pieces.map(BuiltIn::read).collect()
+});
+
+/// The pieces built into the program that can be picked. This reads them all: use [`find`] for one.
+pub fn library() -> &'static [TextArt] {
     &LIBRARY
 }
 
-/// The pieces built into the program that can be picked.
-pub fn library() -> &'static [TextArt] {
-    &built_in().0
+/// The piece `id` of the [`library`].
+pub fn find(id: &ArtId) -> Option<&'static TextArt> {
+    if let Some(library) = LazyLock::get(&LIBRARY) {
+        return library.iter().find(|a| a.id == *id);
+    }
+    let id = Some(id.as_str()).filter(|id| !id.ends_with(MASTER))?;
+    BuiltIn::named(id)
+}
+
+/// What the ids of the sizes of a picture add to its name, in the order of the library.
+const SIZES: [&str; 4] = ["-full", "-large", "-small", ""];
+
+/// The picture that the piece `id` is a size of.
+fn subject(id: &str) -> &str {
+    let mut ends = SIZES.iter();
+    ends.find_map(|end| id.strip_suffix(end)).unwrap_or(id)
 }
 
 /// The master drawing of the picture that the piece `id` is a size of.
 pub fn master_of(id: &ArtId) -> Option<&'static TextArt> {
     let id = id.as_str();
-    let subject = ["-small", "-large", "-full"]
-        .iter()
-        .find_map(|end| id.strip_suffix(end));
-    let masters = &built_in().1;
-    [Some(id), subject].into_iter().flatten().find_map(|name| {
-        let master = format!("{name}{MASTER}");
-        masters.iter().find(|a| a.id.as_str() == master)
-    })
+    [id, subject(id)]
+        .into_iter()
+        .find_map(|name| BuiltIn::named(&format!("{name}{MASTER}")))
 }
 
 /// The drawing that other sizes of `art` are made from: its master, or the widest piece of the
@@ -229,11 +266,16 @@ pub fn largest<'a>(art: &'a TextArt, own: &'a [TextArt]) -> &'a TextArt {
     let mut widest = art;
     // The count is for a settings file edited into a circle.
     for _ in 0..8 {
-        let wider = own.iter().chain(library()).find(|a| {
-            a.fallback.as_ref() == Some(&widest.id)
-                && a.name == widest.name
-                && a.columns > widest.columns
-        });
+        let name = subject(widest.id.as_str());
+        let sizes = SIZES.iter().map(|end| ArtId::new(format!("{name}{end}")));
+        let wider = own
+            .iter()
+            .chain(sizes.filter_map(|id| find(&id)))
+            .find(|a| {
+                a.fallback.as_ref() == Some(&widest.id)
+                    && a.name == widest.name
+                    && a.columns > widest.columns
+            });
         let Some(wider) = wider else {
             break;
         };
@@ -251,8 +293,9 @@ enum Source {
 
 impl Source {
     fn of(of: &TextArt) -> Self {
-        let (pieces, masters) = built_in();
-        match pieces.iter().chain(masters).find(|a| std::ptr::eq(*a, of)) {
+        let read = BUILT_IN.iter().filter_map(|b| b.art.get());
+        let library = LazyLock::get(&LIBRARY).into_iter().flatten();
+        match read.chain(library).find(|a| std::ptr::eq(*a, of)) {
             Some(built) => Self::Built(built),
             None => Self::Own(Box::new(of.clone())),
         }

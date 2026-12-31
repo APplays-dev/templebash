@@ -13,6 +13,7 @@ templebash @LABEL@ is a beta of 1.0. It adds nine start screen templates, among 
 - **New:** search and filter the templates, each with a one-line note.
 - **New:** a Text page with 15 ready-made text boxes to search and add.
 - **New:** a change to the template, text boxes or layout shows on the open start screen at once. On Windows, open a new window to see it.
+- **New:** a Linux AppImage for x86_64, which runs without installing.
 - **Fixed:** from 100 to 111 columns, Moon valley and Big wordmark keep their boxes beside the picture.
 - Suggestions while you type: the rest of a command from your history shows in gray, with a list of what can come next as a popover or a strip.
 - Cursor effects: Sweep, Fire, Ice and Forest.

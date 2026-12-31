@@ -15,7 +15,12 @@ fn main() {
     files.sort();
     let list: String = files
         .iter()
-        .map(|path| format!("include_str!({:?}),\n", path.display().to_string()))
+        .map(|path| {
+            let id = path.file_stem().and_then(|s| s.to_str()).expect("an id");
+            let path = path.display().to_string();
+            format!("BuiltIn::new({id:?}, include_str!({path:?})),\n")
+        })
         .collect();
-    fs::write(var("OUT_DIR").join("art.rs"), format!("&[\n{list}]")).expect("a writable out dir");
+    let all = format!("static BUILT_IN: [BuiltIn; {}] = [\n{list}];", files.len());
+    fs::write(var("OUT_DIR").join("art.rs"), all).expect("a writable out dir");
 }

@@ -81,7 +81,7 @@ impl Facts {
                         ArtSource::Theme => theme_art,
                         ArtSource::Piece(id) => id,
                     };
-                    let Some(art) = screen::all_art(settings).find(|art| &art.id == id) else {
+                    let Some(art) = screen::find_art(settings, id) else {
                         continue;
                     };
                     let cells = size.map_or(art.cells(), |size| {

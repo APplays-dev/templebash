@@ -149,7 +149,8 @@ pub fn all_art(settings: &Settings) -> impl Iterator<Item = &TextArt> {
 }
 
 pub fn find_art<'a>(settings: &'a Settings, id: &ArtId) -> Option<&'a TextArt> {
-    all_art(settings).find(|a| &a.id == id)
+    let own = settings.own_art.iter().find(|a| &a.id == id);
+    own.or_else(|| art::find(id))
 }
 
 /// The piece of art that `source` names with the theme in use.
