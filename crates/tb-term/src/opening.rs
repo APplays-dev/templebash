@@ -60,6 +60,8 @@ pub(crate) struct Opening {
     space: Space,
     /// Colours that [`View::recolor_opening`] has changed since it was composed.
     recolored: Vec<(Rgb, Rgb)>,
+    /// `compose` gives another block than the one on show, which could not be replaced yet.
+    waiting: bool,
     /// A command has run.
     ran: bool,
     /// The shell marks the start of its commands, so that a marked prompt means that none runs.
@@ -103,6 +105,7 @@ impl View {
             drawn: block_text(grid, rows),
             space,
             recolored: Vec::new(),
+            waiting: false,
             ran: false,
             marks_commands: false,
             owed: false,
@@ -155,7 +158,7 @@ impl View {
     ///
     /// `None` when there is no whole block in sight to play. Else whether anything changed.
     pub fn play_opening(&mut self) -> Option<bool> {
-        let opening = self.opening.as_mut().filter(|o| !o.lost)?;
+        let opening = self.opening.as_mut().filter(|o| !o.lost && !o.waiting)?;
         if self.term.mode().contains(TermMode::ALT_SCREEN) {
             return None;
         }
@@ -217,6 +220,7 @@ impl View {
         };
         opening.compose = Box::new(compose);
         opening.recolored.clear();
+        opening.waiting = true;
         opening.owed = true;
         if let Some(rows) = self.find_opening() {
             self.lay_opening(rows, Reason::Reopened);
@@ -388,6 +392,7 @@ impl View {
         if let Some(opening) = &mut self.opening {
             opening.drawn = drawn;
             opening.space = space;
+            opening.waiting = false;
             opening.ran = false;
             opening.lost = false;
             opening.owed = false;
@@ -421,6 +426,7 @@ impl View {
         recolor_rows(&mut block, &opening.recolored);
         block.iter_mut().for_each(tag);
         let text: Vec<String> = block.iter().map(row_text).collect();
+        opening.waiting = false;
         if free && opening.ran {
             opening.owed = false;
         }
