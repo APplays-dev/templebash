@@ -21,8 +21,12 @@ const REPLY_LIMIT: usize = 1 << 20;
 const TICK: Duration = Duration::from_millis(20);
 /// How long the last output of an exited shell may take to arrive.
 const LAST_OUTPUT: Duration = Duration::from_millis(200);
-/// The longest a drop waits for the shell to die.
-const KILL_WAIT: Duration = Duration::from_secs(1);
+/// How long a shell may take after the hangup, for its exit commands and its history.
+#[cfg(unix)]
+const HANGUP_GRACE: Duration = Duration::from_secs(3);
+/// The longest a drop waits for the shell to die. Longer than `HANGUP_GRACE`: the program may end
+/// right after the drop, and the shell must be gone by then.
+const KILL_WAIT: Duration = Duration::from_secs(4);
 
 /// What the threads and the view both see.
 pub(crate) struct Shared {
@@ -282,6 +286,23 @@ fn write(mut writer: Box<dyn Write + Send>, input: Receiver<Vec<u8>>, pending: &
     }
 }
 
+/// Ends the shell. Unix asks with a hangup first and kills only a shell that stays.
+fn end(child: &mut (dyn Child + Send + Sync)) {
+    // `Child::kill` itself kills 0.2 seconds after its hangup; its killer only hangs up.
+    #[cfg(unix)]
+    if child.clone_killer().kill().is_ok() {
+        let until = Instant::now() + HANGUP_GRACE;
+        while Instant::now() < until && matches!(child.try_wait(), Ok(None)) {
+            thread::sleep(TICK);
+        }
+    }
+    // A shell that was waited for is gone, and its process id may be another's by now.
+    if !matches!(child.try_wait(), Ok(Some(_))) {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+}
+
 fn watch(
     mut child: Box<dyn Child + Send + Sync>,
     stop: Receiver<Stop>,
@@ -291,9 +312,7 @@ fn watch(
     let status = loop {
         match stop.recv_timeout(TICK) {
             Ok(stop) => {
-                // Unix asks with SIGHUP and then kills.
-                let _ = child.kill();
-                let _ = child.wait();
+                end(&mut *child);
                 shared.reaped.store(true, Ordering::Release);
                 let _ = stop.killed.send(());
                 // Closing ConPTY can block, so it happens after the answer.
