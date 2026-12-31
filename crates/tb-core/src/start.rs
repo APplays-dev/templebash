@@ -149,12 +149,15 @@ pub struct Screen<'a> {
     pub time_ms: u64,
 }
 
+/// The piece `id` of the user's art or, without one, of the library.
+fn find<'a>(own_art: &'a [TextArt], id: &ArtId) -> Option<&'a TextArt> {
+    let own = own_art.iter().find(|a| &a.id == id);
+    own.or_else(|| art::find(id))
+}
+
 impl Screen<'_> {
     fn art(&self, id: &ArtId) -> Option<&TextArt> {
-        self.own_art
-            .iter()
-            .chain(art::library())
-            .find(|a| &a.id == id)
+        find(self.own_art, id)
     }
 
     /// `id`, or the first of its smaller versions of which the part that `crop` leaves is `width`
@@ -217,7 +220,7 @@ pub fn fit(size: ArtSize, crop: Crop, width: u16, rows: u16) -> Option<(ArtSize,
 /// How long the quickest moving art of `template` shows a frame, in milliseconds, its smaller
 /// versions and every size of the template counted. `None` when nothing in it moves.
 pub fn pace(template: &Template, theme_art: &ArtId, own_art: &[TextArt]) -> Option<u16> {
-    let find = |id: &ArtId| own_art.iter().chain(art::library()).find(|a| &a.id == id);
+    let find = |id: &ArtId| find(own_art, id);
     let own = [&template.medium, &template.small];
     let pieces = own.into_iter().flatten().flat_map(|own| &own.pieces);
     let shown = pieces
