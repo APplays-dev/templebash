@@ -2,7 +2,8 @@
 
 A frame after the first is either whole, {"lines": [...], "roles": [...]}, or packed against the frame before it,
 {"changed": [[row, line, roles], ...]}: only the rows that differ, each with its new line and roles. A piece may mix
-both. The program, validate.py and the viewers all read them through this."""
+both. lib.py, validate.py and view.py use this module; the program reads the two ways for its built-in pieces only,
+in crates/tb-core/src/art.rs."""
 
 
 def pack(frames):
