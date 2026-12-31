@@ -22,7 +22,11 @@ impl Window {
         context.enable_accesskit();
         let mut ui = SettingsUi::default();
         ui.open(section);
-        let mut template = tb_core::builtin::templates()[0].clone();
+        let mut template = tb_core::builtin::templates()
+            .iter()
+            .find(|t| t.id.as_str() == "side-left")
+            .unwrap()
+            .clone();
         template.id = TemplateId::new("mine");
         let settings = Settings {
             template: template.id.clone(),
