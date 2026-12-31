@@ -241,3 +241,16 @@ impl Terminal {
         panes
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Bug: a tab whose shell is in `/`, or at the top of a drive, has no name (#116).
+    #[test]
+    fn the_top_folder_names_its_tab() {
+        assert_eq!(last_part("/"), "/");
+        assert_eq!(last_part("C:/"), "C:/");
+        assert_eq!(last_part("~/work/notes"), "notes");
+    }
+}
