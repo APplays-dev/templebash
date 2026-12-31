@@ -381,11 +381,11 @@ pub fn show(
             && let Some(each) = placed.iter().find(|p| Some(&p.piece) == selected.as_ref())
             && let Some(piece) = shown.pieces.iter().find(|p| p.id == each.piece)
         {
-            let inset = piece.kind.frame_cells();
+            let inset = piece.kind.inset();
             let kept = on_screen(each.rect).min
                 + vec2(
-                    f32::from(inset.cols) / 2.0 * cell.x,
-                    f32::from(inset.rows) / 2.0 * cell.y,
+                    f32::from(inset.cols) * cell.x,
+                    f32::from(inset.rows) * cell.y,
                 );
             whole_picture(ui, &painter, settings, piece, kept, cell, ink);
         }
@@ -446,12 +446,11 @@ pub fn show(
             let mut rect = on_screen(from);
             if crops {
                 // The edges of the picture, not those of its frame.
-                let frame = piece.kind.frame_cells();
-                let inset = vec2(
-                    f32::from(frame.cols) / 2.0 * cell.x,
-                    f32::from(frame.rows) / 2.0 * cell.y,
-                );
-                rect = rect.shrink2(inset);
+                let inset = piece.kind.inset();
+                rect = rect.shrink2(vec2(
+                    f32::from(inset.cols) * cell.x,
+                    f32::from(inset.rows) * cell.y,
+                ));
             }
             let grips: &[(i8, i8)] = if art { &PICTURE_GRIPS } else { &BOX_GRIPS };
             for &(gx, gy) in grips {
