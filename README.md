@@ -12,7 +12,7 @@
 
 templebash runs the shell that is already on your computer. Around it you get a start screen made of text art, a `/` command menu, and a Settings window for the parts you would otherwise edit by hand.
 
-**1.0.0-beta.3 is a beta.** The files are not signed. Automatic tests run on Linux, Windows and macOS, but Windows and macOS have not been tried by hand. Read the [known limits](docs/known-limits.md) before you rely on it.
+**1.0.0-beta.3 is a beta.** The files are not signed. Automatic tests run on Linux, Windows and macOS, and we have tested this beta by hand on Linux and macOS. Windows is still left to test. Read the [known limits](docs/known-limits.md) before you rely on it.
 
 ## Start screens and themes
 
