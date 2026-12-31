@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### Added
+
+- Fireworks, a picture that moves: rockets burst over a city with homes and a park, with drones in the sky.
+
 ### Fixed
 
 - The GPU on the start screen has a short name on Linux, such as `AMD Radeon RX 6700 XT`, not the whole line of `lspci`.
