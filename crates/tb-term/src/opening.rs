@@ -303,6 +303,15 @@ impl View {
     /// Call at the end of a poll; `drew` says that the shell is still writing. True when the block
     /// was drawn again.
     pub(crate) fn settle_opening(&mut self, drew: bool) -> bool {
+        // A shell that does not mark its prompts never says that a full-screen program is over.
+        let unmarked = |o: &Opening| o.waiting && !o.marks_commands;
+        if drew
+            && self.opening.as_ref().is_some_and(unmarked)
+            && !self.term.mode().contains(TermMode::ALT_SCREEN)
+        {
+            self.settle_later();
+            return false;
+        }
         let Some(due) = self.opening.as_ref().and_then(|o| o.due) else {
             return false;
         };
