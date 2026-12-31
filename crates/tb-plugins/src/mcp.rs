@@ -95,7 +95,7 @@ impl fmt::Debug for NewMcpTarget {
         match self {
             Self::Command { program, args, env } => f
                 .debug_struct("Command")
-                .field("program", program)
+                .field("program", &shown_program(program))
                 .field("argument_count", &args.len())
                 .field("env", &names(env))
                 .finish(),
@@ -252,12 +252,13 @@ impl Saved {
         raw: Raw,
     ) -> Option<Self> {
         let mut keys = keys_of(&raw.args, raw.url.as_deref(), &raw.values);
+        keys.extend(raw.command.as_deref().map(program_keys).unwrap_or_default());
         let target = match (raw.url, raw.command) {
             (Some(url), _) => McpTarget::Web {
                 address: shown_address(&url),
             },
             (None, Some(program)) => McpTarget::Command {
-                program,
+                program: shown_program(&program),
                 argument_count: raw.args.len(),
             },
             (None, None) => return None,
@@ -333,6 +334,26 @@ pub(crate) fn keys_of(
         }
     }
     keys
+}
+
+/// A server's program as it can be shown. A whole line, or a variable, written where the program
+/// goes can hold a key, so nothing after its first space or `=` is shown (BR-mcp-06).
+pub fn shown_program(program: &str) -> String {
+    let after = |c: char| c.is_whitespace() || c == '=';
+    match program.trim().split_inclusive(after).next() {
+        Some(first) if first.ends_with(after) => format!("{first}…"),
+        first => first.unwrap_or_default().to_owned(),
+    }
+}
+
+/// The keys of a program that is not shown whole, which a tool's error can quote.
+fn program_keys(program: &str) -> Vec<String> {
+    if shown_program(program) == program.trim() {
+        return Vec::new();
+    }
+    let mut words: Vec<String> = program.split_whitespace().map(str::to_owned).collect();
+    words.push(program.to_owned());
+    keys_of(&words, None, &[])
 }
 
 /// A password holding `/`, `?` or `#` written plain ends the host early: what then stands where
@@ -509,7 +530,9 @@ pub(crate) fn change(
     let mut keys: Vec<String> = before.into_iter().flat_map(|s| s.keys).collect();
     if let McpAction::Add(new) = action {
         keys.extend(match &new.target {
-            NewMcpTarget::Command { args, env, .. } => keys_of(args, None, env),
+            NewMcpTarget::Command { program, args, env } => {
+                [keys_of(args, None, env), program_keys(program)].concat()
+            }
             NewMcpTarget::Web {
                 address, headers, ..
             } => keys_of(&[], Some(address), headers),

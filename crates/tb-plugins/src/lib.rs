@@ -39,7 +39,7 @@ pub use find::{claude_program, claude_settings, codex_config, path_for, search_d
 pub use mcp::{
     MCP_REGISTRY_URL, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope, McpServer,
     McpState, McpTarget, NewMcpServer, NewMcpTarget, WebTransport, installed_mcp, installed_mcp_in,
-    is_server_address, is_server_name, mcp_login, shown_address,
+    is_server_address, is_server_name, mcp_login, shown_address, shown_program,
 };
 pub use mcp_claude::ClaudeMcp;
 pub use mcp_json::{JsonProblem, PastedServer, parse_servers};
