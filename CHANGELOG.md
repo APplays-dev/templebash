@@ -54,6 +54,7 @@
 - A change of theme shows on the open start screen at once, except on Windows (#179).
 - In bash and zsh, after Tab hands a word to the shell, the suggestion list stays away until you type the next letter (#184).
 - The first window opens in the folder that you started templebash from. From the desktop's menu it still opens in your home folder (#202).
+- In a text box, a long label that is cut keeps a space before its value.
 
 ## 1.0.0-beta.3 (beta)
 
