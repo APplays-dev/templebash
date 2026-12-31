@@ -85,12 +85,9 @@ fn rows_of(template: &Template, piece: &Piece, width: u16, values: &HashMap<Fiel
     compose(&screen).rows().len() as u16
 }
 
-/// BH-start-05. Bugs: in a window of 100 to 111 columns the places close up, so that a piece runs
-/// into its neighbour and is pushed under it, or a line of fixed text goes on to a second row.
-#[test]
-fn a_big_template_keeps_its_arrangement_at_every_wide_width() {
-    // Long values, as a machine says them.
-    let values: HashMap<Field, String> = [
+/// Long values, as a machine says them.
+fn long_values() -> HashMap<Field, String> {
+    [
         (Field::Greeting, "Good afternoon, administrator"),
         (Field::User, "administrator"),
         (Field::Host, "thinkpad-x1-carbon-gen11"),
@@ -116,7 +113,14 @@ fn a_big_template_keeps_its_arrangement_at_every_wide_width() {
         (Field::Tip, "Type / for commands"),
     ]
     .map(|(field, value)| (field, value.to_owned()))
-    .into();
+    .into()
+}
+
+/// BH-start-05. Bugs: in a window of 100 to 111 columns the places close up, so that a piece runs
+/// into its neighbour and is pushed under it, or a line of fixed text goes on to a second row.
+#[test]
+fn a_big_template_keeps_its_arrangement_at_every_wide_width() {
+    let values = long_values();
     let short = values.keys().map(|&f| (f, "x".to_owned())).collect();
     let mut faults = Vec::new();
     for id in [
