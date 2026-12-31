@@ -1,5 +1,6 @@
 //! A bash that lost the marks while it ran a command.
-#![cfg(unix)]
+// The bash 3.2 of macOS never turns bracketed paste on, which is the sign that it reads a line.
+#![cfg(target_os = "linux")]
 
 mod common;
 
