@@ -106,7 +106,11 @@ mod tests {
     }
 
     fn showing(source: ArtSource) -> Settings {
-        let mut template: Template = builtin::templates()[0].clone();
+        let mut template: Template = builtin::templates()
+            .iter()
+            .find(|t| t.id.as_str() == "side-left")
+            .unwrap()
+            .clone();
         template.id = TemplateId::new("mine");
         for piece in &mut template.pieces {
             if let PieceKind::Art { source: own, .. } = &mut piece.kind {
