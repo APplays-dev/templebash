@@ -64,7 +64,7 @@ pub struct Window {
     title: String,
     /// When the renderer wants the next frame. `None` while nothing moves.
     pub redraw_at: Option<Instant>,
-    /// When moving art on the start screen shows its next frame.
+    /// When moving art on the start screen shows its next frame, or its values are read again.
     pub play_at: Option<Instant>,
 }
 
@@ -316,7 +316,11 @@ impl Window {
         self.read_plugin_job();
         // Not behind Settings, nor in a window that nobody sees.
         let seen = !self.hidden && !self.settings.is_open();
-        self.play_at = seen.then(|| self.terminal.play_start_screen(now)).flatten();
+        let frame = seen.then(|| self.terminal.play_start_screen(now)).flatten();
+        let window = &self.window;
+        let minimised = || window.is_minimized() == Some(true);
+        let read = seen.then(|| self.terminal.refresh_start_screen(now, minimised));
+        self.play_at = [frame, read.flatten()].into_iter().flatten().min();
         self.terminal.settle_question()
     }
 
