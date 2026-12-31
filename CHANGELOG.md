@@ -27,6 +27,7 @@
 - Ctrl with `[`, `]` or `\` typed with AltGr, as on a German keyboard, now works. Except on Windows, Ctrl+Alt with a letter of another alphabet, such as Russian, now reaches the program as a shortcut (#112).
 - A command with two spaces in it is remembered whole for suggestions, not cut off at them (#178).
 - A script that you make executable after templebash has seen it is now suggested (#173).
+- Borders, rules and bars no longer break into dashes when the window is see-through (#149).
 
 ## 1.0.0-beta.3 (beta)
 
