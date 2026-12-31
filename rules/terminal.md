@@ -1,4 +1,4 @@
-Rev: 2 | Updated: 2026-12-31
+Rev: 3 | Updated: 2027-01-01
 
 # Terminal window (U-02, U-16, U-17, U-23, U-25, U-27)
 
@@ -21,3 +21,6 @@ Rev: 2 | Updated: 2026-12-31
 - BH-term-17 Ctrl+Backspace deletes the previous word in bash, zsh and fish. (U-61)
 - BH-term-18 The cursor has one effect at a time: None, Sweep, Fire, Ice or Forest. Sweep stretches the cursor smoothly from its old place to the new one, also to another line. Fire leaves flames and embers, Ice leaves frost and falling crystals, Forest grows small leaves and vines that wither. Default: Sweep. (U-65) ASSUMED: the default
 - BR-term-19 An effect never hides text for longer than a moment: it is see-through over letters and gone within 1.5 seconds after the cursor stops. A cursor at rest draws no new frames for its effect. Effects follow the speed setting, and are off with reduced motion. (U-65)
+- BH-term-20 Everything that can scroll has the same scrollbar in the theme's colours: every view, also in a split, the plugin, MCP and skill screens, Settings and menus. It shows the place, and can be dragged and clicked. (U-87)
+- BR-term-21 A scrollbar never covers text and never changes the number of columns. There is none where nothing can scroll, and none in a view while a full-screen program is in front. (U-87)
+- BH-term-22 The wheel and the touchpad scroll at the speed chosen in Settings, the same in views, menus, Settings and the plugin screens. (U-87)
