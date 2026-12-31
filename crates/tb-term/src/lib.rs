@@ -746,6 +746,14 @@ impl View {
         self.term.scroll_display(Scroll::Delta(lines));
     }
 
+    /// Shows the view from the line `first`, counted from the oldest line kept.
+    pub fn scroll_to(&mut self, first: usize) {
+        let grid = self.term.grid();
+        let offset = grid.history_size().saturating_sub(first);
+        // Both are lines of the scrollback, which is far short of `i32::MAX`.
+        self.scroll(offset as i32 - grid.display_offset() as i32);
+    }
+
     pub fn scroll_to_bottom(&mut self) {
         self.term.scroll_display(Scroll::Bottom);
     }
