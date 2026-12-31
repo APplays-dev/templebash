@@ -74,10 +74,23 @@ impl State {
         self.kind = None;
     }
 
-    fn takes(&self, ready: &Ready) -> bool {
+    fn takes(&self, ui: &Ui, settings: &Settings, ready: &Ready) -> bool {
         let of_kind = self.kind.is_none_or(|kind| ready.kinds.contains(&kind));
-        of_kind && art_filter::has_words(&ready.said, &self.find)
+        of_kind
+            && (self.find.is_empty()
+                || art_filter::has_words(&said(ui, settings, ready), &self.find))
     }
+}
+
+/// What the card of a box says, for the search: its name, note, kinds and the drawn box.
+fn said(ui: &Ui, settings: &Settings, ready: &Ready) -> String {
+    let canvas = screen::compose_now(ui, &ready.drawn, settings, DESIGN_COLUMNS);
+    let rows = canvas.rows().iter();
+    let rows = rows.map(|row| row.iter().map(|cell| cell.ch).collect::<String>());
+    let kinds = ready.kinds.iter().map(|kind| kind.label().to_owned());
+    let words = [ready.name, ready.note].map(String::from);
+    let said = words.into_iter().chain(kinds).chain(rows);
+    said.collect::<Vec<_>>().join("\n")
 }
 
 /// Said when a box is added to a template that holds the most pieces there are.
@@ -85,7 +98,10 @@ const FULL: &str =
     "This size of the template is full: it holds 14 pieces. Remove one on Layout to add a box.";
 
 pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut Vec<Request>) {
-    let found: Vec<&Ready> = all().iter().filter(|r| page.text_boxes.takes(r)).collect();
+    let found: Vec<&Ready> = all()
+        .iter()
+        .filter(|ready| page.text_boxes.takes(ui, settings, ready))
+        .collect();
     kit::group(ui, "Find a text box", |ui| {
         let state = &mut page.text_boxes;
         kit::row(ui, "Find", |ui| {

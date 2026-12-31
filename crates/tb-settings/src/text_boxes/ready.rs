@@ -17,8 +17,6 @@ pub(super) struct Ready {
     pub(super) note: &'static str,
     pub(super) kinds: &'static [Kind],
     pub(super) drawn: Template,
-    /// Everything the box says, for the search.
-    pub(super) said: String,
 }
 
 impl Ready {
@@ -55,18 +53,6 @@ fn plain(all: &[&str]) -> Vec<BoxLine> {
 }
 
 fn ready(name: &'static str, note: &'static str, kinds: &'static [Kind], text: TextBox) -> Ready {
-    // What the search finds: the words of the box, and the names of its live values.
-    let lines = text.lines.iter().flat_map(|line| {
-        let value = match &line.value {
-            LineValue::Text(text) => text.clone(),
-            LineValue::Field(field) => format!("{field:?}"),
-        };
-        [line.label.clone(), value]
-    });
-    let words = [name, note, text.title.as_str()].map(String::from);
-    let kinds_said = kinds.iter().map(|kind| kind.label().to_owned());
-    let said = words.into_iter().chain(kinds_said).chain(lines);
-    let said = said.collect::<Vec<_>>().join("\n");
     let piece = Piece {
         id: PieceId::new("ready"),
         visible: true,
@@ -90,7 +76,6 @@ fn ready(name: &'static str, note: &'static str, kinds: &'static [Kind], text: T
         note,
         kinds,
         drawn,
-        said,
     }
 }
 
