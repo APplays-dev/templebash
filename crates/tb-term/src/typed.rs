@@ -22,10 +22,36 @@ pub struct TypedLine {
 }
 
 impl View {
-    /// The typed line with what stands after the cursor, up to a right prompt: for a cursor that
-    /// was moved back into the line.
+    /// The typed line with what stands after the cursor, without a right prompt: for a cursor that
+    /// was moved back into the line. `None` also where a right prompt cannot be told from the
+    /// command, so that no cut off command is remembered.
     pub fn line_to_run(&self) -> Option<String> {
         let typed = self.typed_line()?;
+        let (rest, one_row) = self.after_cursor();
+        let mut rest = rest.trim_end();
+        let grid = self.term.grid();
+        let (columns, cursor) = (grid.columns(), grid.cursor.point);
+        let screen_row = cursor.line.0 + grid.display_offset() as i32;
+        // Only a command of one row has a right prompt beside it.
+        if one_row && i32::from(typed.start.row) == screen_row {
+            let reaches_the_edge = (columns - 2..columns).any(|col| {
+                let cell = &grid[cursor.line][Column(col)];
+                cell.c != ' ' || cell.flags.contains(Flags::WIDE_CHAR_SPACER)
+            });
+            let known = rest
+                .strip_suffix(self.right_prompt.as_str())
+                .filter(|before| !self.right_prompt.is_empty() && before.ends_with("  "));
+            match known {
+                Some(before) => rest = before.trim_end(),
+                None if reaches_the_edge && rest.contains("  ") => return None,
+                None => {}
+            }
+        }
+        Some(format!("{}{rest}", typed.text))
+    }
+
+    /// What stands from the cursor to the end of its wrapped line, and true when that is one row.
+    pub(crate) fn after_cursor(&self) -> (String, bool) {
         let grid = self.term.grid();
         let (columns, cursor) = (grid.columns(), grid.cursor.point);
         let spacer = Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER;
@@ -48,8 +74,7 @@ impl View {
             }
             (line, from) = (line + 1, 0);
         }
-        let rest = rest.split("  ").next().unwrap_or_default();
-        Some(format!("{}{}", typed.text, rest.trim_end()))
+        (rest, line == cursor.line)
     }
 
     /// `None` without a marked prompt, while a program runs, and when the line is not one line that

@@ -227,6 +227,9 @@ pub struct View {
     /// The program that was in front when bracketed paste was last turned on.
     paste_owner: Option<u32>,
     prompt: Prompt,
+    /// What stood after the cursor when input last went to an empty prompt: empty without a right
+    /// prompt.
+    right_prompt: String,
     /// The shell does not mark the start of a command, so Enter at a prompt stands for it.
     enter_runs: bool,
     shell: ShellKind,
@@ -284,6 +287,7 @@ impl View {
             osc_limit: OscLimit::default(),
             paste_owner: None,
             prompt: Prompt::default(),
+            right_prompt: String::new(),
             enter_runs,
             shell,
             facts: OnceCell::new(),
@@ -495,6 +499,10 @@ impl View {
             && let Some(opening) = &mut self.opening
         {
             opening.command_ran(false);
+        }
+        // Here nothing after the cursor can be part of the command.
+        if self.empty_prompt() {
+            self.right_prompt = self.after_cursor().0.trim().to_owned();
         }
         self.pty.write(bytes)?;
         self.prompt.sent();
