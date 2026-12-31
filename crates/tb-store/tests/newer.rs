@@ -10,6 +10,7 @@ use tb_core::builtin;
 use tb_core::change::Change;
 use tb_core::clock::ManualClock;
 use tb_core::id::ThemeId;
+use tb_core::template::{PieceKind, TextBox};
 use tb_store::{LoadProblem, Store};
 
 fn open(path: &Path) -> (Store, Option<LoadProblem>) {
@@ -63,7 +64,10 @@ fn what_only_a_newer_version_reads_is_skipped_and_kept() {
     fs::write(&path, file.to_string()).unwrap();
 
     let (mut store, problem) = open(&path);
-    assert!(problem.is_none(), "{problem:?}");
+    assert!(
+        matches!(problem, Some(LoadProblem::NotUsed { what: "theme", .. })),
+        "{problem:?}"
+    );
     let settings = store.snapshot();
     assert_eq!((settings.font_size, settings.own_themes.len()), (18, 1));
     assert_eq!(settings.theme, ThemeId::new("midnight"));
@@ -98,4 +102,52 @@ fn what_only_a_newer_version_reads_is_skipped_and_kept() {
         .apply(Change::SelectTheme(ThemeId::new("forest")))
         .unwrap();
     assert_eq!(read(&path)["theme"], "forest");
+}
+
+/// A settings file with one own start screen, in use, that shows `field`.
+fn with_field(path: &Path, field: &str) {
+    let (mut store, _) = open(path);
+    store.apply(Change::SetFontSize(18)).unwrap();
+    let mut file = read(path);
+    let mut template = serde_json::to_value(&builtin::templates()[0]).unwrap();
+    template["id"] = json!("specs");
+    template["name"] = json!("Specs");
+    let text = json!({"lines": [{"label": "Size", "value": {"field": field}}]});
+    let mut kind = serde_json::to_value(PieceKind::Text(TextBox::default())).unwrap();
+    kind["text"]["lines"] = text["lines"].clone();
+    let mut piece = template["pieces"][0].clone();
+    piece["kind"] = kind;
+    template["pieces"] = json!([piece]);
+    push(&mut file, "own_templates", &template);
+    file["template"] = json!("specs");
+    fs::write(path, file.to_string()).unwrap();
+}
+
+/// Bug: a start screen written by hand with `terminal_size` was left out (issue 208).
+#[test]
+fn a_field_name_may_have_an_underscore() {
+    for field in ["terminal_size", "theme_name", "color_dots", "terminalsize"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        with_field(&path, field);
+        let (store, problem) = open(&path);
+        assert!(problem.is_none(), "{field}: {problem:?}");
+        assert_eq!(store.snapshot().template.as_str(), "specs", "{field}");
+    }
+}
+
+/// Bug: the default start screen showed instead, and nothing said why (issue 208).
+#[test]
+fn a_start_screen_that_cannot_be_read_is_named_with_the_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    with_field(&path, "terminal_sise");
+    let (_, problem) = open(&path);
+    assert_eq!(
+        problem.map(|p| p.to_string()).as_deref(),
+        Some(
+            "the start screen \"Specs\" in the settings file is not used: \
+             unknown variant `terminal_sise`"
+        )
+    );
 }

@@ -60,11 +60,11 @@ pub(crate) fn load(path: &Path) -> Loaded {
         }
     };
     match parse(&bytes) {
-        Ok((state, kept)) => Loaded {
+        Ok((state, mut kept)) => Loaded {
             state,
+            problem: kept.problem.take(),
             kept,
             seen: Some(bytes),
-            problem: None,
             keep_off: None,
         },
         // Left where it is: the newer templebash still needs it.
