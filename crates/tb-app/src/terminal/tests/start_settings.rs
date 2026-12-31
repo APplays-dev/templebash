@@ -41,3 +41,41 @@ fn a_template_chosen_in_settings_shows_on_the_open_start_screen() {
     window.terminal.follow_start_screen(&chosen);
     assert_eq!(window.view_text(), seen);
 }
+
+// Bug: once a command has run, a chosen template does not show (BH-set-08), or drawing it loses or
+// repeats the output below.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_template_chosen_after_a_command_shows_above_its_output() {
+    let mut window = Window::open();
+    let mut bash = window.terminal.spawner.command.clone();
+    bash.program = "/bin/bash".into();
+    // No startup files of the user's.
+    bash.env = vec![("HOME".into(), "/nonexistent".into())];
+    bash.cwd = Some("/".into());
+    window.terminal.set_shell(bash);
+    window.act(Action::NewTab);
+    window.act(Action::SelectTab(1));
+    window.act(Action::CloseView);
+    window.terminal.resize(GridSize::new(112, 60));
+    window.terminal.show_start_screen(&settings("side-left"));
+    let ready = |w: &Window| {
+        w.view_text()
+            .lines()
+            .any(|r| r.trim_end().ends_with(['$', '#']))
+    };
+    window.wait("a prompt", ready);
+    window.run("echo ran-$((1+1))");
+    window.wait("the output", |w| {
+        w.view_text().contains("\nran-2") && ready(w)
+    });
+
+    window.terminal.follow_start_screen(&settings("sym-boxes"));
+    let seen = window.view_text();
+    let boxes = seen
+        .find("Software")
+        .unwrap_or_else(|| panic!("no boxes:\n{seen}"));
+    assert!(seen.find("\nran-2").is_some_and(|at| at > boxes), "{seen}");
+    assert_eq!(seen.matches("\nran-2").count(), 1, "{seen}");
+    assert_eq!(seen.matches("echo ran-").count(), 1, "{seen}");
+}
