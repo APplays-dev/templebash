@@ -10,4 +10,5 @@
 | guide.md | how to use templebash, for its users | | changing a feature or a setting |
 | shortcuts.md | every key, for its users | | changing a shortcut |
 | known-limits.md | what does not work yet, for its users | | fixing or finding a limit, before each release |
+| new-year-plan.md | the order of work from beta 3 to the New Year update | | choosing what to do next |
 | install.md | install, check, remove and build, for its users | | changing the packages or the build |
