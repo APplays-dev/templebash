@@ -1,6 +1,7 @@
 //! The start screen (BR-start-01): ordinary output in the first view of a new window, so that it
 //! scrolls away and can be selected. Splits and new tabs never call this.
 
+#[cfg(unix)]
 mod command;
 mod motion;
 mod readings;

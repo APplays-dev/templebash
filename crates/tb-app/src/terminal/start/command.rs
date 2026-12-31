@@ -1,11 +1,12 @@
 //! A value from a command of the user (BH-start-39): the first line it prints, as plain text, and
-//! when the command runs.
+//! when the command runs. Commands do not run on Windows yet.
 
 // Not on the start screen yet.
 #![allow(dead_code)]
 
 use std::collections::HashMap;
 use std::io::Read;
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::str::Chars;
 use std::sync::Arc;
@@ -13,6 +14,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+
+use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
 
 use crate::chrome::drawable;
 use crate::platform::home;
@@ -192,31 +195,14 @@ fn read(from: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
 }
 
 /// The system's plain shell with `text`, in a process group of its own.
-#[cfg(unix)]
 fn shell(text: &str) -> Command {
-    use std::os::unix::process::CommandExt;
-
     let mut command = Command::new("/bin/sh");
     command.args(["-c", text]).process_group(0);
     command
 }
 
-#[cfg(windows)]
-fn shell(text: &str) -> Command {
-    use std::os::windows::process::CommandExt;
-
-    let mut command = Command::new("cmd");
-    // As written: quoted by the rules of other programs, `cmd` would read it differently.
-    command.raw_arg(format!("/D /S /C \"{text}\""));
-    crate::platform::no_window(&mut command);
-    command
-}
-
 /// Whether the shell has ended. It is not waited for, which [`stop_all`] relies on.
-#[cfg(unix)]
 fn exited(child: &mut Child) -> bool {
-    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
-
     let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
     !matches!(
         waitid(WaitId::Pid(Pid::from_child(child)), options),
@@ -224,34 +210,10 @@ fn exited(child: &mut Child) -> bool {
     )
 }
 
-#[cfg(not(unix))]
-fn exited(child: &mut Child) -> bool {
-    !matches!(child.try_wait(), Ok(None))
-}
-
 /// Kills the group of the command, which [`shell`] made, and nothing else.
-#[cfg(unix)]
 fn stop_all(child: &mut Child) {
-    use rustix::process::{Pid, Signal, kill_process_group};
-
     // There is nothing to do about a group that has already ended.
     let _ = kill_process_group(Pid::from_child(child), Signal::KILL);
-}
-
-/// Kills the shell and the programs below it, while it still runs. A program that the shell started
-/// and did not wait for is not found once the shell has ended: that needs a job object.
-#[cfg(not(unix))]
-fn stop_all(child: &mut Child) {
-    if exited(child) {
-        return;
-    }
-    let mut kill = Command::new("taskkill");
-    kill.args(["/T", "/F", "/PID", &child.id().to_string()])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    let _ = crate::platform::no_window(&mut kill).status();
-    let _ = child.kill();
 }
 
 /// The first line of `output` without what is not text (BR-start-41). `None` when nothing is left.
