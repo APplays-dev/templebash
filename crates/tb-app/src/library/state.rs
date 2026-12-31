@@ -9,9 +9,10 @@ use tb_plugins::{
     AvailablePlugin, Catalog, Listing, Marketplace, MarketplaceAction, Marketplaces, McpAction,
     McpCheck, McpChecks, McpListing, McpScope, McpServer, McpTarget, NewMcpServer, NewMcpTarget,
     Plugin, PluginAction, PluginError, Tool, WebTransport, agent, holds, is_server_address,
-    is_server_name, shown_address, shown_source,
+    is_server_name, shown_address, shown_program, shown_source,
 };
 
+use super::command::{CommandLine, split_pasted, variables};
 use super::jobs::Permit;
 use super::json_step::Pasted;
 use super::skills::SkillTargets;
@@ -396,9 +397,10 @@ impl Form {
 
     /// Goes to the next pasted server. False when there is none.
     pub fn next_pasted(&mut self) -> bool {
-        let Some(server) = self.pasted.rest.pop_front() else {
+        let Some(mut server) = self.pasted.rest.pop_front() else {
             return false;
         };
+        split_pasted(&mut server.target);
         self.pasted.at += 1;
         self.added.clear();
         self.sent = false;
@@ -477,7 +479,12 @@ impl Form {
             }
             Step::Target => {
                 let target = self.target.0.trim();
-                if target.is_empty() || self.web && !is_server_address(target) {
+                let none = if self.web {
+                    !is_server_address(target)
+                } else {
+                    CommandLine::read(target).words.is_empty()
+                };
+                if none {
                     return Some(if self.web {
                         "The address starts with https:// or http:// and holds no spaces."
                     } else {
@@ -564,35 +571,16 @@ impl Form {
                 headers: pairs.collect(),
             }
         } else {
-            let mut words = split_command(&self.target.0).into_iter();
+            let line = CommandLine::read(&self.target.0);
+            let mut words = line.words.into_iter();
             NewMcpTarget::Command {
                 program: words.next().unwrap_or_default(),
                 args: words.collect(),
-                env: pairs.collect(),
+                env: variables(line.vars, pairs),
             }
         };
         new(target)
     }
-}
-
-/// A command line as words. Quotes keep spaces; a backslash is itself, as in Windows paths.
-fn split_command(line: &str) -> Vec<String> {
-    let mut words = Vec::new();
-    let mut word: Option<String> = None;
-    let mut quote = None;
-    for c in line.chars() {
-        match quote {
-            Some(q) if c == q => quote = None,
-            None if c == '"' || c == '\'' => {
-                quote = Some(c);
-                word.get_or_insert_default();
-            }
-            None if c.is_whitespace() => words.extend(word.take()),
-            _ => word.get_or_insert_default().push(c),
-        }
-    }
-    words.extend(word);
-    words
 }
 
 /// A change in words.
@@ -932,7 +920,7 @@ pub(super) fn target_line(target: &McpTarget) -> String {
 pub(super) fn new_target_line(target: &NewMcpTarget) -> String {
     match target {
         NewMcpTarget::Command { program, args, .. } => target_line(&McpTarget::Command {
-            program: program.clone(),
+            program: shown_program(program),
             argument_count: args.len(),
         }),
         NewMcpTarget::Web { address, .. } => shown_address(address),
