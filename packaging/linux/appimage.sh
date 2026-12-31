@@ -34,6 +34,7 @@ install -Dm644 packaging/icon/templebash.png "$dir/usr/share/icons/hicolor/256x2
 install -Dm644 packaging/icon/templebash.svg "$dir/usr/share/icons/hicolor/scalable/apps/templebash.svg"
 install -Dm644 LICENSE "$doc/copyright"
 cp -R "$licenses" "$doc/licenses"
+install -m644 packaging/licenses/appimage-runtime.txt "$doc/licenses/"
 
 # appimagetool is an AppImage itself, and the runner may have no FUSE.
 ARCH=x86_64 "$tool" --appimage-extract-and-run --no-appstream --runtime-file "$runtime" \
