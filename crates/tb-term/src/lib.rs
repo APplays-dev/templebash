@@ -519,11 +519,22 @@ impl View {
 
     pub fn send_mouse(&mut self, event: &MouseEvent) -> Result<MouseOutcome, TermError> {
         let grid = self.term.grid();
+        let last = grid.columns() as u16 - 1;
         let pos = CellPos::new(
-            event.pos.col.min(grid.columns() as u16 - 1),
+            event.pos.col.min(last),
             event.pos.row.min(grid.screen_lines() as u16 - 1),
         );
-        let event = MouseEvent { pos, ..*event };
+        // Past the right edge is the far side of the last cell, wherever the pointer is in its own.
+        let side = if event.pos.col > last {
+            CellSide::Right
+        } else {
+            event.side
+        };
+        let event = MouseEvent {
+            pos,
+            side,
+            ..*event
+        };
         // Shift keeps the mouse for templebash (BR-term-13).
         let program = self.term.mode().intersects(TermMode::MOUSE_MODE)
             && !event.mods.contains(Modifiers::SHIFT);
