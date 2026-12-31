@@ -1,5 +1,6 @@
 //! `claude mcp`, and the files where Claude Code keeps its servers.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -7,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::mcp::{Raw, Read, Saved, change, checked, listing, physical, read};
+use crate::mcp::{Raw, Read, Saved, change, checked, keys_of, listing, physical, read};
 use crate::process::{Call, run_with};
 use crate::{
     Cancel, Limits, McpAction, McpAdapter, McpCheck, McpChecks, McpListing, McpScope, McpState,
@@ -95,15 +96,38 @@ fn project_keys(folder: &Path) -> Vec<String> {
     keys
 }
 
+/// Every text under `value`, whatever it was meant to be.
+fn texts(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(text) => out.push(text.clone()),
+        Value::Number(number) => out.push(number.to_string()),
+        Value::Array(all) => all.iter().for_each(|v| texts(v, out)),
+        Value::Object(all) => all.values().for_each(|v| texts(v, out)),
+        Value::Null | Value::Bool(_) => {}
+    }
+}
+
+/// The keys of a server, also of one that cannot be listed.
+fn keys_in(server: &Value) -> Vec<String> {
+    let (mut args, mut values) = (Vec::new(), Vec::new());
+    texts(&server["args"], &mut args);
+    texts(&server["env"], &mut values);
+    texts(&server["headers"], &mut values);
+    let values: Vec<_> = values.into_iter().map(|v| (String::new(), v)).collect();
+    keys_of(&args, server["url"].as_str(), &values)
+}
+
 /// Adds the server, unless its name is already listed for this scope. `file` is the project's
-/// file it is in. `None` when it cannot be understood.
+/// file it is in. `None` when it cannot be understood. `hide` gets its keys either way.
 fn take(
     all: &mut Vec<Saved>,
+    hide: &mut Vec<String>,
     scope: McpScope,
     name: &str,
     server: Value,
     file: Option<&Path>,
 ) -> Option<()> {
+    hide.extend(keys_in(&server));
     if all
         .iter()
         .any(|s| s.server.scope == scope && s.server.name == name)
@@ -180,12 +204,17 @@ fn parse_checks(text: &str) -> McpChecks {
 
 impl ClaudeMcp {
     fn saved(&self) -> Read {
+        self.read_all(&mut Vec::new())
+    }
+
+    /// The listed servers. `hide` gets the keys of every entry read, listed or left out.
+    fn read_all(&self, hide: &mut Vec<String>) -> Read {
         let Some(mut file) = parse(&self.settings)? else {
             return Ok(None);
         };
         let mut all = Vec::new();
         for (name, server) in file.servers {
-            if take(&mut all, McpScope::User, &name, server, None).is_none() {
+            if take(&mut all, hide, McpScope::User, &name, server, None).is_none() {
                 return Ok(None);
             }
         }
@@ -195,7 +224,7 @@ impl ClaudeMcp {
                 let project = project.and_then(|p| serde_json::from_value::<Project>(p).ok());
                 for (name, server) in project.into_iter().flat_map(|p| p.servers) {
                     // One that cannot be understood is left out, and the others are listed.
-                    take(&mut all, McpScope::Local, &name, server, None);
+                    take(&mut all, hide, McpScope::Local, &name, server, None);
                 }
             }
             // Claude Code reads the `.mcp.json` of the folder and of each one above it, and the
@@ -207,7 +236,14 @@ impl ClaudeMcp {
                 };
                 for (name, server) in shared.servers {
                     // Left out like a local one, as Claude Code does.
-                    take(&mut all, McpScope::Project, &name, server, Some(&file));
+                    take(
+                        &mut all,
+                        hide,
+                        McpScope::Project,
+                        &name,
+                        server,
+                        Some(&file),
+                    );
                 }
             }
         }
@@ -249,10 +285,13 @@ impl McpAdapter for ClaudeMcp {
     }
 
     fn check(&self) -> Result<McpChecks, PluginError> {
-        checked(self.saved(), |keys| {
+        let mut hide = Vec::new();
+        let saved = self.read_all(&mut hide);
+        checked(saved, |keys| {
+            hide.extend_from_slice(keys);
             let call = Call {
                 folder: self.folder.as_deref(),
-                hide: keys,
+                hide: &hide,
                 private_output: true,
                 ..Call::default()
             };
@@ -270,8 +309,9 @@ impl McpAdapter for ClaudeMcp {
         if let McpAction::Add(new) = action {
             holds(agent(Tool::Claude), &new.target).map_err(PluginError::Failed)?;
         }
+        let hide = RefCell::new(Vec::new());
         change(
-            || self.saved(),
+            || self.read_all(&mut hide.borrow_mut()),
             &self.limits.cancel,
             action,
             |scope, file, keys| {
@@ -301,7 +341,7 @@ impl McpAdapter for ClaudeMcp {
                 let call = Call {
                     folder,
                     input,
-                    hide: keys,
+                    hide: &[keys, &hide.borrow()].concat(),
                     ..Call::default()
                 };
                 run_with(Tool::Claude, &self.program, &args, &self.limits, call).map(drop)

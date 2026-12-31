@@ -281,7 +281,11 @@ pub(crate) fn physical(folder: &Path) -> PathBuf {
 }
 
 /// Every text in a server that can be a key, whole and in the parts a tool might quote.
-fn keys_of(args: &[String], url: Option<&str>, values: &[(String, String)]) -> Vec<String> {
+pub(crate) fn keys_of(
+    args: &[String],
+    url: Option<&str>,
+    values: &[(String, String)],
+) -> Vec<String> {
     let mut keys = Vec::new();
     for text in args.iter().chain(values.iter().map(|(_, value)| value)) {
         keys.push(text.clone());
