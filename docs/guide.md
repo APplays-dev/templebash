@@ -116,7 +116,7 @@ To close a tab, click its close mark or middle-click it. To rename one, right-cl
 ## The `/` menu
 
 <p align="center">
-  <img src="images/commands.png" width="800" alt="The command menu open above the prompt, listing commands such as /new, /split right, /theme and /plugins with their shortcuts">
+  <img src="images/commands.png" width="800" alt="The command menu open below the prompt, listing commands such as /new, /split right, /theme and /plugins with their shortcuts">
 </p>
 
 The menu works in bash, zsh, Command Prompt and PowerShell. It never opens while a program such as `vim` runs, and a path such as `/usr/bin/ls` goes to your shell unchanged.
