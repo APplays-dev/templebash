@@ -9,8 +9,8 @@ use tb_core::change::{Change, ColorSlot, SizeEdit, TemplateEdit, ThemeEdit};
 use tb_core::id::{ArtId, TemplateId, ThemeId};
 use tb_core::layout;
 use tb_core::settings::{
-    MAX_BLUR, MAX_CURSOR_SPEED, MAX_FONT_SIZE, MAX_SCROLL_SPEED, MIN_CURSOR_SPEED, MIN_FONT_SIZE,
-    MIN_SCROLL_SPEED, Settings,
+    MAX_BLUR, MAX_CURSOR_SPEED, MAX_FONT_SIZE, MAX_NARROWEST_BOX, MAX_SCROLL_SPEED,
+    MIN_CURSOR_SPEED, MIN_FONT_SIZE, MIN_NARROWEST_BOX, MIN_SCROLL_SPEED, Settings,
 };
 use tb_core::template::{
     ArtSource, Layout, MAX_BOX_LINES, MAX_LAYOUT_WIDTH_PX, MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH,
@@ -81,6 +81,7 @@ impl State {
             clear_keeps_start_screen,
             hide_startup_output,
             scroll_speed,
+            narrowest_box,
             shortcuts,
             setup_done,
             own_themes,
@@ -88,7 +89,7 @@ impl State {
             own_art,
         } = &*to.settings;
         values!(version, theme, template, font_size, start_screen);
-        values!(start_motion, shell, setup_done, scroll_speed);
+        values!(start_motion, shell, setup_done, scroll_speed, narrowest_box);
         values!(clear_keeps_start_screen, hide_startup_output);
         s.cursor = merged(&was.cursor, cursor, &s.cursor);
         s.window = merged(&was.window, window, &s.window);
@@ -200,6 +201,8 @@ fn clamp_values(s: &mut Settings) {
     } else {
         1.0
     };
+    let narrowest = s.narrowest_box;
+    s.narrowest_box = narrowest.clamp(MIN_NARROWEST_BOX, MAX_NARROWEST_BOX);
     s.window.transparency = s.window.transparency.min(100);
     s.window.blur = s.window.blur.min(MAX_BLUR);
     for piece in s
@@ -407,6 +410,13 @@ pub(crate) fn apply(state: &mut State, change: &Change) -> Result<Applied, Store
         Change::SetClearKeepsStartScreen(on) => s.clear_keeps_start_screen = *on,
         Change::SetHideStartupOutput(on) => s.hide_startup_output = *on,
         Change::SetScrollSpeed(speed) => s.scroll_speed = *speed,
+        Change::SetNarrowestBox(columns) => s.narrowest_box = *columns,
+        Change::SetPictureFocus(id, focus) => {
+            let ids = picture(s, id)?;
+            for art in s.own_art.iter_mut().filter(|a| ids.contains(&a.id)) {
+                art.focus = *focus;
+            }
+        }
         Change::SetShortcut(action, chord) => {
             let at = s.shortcuts.iter().position(|k| k.action == *action);
             s.shortcuts.retain(|k| k.action != *action);
@@ -590,9 +600,9 @@ fn edit_template(
                     size.design_columns(),
                 )?,
                 Some(own) => {
-                    let start = own
-                        .clone()
-                        .unwrap_or_else(|| layout::settled(before, *size));
+                    let start = own.clone().unwrap_or_else(|| {
+                        layout::settled_narrowest(before, *size, s.narrowest_box)
+                    });
                     let mut next = start.clone();
                     let design = size.design_columns();
                     edit_size(&mut next.layout, &mut next.pieces, edit, design)?;
@@ -759,6 +769,8 @@ pub(crate) fn merge_key(change: &Change, applied: &Applied) -> Option<String> {
         Change::SetClearKeepsStartScreen(_) => "clear keeps start screen".into(),
         Change::SetHideStartupOutput(_) => "hide startup output".into(),
         Change::SetScrollSpeed(_) => "scroll speed".into(),
+        Change::SetNarrowestBox(_) => "narrowest text box".into(),
+        Change::SetPictureFocus(id, _) => format!("picture {id:?} best point"),
         Change::SetShortcut(action, _) => format!("shortcut {action:?}"),
         Change::AddTheme(_)
         | Change::ResetTheme(_)

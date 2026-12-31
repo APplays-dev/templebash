@@ -2,6 +2,8 @@
 //! scrolls away and can be selected. Splits and new tabs never call this.
 
 mod motion;
+#[cfg(test)]
+mod narrow_tests;
 mod readings;
 mod refresh;
 #[cfg(all(test, target_os = "linux"))]
@@ -41,6 +43,7 @@ pub(super) struct Look {
     template: Template,
     own_art: Vec<TextArt>,
     font_size: u16,
+    narrowest_box: u16,
     theme_art: Option<ArtId>,
     theme_name: Option<String>,
 }
@@ -55,6 +58,7 @@ impl Look {
             template: template.clone(),
             own_art: settings.own_art.clone(),
             font_size: settings.font_size,
+            narrowest_box: settings.narrowest_box,
             theme_art: theme.map(|t| t.art.clone()),
             theme_name: theme.map(|t| t.name.clone()),
         })
@@ -217,6 +221,7 @@ fn composer_within(
     });
     let own_art = settings.own_art.clone();
     let cell_width = f32::from(settings.font_size) * CELL_ADVANCE;
+    let narrowest = settings.narrowest_box;
     // The values of the last layout, which a redraw where it stands keeps the rows of.
     let mut laid = HashMap::new();
     move |Space { size, rows }| {
@@ -244,7 +249,7 @@ fn composer_within(
                 values: &now,
                 time_ms,
             };
-            start::compose_in_place(&screen, &laid)
+            start::compose_narrowest(&screen, &laid, narrowest)
         };
         let mut canvas = compose(template);
         // With the blank line under it, it would scroll away at the top.

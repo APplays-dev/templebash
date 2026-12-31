@@ -34,7 +34,7 @@ pub fn current(settings: &Settings) -> &Template {
 /// `template` as Settings edits its `size`. An automatic size is shown as the arrangement that its
 /// first edit gives it, so that nothing moves then. That arrangement is put in every field that
 /// drawing and editing read.
-pub fn sized(template: &Template, size: SizeClass) -> Template {
+pub fn sized(template: &Template, size: SizeClass, narrowest: u16) -> Template {
     let own = match size {
         SizeClass::Wide => return template.clone(),
         SizeClass::Medium => template.medium.as_ref(),
@@ -42,7 +42,7 @@ pub fn sized(template: &Template, size: SizeClass) -> Template {
     };
     let own = own
         .cloned()
-        .unwrap_or_else(|| layout::settled(template, size));
+        .unwrap_or_else(|| layout::settled_narrowest(template, size, narrowest));
     Template {
         id: template.id.clone(),
         name: template.name.clone(),
@@ -140,16 +140,18 @@ fn compose(template: &Template, settings: &Settings, columns: u16) -> Canvas {
 
 /// The start screen at `columns`, in a view tall enough that no art gives way.
 fn compose_at(template: &Template, settings: &Settings, columns: u16, time_ms: u64) -> Canvas {
-    start::compose(&Screen {
+    let values = sample_values();
+    let screen = Screen {
         template,
         columns,
         rows: u16::MAX,
         cell_width: cell_width(settings),
         theme_art: &themes::current(settings).art,
         own_art: &settings.own_art,
-        values: &sample_values(),
+        values: &values,
         time_ms,
-    })
+    };
+    start::compose_narrowest(&screen, &values, settings.narrowest_box)
 }
 
 /// The art the user made, then the pieces of the library, as the start screen looks them up.
@@ -171,8 +173,9 @@ pub fn art_of<'a>(settings: &'a Settings, source: &ArtSource) -> Option<&'a Text
     find_art(settings, id)
 }
 
-/// The room a piece takes when `width` columns are offered to it, as `compose` sizes it.
-fn size(piece: &Piece, settings: &Settings, width: u16) -> Option<GridSize> {
+/// The room a piece takes when `width` columns are offered to it, as `compose` sizes it. `may_crop`
+/// is [`start::may_crop`] of the piece in its template.
+fn size(piece: &Piece, settings: &Settings, width: u16, may_crop: bool) -> Option<GridSize> {
     // A frame is round the picture, so the picture gets what is left of the width.
     let width = piece.kind.inner(GridSize::new(width, 0)).cols;
     match &piece.kind {
@@ -182,8 +185,12 @@ fn size(piece: &Piece, settings: &Settings, width: u16) -> Option<GridSize> {
             source,
             ..
         } => {
-            art_of(settings, source)?;
-            let (size, crop) = start::fit(*size, *crop, width, u16::MAX)?;
+            let whole = art_of(settings, source)?;
+            let (size, crop) = if may_crop {
+                start::fit_readable(whole, &settings.own_art, *size, *crop, width, u16::MAX)?
+            } else {
+                start::fit(*size, *crop, width, u16::MAX)?
+            };
             Some(piece.kind.outer(crop.of(size.cells())))
         }
         PieceKind::Art { source, crop, .. } => {
@@ -194,9 +201,14 @@ fn size(piece: &Piece, settings: &Settings, width: u16) -> Option<GridSize> {
                 if part.cols <= width {
                     return Some(piece.kind.outer(part));
                 }
-                art = find_art(settings, art.fallback.as_ref()?)?;
+                let smaller = art.fallback.as_ref();
+                let Some(smaller) = smaller.and_then(|id| find_art(settings, id)) else {
+                    break;
+                };
+                art = smaller;
             }
-            None
+            let crop = start::cropped(art, whole.crop_in(*crop, art), width)?;
+            may_crop.then(|| piece.kind.outer(crop.of(art.cells())))
         }
         PieceKind::Text(_) => {
             // The box alone, in a window of just that width, is the block `compose` draws.
@@ -227,10 +239,16 @@ fn size(piece: &Piece, settings: &Settings, width: u16) -> Option<GridSize> {
 type Sizes = HashMap<(PieceId, u16), Option<GridSize>>;
 
 fn place(template: &Template, settings: &Settings, columns: u16, sizes: &mut Sizes) -> Vec<Placed> {
-    layout::place(template, columns, cell_width(settings), |piece, width| {
-        *sizes
-            .entry((piece.id.clone(), width))
-            .or_insert_with(|| size(piece, settings, width))
+    let narrowest = settings.narrowest_box;
+    let cell = cell_width(settings);
+    layout::place_narrowest(template, columns, cell, narrowest, |piece, width| {
+        *sizes.entry((piece.id.clone(), width)).or_insert_with(|| {
+            let may_crop = match &piece.kind {
+                PieceKind::Art { crop, .. } => start::may_crop(template, *crop),
+                PieceKind::Text(_) => false,
+            };
+            size(piece, settings, width, may_crop)
+        })
     })
 }
 

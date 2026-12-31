@@ -191,7 +191,7 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
     let size = page.layout.size();
     let view = settings
         .find_template(&settings.template)
-        .map(|t| screen::sized(t, size));
+        .map(|t| screen::sized(t, size, settings.narrowest_box));
     let template = view.as_ref();
     let used = template.and_then(art_source);
     let own = own_pictures(settings);
