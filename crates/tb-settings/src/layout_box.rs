@@ -100,7 +100,7 @@ fn lines(ui: &mut Ui, page: &mut SettingsUi, lines: &mut Vec<BoxLine>) {
             }
             let mut field = match &line.value {
                 LineValue::Field(field) => Some(*field),
-                LineValue::Text(_) => None,
+                LineValue::Text(_) | LineValue::Command(_) => None,
             };
             let before = field;
             kit::select(ui, &format!("Value of line {n}"), &mut field, &FIELDS);

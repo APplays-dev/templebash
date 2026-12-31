@@ -87,7 +87,7 @@ pub(super) fn fields(template: &Template) -> impl Iterator<Item = Field> {
         .flatten()
         .filter_map(|l| match l.value {
             LineValue::Field(field) => Some(field),
-            LineValue::Text(_) => None,
+            LineValue::Text(_) | LineValue::Command(_) => None,
         })
 }
 

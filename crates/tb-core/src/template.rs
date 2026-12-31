@@ -202,6 +202,9 @@ pub enum Field {
 pub enum LineValue {
     Field(Field),
     Text(String),
+    /// The first line of what a command of the user prints (BH-start-39). The text is what the
+    /// user allows: it runs only once exactly this has been allowed on this computer (BR-start-40).
+    Command(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -517,6 +520,26 @@ impl Template {
             medium: None,
             small: None,
         }
+    }
+
+    /// The commands that the boxes on screen ask to run, in any size, each once.
+    pub fn commands(&self) -> Vec<&str> {
+        let own = [&self.medium, &self.small];
+        let own = own.into_iter().flatten().flat_map(|own| &own.pieces);
+        let lines = self.pieces.iter().chain(own).filter_map(|p| match &p.kind {
+            PieceKind::Text(text) if p.visible => Some(&text.lines),
+            _ => None,
+        });
+        let mut commands = Vec::new();
+        for line in lines.flatten() {
+            if let LineValue::Command(command) = &line.value
+                && !command.trim().is_empty()
+                && !commands.contains(&command.as_str())
+            {
+                commands.push(command.as_str());
+            }
+        }
+        commands
     }
 
     pub fn at(&self, size: SizeClass) -> Arranged<'_> {
