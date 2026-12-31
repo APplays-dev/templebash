@@ -113,7 +113,7 @@ On Linux and macOS, a line can show the first line of what a command of yours pr
 1. In **Layout**, select the text box, set the line to **Command** and type the command.
 2. Open **Settings**, **Commands**, read the command and press **Allow**. Until then the line says that the command is not allowed.
 
-The command runs in your home folder, at most once every 30 seconds in each view, and only while the start screen is in view. After two seconds it is stopped and the line is left out. **Take back** ends the permission.
+The command runs in your home folder, at most once every 30 seconds in each view, and only while the start screen is in view. After two seconds it is stopped and shows no value. Its line goes away the next time the start screen is arranged, such as when you resize the window. **Take back** ends the permission.
 
 You allow the exact text, so a changed command has to be allowed again. The permission stays on this computer: a template that you import can ask to run a command, but cannot allow it.
 
