@@ -43,6 +43,8 @@ chmod +x templebash-1.0.0-beta.2-x86_64.AppImage
 
 It uses FUSE, through the `fusermount` or `fusermount3` command. If it reports that it cannot mount, install your system's FUSE package, or add `--appimage-extract-and-run` to the second command. To remove it, delete the file.
 
+The licence notices of the runtime in the AppImage are inside it, at `usr/share/doc/templebash/licenses/appimage-runtime.txt`.
+
 ## Windows
 
 1. For Linux commands, install [Git for Windows](https://git-scm.com/download/win) first.
