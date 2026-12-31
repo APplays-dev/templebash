@@ -621,7 +621,8 @@ fn panorama() -> Template {
     )
 }
 
-/// Two columns: the base over three boxes, and a column of readings at its side.
+/// Two columns: the base, with a truck driving past it, over three boxes, and a column of readings at
+/// its side.
 fn control_room() -> Template {
     let machine = || {
         vec![
@@ -653,7 +654,7 @@ fn control_room() -> Template {
         "control-room",
         "Control room",
         vec![
-            trimmed(picture("art", "mars-base", (0, 0), (68, 22)), sides),
+            trimmed(picture("art", "mars-base-truck", (0, 0), (68, 22)), sides),
             tile("system", "System", (70, 0), 42, 7, machine()),
             tile("load", "Load", (70, 8), 42, 7, gauges()),
             tile("chips", "Chips", (70, 16), 42, 6, chips()),
@@ -661,14 +662,21 @@ fn control_room() -> Template {
             tile("today", "Today", (28, 23), 40, 5, today_lines()),
             tile("session", "Session", (70, 23), 42, 5, session()),
         ],
+        // The truck is wider than half the window, so the boxes go under it, and only as many as
+        // leave it on a window of 36 rows.
         placed(vec![
-            picture("art", "mars-planet", (0, 0), ART),
-            tile("system", "System", (36, 0), 40, 7, machine()),
-            tile("load", "Load", (36, 7), 40, 7, gauges()),
-            tile("chips", "Chips", (0, 15), 76, 4, chips()),
-            tile("today", "Today", (0, 20), 53, 5, today_lines()),
-            tile("session", "Session", (55, 20), 21, 5, session()),
-            tile("commands", "Commands", (0, 26), 76, 6, commands(4)),
+            trimmed(
+                picture("art", "mars-base-truck-large", (0, 0), (64, 19)),
+                Crop {
+                    top: 1,
+                    ..Crop::default()
+                },
+            ),
+            tile("system", "System", (0, 19), 37, 7, machine()),
+            tile("load", "Load", (39, 19), 37, 7, gauges()),
+            tile("chips", "Chips", (0, 26), 76, 4, chips()),
+            tile("today", "Today", (0, 30), 53, 4, day_lines()),
+            tile("colours", "Colours", (55, 30), 21, 4, colour_lines()),
         ]),
         under_small(
             "mars-planet",
