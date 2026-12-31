@@ -3,7 +3,7 @@
 use egui::Ui;
 use tb_core::settings::Settings;
 use tb_core::start;
-use tb_core::template::{ArtSize, ArtSource, LineStyle, PieceKind, Template};
+use tb_core::template::{ArtFrame, ArtSize, ArtSource, LineStyle, PieceKind, Template};
 
 use crate::kit::{self, Typing};
 use crate::{art_filter, layout_screen as screen, themes};
@@ -70,8 +70,13 @@ impl Facts {
         for piece in template.pieces.iter().filter(|piece| piece.visible) {
             match &piece.kind {
                 PieceKind::Art {
-                    source, crop, size, ..
+                    source,
+                    crop,
+                    size,
+                    frame,
+                    ..
                 } => {
+                    boxes += usize::from(frame.as_ref().is_some_and(ArtFrame::is_drawn));
                     let id = match source {
                         ArtSource::Theme => theme_art,
                         ArtSource::Piece(id) => id,
@@ -220,7 +225,7 @@ fn styles(widest: u16, boxes: usize) -> Vec<Style> {
 mod tests {
     use tb_core::art::library;
     use tb_core::id::{ArtId, PieceId, TemplateId};
-    use tb_core::template::{Layout, Piece, TextBox};
+    use tb_core::template::{ArtFrame, Layout, Piece, TextBox};
 
     use super::*;
 
@@ -378,5 +383,23 @@ mod tests {
         assert!(!takes(Motion::Still, &found(true)));
         assert!(takes(Motion::Still, &found(false)));
         assert!(!takes(Motion::Moving, &found(false)));
+    }
+
+    /// Bug: a picture with a border round it is called minimal, or a border of no line is
+    /// counted.
+    #[test]
+    fn a_framed_picture_counts_as_a_bordered_box() {
+        let framed = |border| {
+            let mut kind = picture(ArtSource::Theme, Some(40));
+            if let PieceKind::Art { frame, .. } = &mut kind {
+                *frame = Some(ArtFrame {
+                    border,
+                    ..ArtFrame::default()
+                });
+            }
+            of(vec![piece(0, kind)])
+        };
+        assert_eq!(framed(LineStyle::Thin), "Cards · Still");
+        assert_eq!(framed(LineStyle::None), "Minimal · Still");
     }
 }
