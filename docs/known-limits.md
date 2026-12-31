@@ -36,3 +36,4 @@
 - If your right prompt changes while you type, a command that you run with the cursor moved back into it may not be remembered for suggestions.
 - On Windows, Ctrl+Alt with a letter of another alphabet, such as Russian, does not work as a shortcut.
 - If you point a link on your `PATH` at another folder that has the same change time, suggestions keep the old folder's programs until you restart templebash.
+- With templebash running twice, undoing a change to one of your own templates or themes puts back all of it, also what the other copy changed in it.
