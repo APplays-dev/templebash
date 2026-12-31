@@ -11,6 +11,7 @@ mod library;
 mod menu_window;
 mod platform;
 mod report;
+mod scroll;
 mod settings_window;
 mod setup;
 mod suggest_list;

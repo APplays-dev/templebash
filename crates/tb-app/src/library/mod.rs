@@ -173,6 +173,8 @@ pub struct Library {
     page_rows: usize,
     /// The highlighted row is scrolled out of sight.
     hidden: bool,
+    /// The rows that the list had when last drawn, and its lines, when those are more.
+    long: Option<(std::ops::Range<u16>, usize)>,
 }
 
 impl Library {
@@ -214,6 +216,7 @@ impl Library {
             size: GridSize::default(),
             page_rows: 1,
             hidden: false,
+            long: None,
         };
         library.restart_form(start);
         // Nothing asks about an agent this screen can do nothing for, so note here that it is
@@ -226,6 +229,20 @@ impl Library {
         }
         library.refresh();
         library
+    }
+
+    /// For a scrollbar: the rows of the list as last drawn, its lines, and the first one shown.
+    /// `None` when all of it is in sight.
+    pub fn scrolled(&self) -> Option<(std::ops::Range<u16>, usize, usize)> {
+        let (rows, lines) = self.long.clone()?;
+        Some((rows, lines, self.cursor().scroll))
+    }
+
+    /// Shows the list from the line `first`, as the wheel does.
+    pub fn scroll_to_line(&mut self, first: usize) {
+        let cursor = self.cursor_mut();
+        cursor.scroll = first;
+        cursor.free = true;
     }
 
     /// Makes this screen take turns with all who hold `changes`.

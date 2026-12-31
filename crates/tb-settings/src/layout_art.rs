@@ -11,6 +11,7 @@ use tb_core::template::{
 
 use crate::art_filter::Filter;
 use crate::kit::{self, Typing, color};
+use crate::scrollbar;
 use crate::{SettingsUi, layout_screen as screen, themes, window};
 
 /// The frame of a picture: its border, its title and their colours. A border of none takes the
@@ -175,33 +176,33 @@ pub fn art_picker(
     // A third of the window, from six rows to twelve. The minimum is set too: inside the page's
     // own scroll area the list otherwise keeps only egui's least height, two and a half rows.
     let height = (ui.ctx().content_rect().height() / 3.0).clamp(160.0, 320.0);
-    egui::ScrollArea::vertical()
+    let area = egui::ScrollArea::vertical()
         .id_salt("art list")
         .min_scrolled_height(height)
-        .max_height(height)
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            let mut entry = |ui: &mut Ui, value: ArtSource, label: String| {
-                let chosen = &value == source;
-                let response = ui.selectable_label(chosen, label);
-                kit::ring(ui, &response);
-                if response.clicked() && !chosen {
-                    picked = Some(value);
-                }
-            };
-            entry(ui, ArtSource::Theme, "Follow the theme".into());
-            for art in found {
-                let label = format!(
-                    "{} ({}, {}×{}{})",
-                    art.name,
-                    size_name(art.size),
-                    art.columns,
-                    art.rows,
-                    if art.moves() { ", moving" } else { "" }
-                );
-                entry(ui, ArtSource::Piece(art.id.clone()), label);
+        .max_height(height);
+    scrollbar::show(ui, area, |ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        let mut entry = |ui: &mut Ui, value: ArtSource, label: String| {
+            let chosen = &value == source;
+            let response = ui.selectable_label(chosen, label);
+            kit::ring(ui, &response);
+            if response.clicked() && !chosen {
+                picked = Some(value);
             }
-        });
+        };
+        entry(ui, ArtSource::Theme, "Follow the theme".into());
+        for art in found {
+            let label = format!(
+                "{} ({}, {}×{}{})",
+                art.name,
+                size_name(art.size),
+                art.columns,
+                art.rows,
+                if art.moves() { ", moving" } else { "" }
+            );
+            entry(ui, ArtSource::Piece(art.id.clone()), label);
+        }
+    });
     if let Some(art) = screen::art_of(settings, source) {
         drawing(ui, settings, art);
     }

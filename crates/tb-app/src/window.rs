@@ -19,13 +19,12 @@ use winit::window::{CursorIcon, WindowAttributes, WindowId};
 use crate::keys;
 use crate::menu_window::MenuWindow;
 use crate::report;
+use crate::scroll;
 use crate::settings_window::SettingsWindow;
 use crate::terminal::{Effect, Spawner, Terminal};
 
 /// Presses closer together than this on one cell count as a double or triple click.
 const MULTI_CLICK: Duration = Duration::from_millis(400);
-/// Lines per notch of a mouse wheel.
-const WHEEL_LINES: f32 = 3.0;
 /// A finger held this long opens the menu (BH-term-11).
 const LONG_PRESS: Duration = Duration::from_millis(500);
 /// How often an open question about a plugin command looks whether that still runs.
@@ -39,8 +38,8 @@ struct Pointer {
     cell: CellPos,
     held: Option<MouseButton>,
     last_press: Option<(Instant, CellPos, MouseButton, u8)>,
-    /// Wheel movement not yet worth a line.
-    wheel: f32,
+    wheel: scroll::Wheel,
+    bars: scroll::Scrollbars,
     /// The finger that may be a long press: its number, when it counts, where it went down.
     finger: Option<(u64, Instant, PhysicalPosition<f64>)>,
 }
@@ -171,7 +170,13 @@ impl Window {
             Arc::new(SystemClock::default()),
         )
         .map_err(|e| e.to_string())?;
-        let mut terminal = Terminal::new(spawner, renderer.grid_size(), settings.shortcuts.clone());
+        let cells = scroll::cells(
+            renderer.grid_size(),
+            pixels(window.inner_size()),
+            renderer.cell_metrics(),
+            window.scale_factor(),
+        );
+        let mut terminal = Terminal::new(spawner, cells, settings.shortcuts.clone());
         terminal.set_pane_style(settings.panes);
         terminal.set_theme(settings.theme.clone());
         terminal.set_start_motion(start_motion(settings, reduced_motion));
@@ -387,7 +392,12 @@ impl Window {
     /// Fits the shells to a window of `size`. A minimised window has none; they keep theirs.
     fn resize_shells(&mut self, size: PhysicalSize<u32>) {
         if size.width > 0 && size.height > 0 {
-            self.terminal.resize(self.renderer.grid_size());
+            self.terminal.resize(scroll::cells(
+                self.renderer.grid_size(),
+                pixels(size),
+                self.renderer.cell_metrics(),
+                self.window.scale_factor(),
+            ));
         }
     }
 
@@ -423,23 +433,61 @@ impl Window {
         self.mouse(MouseKind::Press(button), clicks)
     }
 
-    fn wheel(&mut self, delta: MouseScrollDelta) -> Vec<Effect> {
-        self.pointer.wheel += match delta {
-            MouseScrollDelta::LineDelta(_, y) => y * WHEEL_LINES,
-            MouseScrollDelta::PixelDelta(moved) => {
-                moved.y as f32 / self.renderer.cell_metrics().height as f32
-            }
+    /// The left button on a scrollbar, and the end of a drag of one. Nothing of it reaches the
+    /// view: no text is selected and no program hears of it. True when the event was the bar's.
+    fn bar_button(&mut self, state: ElementState, button: MouseButton) -> bool {
+        if button != MouseButton::Left {
+            return false;
+        }
+        let taken = match state {
+            ElementState::Released => self.pointer.bars.release(),
+            ElementState::Pressed if self.terminal.menu.is_open() => false,
+            ElementState::Pressed => match self.pointer.bars.press(self.pointer.position) {
+                Some(to) => {
+                    if let Some((view, first)) = to {
+                        self.terminal.scroll_view_to(view, first);
+                    }
+                    true
+                }
+                None => false,
+            },
         };
-        let whole = self.pointer.wheel.trunc();
-        self.pointer.wheel -= whole;
-        if whole == 0.0 {
+        if taken {
+            self.request_redraw();
+        }
+        taken
+    }
+
+    fn wheel(&mut self, delta: MouseScrollDelta) -> Vec<Effect> {
+        // A program that takes the mouse gets its events at the usual pace.
+        let takes = self
+            .terminal
+            .program_takes_wheel(self.pointer.cell, self.modifiers);
+        let speed = if takes {
+            1.0
+        } else {
+            self.settings.scroll_speed()
+        };
+        let high = self.renderer.cell_metrics().height;
+        let lines = self.pointer.wheel.lines(delta, high, speed);
+        if lines == 0 {
             return Vec::new();
         }
-        let lines = whole as i32;
         self.mouse(MouseKind::Scroll { lines }, 1)
     }
 
+    /// Settings and the menu scroll by the wheel at the chosen speed; a view counts its own.
+    fn paced(&self, mut event: WindowEvent) -> WindowEvent {
+        if let WindowEvent::MouseWheel { delta, .. } = &mut event
+            && (self.settings.is_open() || self.terminal.menu.is_open())
+        {
+            *delta = scroll::paced(*delta, self.settings.scroll_speed());
+        }
+        event
+    }
+
     pub fn event(&mut self, event: WindowEvent) -> Vec<Effect> {
+        let event = self.paced(event);
         let held = self.pointer.held.is_some();
         if self
             .settings
@@ -469,6 +517,7 @@ impl Window {
                 self.focused = focused;
                 if !focused {
                     self.terminal.close_menu();
+                    self.pointer.bars.release();
                 }
                 self.request_redraw();
             }
@@ -493,6 +542,13 @@ impl Window {
                 if self.settings.is_open() {
                     return Vec::new();
                 }
+                if self.pointer.bars.holding() {
+                    if let Some((view, first)) = self.pointer.bars.drag(position) {
+                        self.terminal.scroll_view_to(view, first);
+                        self.request_redraw();
+                    }
+                    return Vec::new();
+                }
                 let over_menu = self.terminal.menu.is_open();
                 if over_menu {
                     self.menu
@@ -503,7 +559,7 @@ impl Window {
                 let effects = self.mouse(MouseKind::Move { held }, 1);
                 self.window
                     .set_cursor(match self.terminal.divider_at(self.pointer.cell) {
-                        _ if over_menu => CursorIcon::Default,
+                        _ if over_menu || self.pointer.bars.over(position) => CursorIcon::Default,
                         Some(SplitDirection::Right) => CursorIcon::ColResize,
                         Some(SplitDirection::Down) => CursorIcon::RowResize,
                         None => CursorIcon::Text,
@@ -517,6 +573,9 @@ impl Window {
                     winit::event::MouseButton::Right => MouseButton::Right,
                     _ => return Vec::new(),
                 };
+                if self.bar_button(state, button) {
+                    return Vec::new();
+                }
                 if self.terminal.menu.is_open() {
                     let at = self.point(self.pointer.position);
                     let pressed = state == ElementState::Pressed;
@@ -598,6 +657,14 @@ impl Window {
             size: self.renderer.grid_size(),
             layers: &layers,
         };
+        let bars = self.pointer.bars.show(
+            &self.terminal.scrolled(&panes),
+            self.renderer.cell_metrics(),
+            pixels(size),
+            self.window.scale_factor(),
+        );
+        self.renderer
+            .set_scrollbars(bars, self.terminal.base_panes());
         let mut egui_again = None;
         let settings = self.settings.frame(&self.window, &mut egui_again);
         let menu = self.terminal.menu.is_open();

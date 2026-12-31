@@ -206,6 +206,8 @@ impl Terminal {
         };
         let typed_here = self.ask.is_none() && !self.menu.is_open() && self.renaming.is_none();
         let mut panes = self.view_panes(focused && typed_here);
+        // What follows is over the views and their borders.
+        self.base_panes.set(panes.len());
         let suggested = self.overlay_suggestions(&mut panes);
         if self.top() == 1 {
             let active = self.tabs.active_index();

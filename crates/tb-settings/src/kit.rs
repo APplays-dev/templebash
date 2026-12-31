@@ -6,6 +6,8 @@ use egui::{
 };
 use tb_core::color::Rgb;
 
+use crate::scrollbar;
+
 pub const BG: Color32 = Color32::from_rgb(0x16, 0x16, 0x16);
 pub const TEXT: Color32 = Color32::from_rgb(0xe4, 0xe4, 0xe4);
 pub const DIM: Color32 = Color32::from_rgb(0xa6, 0xa6, 0xa6);
@@ -70,6 +72,7 @@ pub fn apply_style(ctx: &egui::Context) {
         style.spacing.button_padding = vec2(10.0, 4.0);
         style.spacing.interact_size.y = 24.0;
         style.spacing.slider_width = 130.0;
+        style.spacing.scroll = scrollbar::shape();
 
         let visuals = &mut style.visuals;
         visuals.override_text_color = None;
@@ -116,14 +119,14 @@ fn gained() -> egui::Id {
 /// inside it, so that the keyboard would be left out of view: it is asked again outside.
 pub fn sideways(ui: &mut Ui, salt: &str, contents: impl FnOnce(&mut Ui)) {
     ui.data_mut(|d| d.remove_temp::<Option<Rect>>(gained()));
-    egui::ScrollArea::horizontal()
-        .id_salt(salt)
-        .show(ui, contents);
+    scrollbar::show(ui, egui::ScrollArea::horizontal().id_salt(salt), contents);
     let taken = ui.data_mut(|d| d.remove_temp::<Option<Rect>>(gained()));
     // Not for the pointer: the page must not move under it.
     let pointer = ui.input(|i| i.pointer.any_down() || i.pointer.any_released());
     if let Some(rect) = taken.flatten().filter(|_| !pointer) {
-        ui.scroll_to_rect(rect, None);
+        // Clear of the bar of the sideways part, which stands at the foot of what is in sight.
+        let bar = scrollbar::shape().allocated_width();
+        ui.scroll_to_rect(rect.expand2(vec2(0.0, bar)), None);
     }
 }
 
@@ -195,10 +198,13 @@ pub fn choice(ui: &mut Ui, picked: bool, label: &str) -> Response {
 /// A drop-down list of named values.
 pub fn select<T: Copy + PartialEq>(ui: &mut Ui, name: &str, value: &mut T, all: &[(T, &str)]) {
     let shown = all.iter().find(|(v, _)| v == value).map_or("", |(_, n)| n);
+    let usual = ui.visuals().clone();
     let list = egui::ComboBox::from_id_salt(name)
         .selected_text(shown)
         .width(120.0)
+        .popup_style(scrollbar::popup(ui.ctx()))
         .show_ui(ui, |ui| {
+            *ui.visuals_mut() = usual;
             for (each, label) in all {
                 let response = ui.selectable_value(value, *each, *label);
                 ring(ui, &response);

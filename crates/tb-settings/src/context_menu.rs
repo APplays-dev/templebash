@@ -8,8 +8,9 @@ use tb_core::action::{Action, KeyChord, Shortcut};
 use tb_core::builtin;
 use tb_core::id::ThemeId;
 use tb_core::input::{Key, KeyEvent};
-use tb_core::theme::Theme;
+use tb_core::theme::{Theme, ThemeColors};
 
+use crate::scrollbar;
 use crate::shortcuts;
 
 const BG: Color32 = Color32::from_rgb(0x17, 0x17, 0x17);
@@ -92,6 +93,8 @@ pub struct ContextMenu {
     themes: Option<usize>,
     /// The user's themes, listed after the built-in ones.
     own_themes: Vec<(ThemeId, String)>,
+    /// Their colours, for the menu's scrollbar.
+    own_colors: Vec<(ThemeId, ThemeColors)>,
     chosen_theme: Option<ThemeId>,
     chosen_tab: Option<TabChoice>,
     /// Where the menu and the list of themes were last drawn.
@@ -106,6 +109,7 @@ impl ContextMenu {
             has_selection,
             offer: std::mem::take(&mut self.offer),
             own_themes: std::mem::take(&mut self.own_themes),
+            own_colors: std::mem::take(&mut self.own_colors),
             ..Self::default()
         };
     }
@@ -119,6 +123,7 @@ impl ContextMenu {
     pub fn set_own_themes(&mut self, themes: &[Theme]) {
         let named = |t: &Theme| (t.id.clone(), t.name.clone());
         self.own_themes = themes.iter().map(named).collect();
+        self.own_colors = themes.iter().map(|t| (t.id.clone(), t.colors)).collect();
     }
 
     /// The list under "Theme", top to bottom.
@@ -300,9 +305,19 @@ impl ContextMenu {
     }
 
     /// Draws the menu inside the window. Returns what was chosen with the pointer, once.
+    /// Of the theme in use.
+    fn colors(&self) -> ThemeColors {
+        let used = self.offer.theme.as_ref();
+        let built_in = tb_core::builtin::themes().iter().map(|t| (&t.id, t.colors));
+        let own = self.own_colors.iter().map(|(id, colors)| (id, *colors));
+        let found = built_in.chain(own).find(|(id, _)| Some(*id) == used);
+        found.map_or_else(|| tb_core::builtin::default_theme().colors, |(_, c)| c)
+    }
+
     pub fn show(&mut self, ui: &mut Ui) -> Option<Action> {
         let at = self.at?;
         let context = ui.ctx().clone();
+        scrollbar::set_theme(&context, self.colors());
         let room = context.content_rect().shrink(MARGIN);
         let groups = self.items();
         let count: usize = groups.iter().map(Vec::len).sum();
@@ -421,13 +436,14 @@ fn panel(
                 let inner = size - Vec2::splat(EDGES);
                 ui.set_width(inner.x);
                 // A small window scrolls the menu.
-                ScrollArea::vertical()
+                let area = ScrollArea::vertical()
                     .max_height(inner.y)
-                    .min_scrolled_height(inner.y)
-                    .show(ui, |ui| {
-                        ui.set_width(inner.x);
-                        rows(ui);
-                    });
+                    .min_scrolled_height(inner.y);
+                scrollbar::show(ui, area, |ui| {
+                    // Beside the bar, when there is one.
+                    ui.set_width(ui.available_width().min(inner.x));
+                    rows(ui);
+                });
             });
         });
     shown.response.rect

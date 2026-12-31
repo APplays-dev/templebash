@@ -7,6 +7,7 @@ mod layout_art;
 mod layout_box;
 mod layout_canvas;
 mod layout_screen;
+mod scrollbar;
 mod setup;
 mod shortcuts;
 mod suggestions;
@@ -228,6 +229,7 @@ impl SettingsUi {
     ) -> Vec<Request> {
         let mut out = Vec::new();
         self.allow_motion(ui.ctx(), settings);
+        scrollbar::set_theme(ui.ctx(), themes::current(settings).colors);
         if self.setup.is_some() {
             return self.show_setup(ui, settings);
         }
@@ -344,30 +346,30 @@ impl SettingsUi {
 
         let mut content = ui.new_child(UiBuilder::new().max_rect(main));
         content.set_clip_rect(main.intersect(ui.clip_rect()));
-        egui::ScrollArea::vertical()
+        let area = egui::ScrollArea::vertical()
             .id_salt(("settings section", self.section as u8))
-            .auto_shrink(false)
-            .show(&mut content, |ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
-                if narrow && short {
-                    self.section_row(ui);
-                }
-                let side = if narrow { 8 } else { 16 };
-                egui::Frame::new()
-                    .inner_margin(egui::Margin {
-                        left: side,
-                        right: side + 6,
-                        top: 8,
-                        bottom: 24,
-                    })
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        let section = SECTIONS.iter().find(|(s, ..)| *s == self.section);
-                        if let Some((_, _, show)) = section {
-                            show(ui, self, settings, out);
-                        }
-                    });
-            });
+            .auto_shrink(false);
+        scrollbar::show(&mut content, area, |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            if narrow && short {
+                self.section_row(ui);
+            }
+            let side = if narrow { 8 } else { 16 };
+            egui::Frame::new()
+                .inner_margin(egui::Margin {
+                    left: side,
+                    right: side + 6,
+                    top: 8,
+                    bottom: 24,
+                })
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    let section = SECTIONS.iter().find(|(s, ..)| *s == self.section);
+                    if let Some((_, _, show)) = section {
+                        show(ui, self, settings, out);
+                    }
+                });
+        });
 
         if footer > 0.0 {
             let foot = Rect::from_min_max(Pos2::new(whole.left(), body.bottom()), whole.max);
