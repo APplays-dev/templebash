@@ -45,9 +45,7 @@ impl Terminal {
             &mut self.start_values,
             &self.start_motion.time,
         ));
-        self.start_motion.follow(settings);
-        self.start_theme = settings.find_theme(&settings.theme).cloned();
-        self.dirty = true;
+        self.drawn_from(settings);
     }
 
     /// Shows what a change of the settings does to the start screen that is open.
@@ -107,10 +105,15 @@ impl Terminal {
                 &mut self.start_values,
                 &self.start_motion.time,
             ));
-            self.start_motion.follow(settings);
-            self.start_theme = settings.find_theme(&settings.theme).cloned();
-            self.dirty = true;
+            self.drawn_from(settings);
         }
+    }
+
+    /// Notes what the start screen on show was composed from.
+    fn drawn_from(&mut self, settings: &Settings) {
+        self.start_motion.follow(settings);
+        self.start_theme = settings.find_theme(&settings.theme).cloned();
+        self.dirty = true;
     }
 }
 
