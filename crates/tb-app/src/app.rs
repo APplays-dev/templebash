@@ -1,6 +1,7 @@
 //! The event loop: the windows, and the settings and clipboard they share.
 
 use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
@@ -36,6 +37,14 @@ enum Wake {
     ShellPath,
 }
 
+/// Where the first view starts, in a window started from the folder `from`: there. `None`, which
+/// is the home folder, for `/`, where the Dock and Finder start a program, and for the folder of
+/// templebash itself, where a Windows shortcut starts it.
+fn start_folder(from: Option<PathBuf>, program: Option<&Path>) -> Option<PathBuf> {
+    let own = program.and_then(Path::parent);
+    from.filter(|folder| folder.parent().is_some() && own != Some(folder))
+}
+
 struct App {
     store: Store,
     /// Why the settings could not be loaded; shown in the first window.
@@ -55,6 +64,8 @@ struct App {
     first_start: bool,
     /// The shell's `PATH` is still asked for: what looks for programs waits.
     looking: bool,
+    /// Where the first view starts, until it has.
+    start_folder: Option<PathBuf>,
     failed: bool,
 }
 
@@ -62,8 +73,13 @@ impl App {
     fn open_window(&mut self, event_loop: &ActiveEventLoop) {
         let settings = self.store.snapshot();
         let proxy = self.proxy.clone();
+        let shell = platform::shell(&settings.shell);
+        let first = ShellCommand {
+            cwd: self.start_folder.take(),
+            ..shell.clone()
+        };
         let spawner = Spawner {
-            command: platform::shell(&settings.shell),
+            command: first,
             ids: Arc::clone(&self.ids),
             // Fails only while the program ends.
             wake: Arc::new(move |id| drop(proxy.send_event(Wake::View(id)))),
@@ -71,6 +87,8 @@ impl App {
         };
         match Window::open(event_loop, spawner, &settings, self.reduced_motion) {
             Ok(mut window) => {
+                // New tabs, splits and windows keep their own rule.
+                window.terminal.set_shell(shell);
                 let history = History {
                     can_undo: self.store.can_undo(),
                     can_redo: self.store.can_redo(),
@@ -405,6 +423,10 @@ pub fn run() -> ExitCode {
         reduced_motion: false,
         first_start,
         looking: true,
+        start_folder: start_folder(
+            std::env::current_dir().ok(),
+            std::env::current_exe().ok().as_deref(),
+        ),
         failed: false,
     };
     match event_loop.run_app(&mut app) {
