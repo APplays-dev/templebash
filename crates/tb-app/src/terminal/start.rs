@@ -1,7 +1,10 @@
 //! The start screen (BR-start-01): ordinary output in the first view of a new window, so that it
 //! scrolls away and can be selected. Splits and new tabs never call this.
 
+#[cfg(unix)]
 mod command;
+#[cfg(all(test, target_os = "linux"))]
+mod line_tests;
 mod motion;
 mod readings;
 mod refresh;
@@ -24,7 +27,7 @@ use tb_core::geom::{CELL_ADVANCE, GridSize};
 use tb_core::id::ArtId;
 use tb_core::layout;
 use tb_core::settings::Settings;
-use tb_core::start::{self, Canvas, Cell, Screen, WIDE_REST, char_width};
+use tb_core::start::{self, Canvas, Cell, CommandValues, Screen, WIDE_REST, char_width};
 use tb_core::template::{Field, Fill, Piece, PieceKind, SizeClass, Template};
 use tb_core::theme::ThemeColors;
 use tb_term::Space;
@@ -71,6 +74,8 @@ impl Terminal {
     pub fn show_start_screen(&mut self, settings: &Settings) {
         // Right after `new`, this is what the view in front runs.
         self.start_program.clone_from(&self.spawner.command.program);
+        self.start_refresh
+            .prepare(settings, &self.start_motion.shared);
         let Some(view) = self.tabs.active_mut().and_then(Session::view_mut) else {
             return;
         };
@@ -99,6 +104,8 @@ impl Terminal {
         if look.is_none() || self.start_look.is_none() || look == self.start_look {
             return;
         }
+        self.start_refresh
+            .prepare(settings, &self.start_motion.shared);
         // Only the view that opened with a start screen takes another.
         for view in self
             .tabs
@@ -164,6 +171,8 @@ impl Terminal {
         if let Some(view) = views.find(|v| v.has_opening()) {
             let size = view.snapshot().size();
             let program = &self.start_program;
+            self.start_refresh
+                .prepare(settings, &self.start_motion.shared);
             view.reopen_with(composer_within(
                 settings,
                 size,
@@ -178,7 +187,6 @@ impl Terminal {
     /// Notes what the start screen on show was composed from.
     fn drawn_from(&mut self, settings: &Settings) {
         self.start_motion.follow(settings);
-        self.start_refresh.follow(settings);
         self.start_theme = settings.find_theme(&settings.theme).cloned();
         self.start_look = Look::of(settings);
         self.dirty = true;
@@ -220,6 +228,7 @@ fn composer_within(
     let cell_width = f32::from(settings.font_size) * CELL_ADVANCE;
     // The values of the last layout, which a redraw where it stands keeps the rows of.
     let mut laid = HashMap::new();
+    let mut laid_commands = CommandValues::new();
     move |Space { size, rows }| {
         let Some((template, theme, values)) = &mut shown else {
             return Vec::new();
@@ -230,8 +239,15 @@ fn composer_within(
         let live = lock(&shared.live);
         now.extend(live.iter().map(|(field, value)| (*field, value.clone())));
         drop(live);
-        if !shared.in_place.load(Ordering::Relaxed) {
+        let mut commands = lock(&shared.commands).clone();
+        if shared.in_place.load(Ordering::Relaxed) {
+            // An empty value clears its place; none at all would keep what stands there.
+            for value in commands.values_mut() {
+                value.get_or_insert_default();
+            }
+        } else {
             laid.clone_from(&now);
+            laid_commands.clone_from(&commands);
         }
         let compose = |template: &Template| {
             let screen = Screen {
@@ -245,7 +261,7 @@ fn composer_within(
                 values: &now,
                 time_ms,
             };
-            start::compose_in_place(&screen, &laid)
+            start::compose_in_place_with(&screen, &laid, &laid_commands, &commands)
         };
         let mut canvas = compose(template);
         // With the blank line under it, it would scroll away at the top.

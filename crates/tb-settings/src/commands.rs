@@ -116,6 +116,9 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
             "An allowed command runs by itself, with no further question, while the start screen \
              is in view.",
         );
+        if cfg!(windows) {
+            kit::hint(ui, "Commands do not run on Windows yet.");
+        }
         let all = listed(settings, allowed);
         if all.is_empty() {
             kit::hint(
