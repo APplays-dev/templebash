@@ -6,7 +6,7 @@ mod source;
 
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::{Tool, agent};
 
@@ -17,6 +17,33 @@ pub use source::{SkillFile, SkillPreview, Staged, stage_folder};
 
 /// The folder read by several agents, under home.
 const SHARED: [&str; 2] = [".agents", "skills"];
+
+/// The most links followed on the way to a folder, so that a loop ends.
+const LINKS: u8 = 40;
+
+/// Where `path` leads, also when what it leads to is not there yet.
+fn real(path: &Path, links: u8) -> PathBuf {
+    if let Ok(found) = fs::canonicalize(path) {
+        return found;
+    }
+    let Some(parent) = path.parent() else {
+        return path.to_owned();
+    };
+    if let Ok(target) = fs::read_link(path)
+        && links > 0
+    {
+        return real(&parent.join(target), links - 1);
+    }
+    let mut found = real(parent, links);
+    match path.components().next_back() {
+        Some(Component::ParentDir) => {
+            found.pop();
+        }
+        Some(last) => found.push(last),
+        None => {}
+    }
+    found
+}
 
 /// A folder of skills.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,13 +123,12 @@ pub fn skill_places(home: &Path, installed: &[Tool]) -> Vec<SkillPlace> {
             .collect(),
         shared: true,
     }];
-    let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     for &tool in installed {
         let Some(folder) = support(tool).and_then(|s| s.folder) else {
             continue;
         };
         let path = home.join(folder);
-        let same = |place: &&mut SkillPlace| real(&place.path) == real(&path);
+        let same = |place: &&mut SkillPlace| real(&place.path, LINKS) == real(&path, LINKS);
         match places.iter_mut().find(same) {
             Some(place) if !place.tools.contains(&tool) => place.tools.push(tool),
             Some(_) => {}

@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Component, Path};
 
 use super::source::copy_skill;
-use super::{SkillError, SkillPlace, Staged};
+use super::{LINKS, SkillError, SkillPlace, Staged, real};
 
 /// Installs the staged skill `name`, with a result for each place. A skill of this name is
 /// replaced only when `replace` is true.
@@ -32,7 +32,10 @@ fn put(staged: &Staged, name: &str, place: &Path, replace: bool) -> Result<(), S
     if !staged.skills.iter().any(|skill| skill.name == name) {
         return Err(SkillError::NotASkill);
     }
-    fs::create_dir_all(place)?;
+    // A link to a folder that is not there yet: the folder is made where it leads.
+    if !place.is_dir() {
+        fs::create_dir_all(real(place, LINKS))?;
+    }
     let target = place.join(name);
     let taken = target.symlink_metadata().is_ok();
     if taken && !replace {
