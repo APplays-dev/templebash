@@ -29,6 +29,16 @@ elif [ -r ~/.bashrc ]; then
   . ~/.bashrc
 fi
 
+# The DEBUG trap that the user's files set does not see our commands.
+__tb_trap=$(trap -p DEBUG)
+if [ -n "$__tb_trap" ]; then
+  eval "__tb_trap=($__tb_trap)"
+  trap -- 'case $BASH_COMMAND in *__tb_*) ;; *)
+'"${__tb_trap[2]}"'
+;; esac' DEBUG
+fi
+unset __tb_trap
+
 __tb_status=0
 __tb_precmd() {
   __tb_status=$?
@@ -68,12 +78,17 @@ __tb_mark() {
   esac
   return "$__tb_status"
 }
+# Runs `__tb_mark` when the user's part has set a prompt without the mark, and once for the facts.
+# A simple command sets off the DEBUG trap, and a command timer then counts the time at the prompt:
+# so the test is a redirection to a file that only exists when there is nothing to do.
+__tb_after='{ __tb_noop() { :; }; } 2>/dev/null <"/dev/null${__tb_facts-}${PS1##*133;B*}" || __tb_mark'
 # A shell started from this one does not have these functions.
 export -n PROMPT_COMMAND
 case $(declare -p PROMPT_COMMAND 2>/dev/null) in
-  'declare -a'*) PROMPT_COMMAND=(__tb_precmd "${PROMPT_COMMAND[@]}" __tb_mark) ;;
-  *) PROMPT_COMMAND=$'__tb_precmd\n'"${PROMPT_COMMAND-}"$'\n__tb_mark' ;;
+  'declare -a'*) PROMPT_COMMAND=(__tb_precmd "${PROMPT_COMMAND[@]}" "$__tb_after") ;;
+  *) PROMPT_COMMAND=$'__tb_precmd\n'"${PROMPT_COMMAND-}"$'\n'"$__tb_after" ;;
 esac
+unset __tb_after
 PS0="${PS0-}"'\033]133;C\007'
 # Vi mode leaves Alt+Backspace, which Ctrl+Backspace sends, unbound.
 case $(bind -m vi-insert -p 2>/dev/null) in
