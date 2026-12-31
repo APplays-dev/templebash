@@ -18,6 +18,7 @@ use tb_core::template::{
 };
 use tb_core::theme::Theme;
 
+use crate::merge::merged;
 use crate::theme_file::{MAX_THEME_NAME, clean_name, follow};
 use crate::{Applied, StoreError};
 
@@ -47,8 +48,9 @@ impl State {
         }
     }
 
-    /// These settings with what differs between `from` and `to` changed here too. The entries of
-    /// a list are told apart by id, so that what only someone else touched stays.
+    /// These settings with what differs between `from` and `to` changed here too. The settings of
+    /// a group are told apart by name and the entries of a list by id, so that what only someone
+    /// else touched stays.
     pub(crate) fn carry(&self, from: &Self, to: &Self) -> Self {
         if self == from {
             return to.clone();
@@ -83,9 +85,13 @@ impl State {
             own_templates,
             own_art,
         } = &*to.settings;
-        values!(version, theme, template, font_size, cursor, start_screen);
-        values!(start_motion, window, panes, shell, setup_done);
-        values!(suggestions, clear_keeps_start_screen, hide_startup_output);
+        values!(version, theme, template, font_size, start_screen);
+        values!(start_motion, shell, setup_done);
+        values!(clear_keeps_start_screen, hide_startup_output);
+        s.cursor = merged(&was.cursor, cursor, &s.cursor);
+        s.window = merged(&was.window, window, &s.window);
+        s.panes = merged(&was.panes, panes, &s.panes);
+        s.suggestions = merged(&was.suggestions, suggestions, &s.suggestions);
         carry_list(&mut s.shortcuts, &was.shortcuts, shortcuts, |k| k.action);
         carry_list(&mut s.own_themes, &was.own_themes, own_themes, |t| {
             t.id.clone()
