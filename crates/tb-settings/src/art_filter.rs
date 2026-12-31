@@ -50,6 +50,14 @@ pub struct Filter {
     kind: Option<Kind>,
 }
 
+/// Every word of `find`, in any order and case, is somewhere in `said`. No words match all.
+pub(crate) fn has_words(said: &str, find: &str) -> bool {
+    let said = said.to_lowercase();
+    find.to_lowercase()
+        .split_whitespace()
+        .all(|word| said.contains(word))
+}
+
 fn is_kind(art: &TextArt, kind: Kind) -> bool {
     match kind {
         Kind::Moving => art.moves(),
@@ -87,10 +95,8 @@ impl Filter {
             .chain(of_kind.map(|(_, label)| *label))
             .chain([art.name.as_str(), art.note.as_str()])
             .collect::<Vec<_>>()
-            .join("\n")
-            .to_lowercase();
-        let find = self.find.to_lowercase();
-        find.split_whitespace().all(|word| said.contains(word))
+            .join("\n");
+        has_words(&said, &self.find)
     }
 
     /// Something is searched for or chosen.
