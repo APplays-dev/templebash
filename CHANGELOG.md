@@ -16,6 +16,7 @@
 - A start screen written by hand may name its live values `terminal_size`, `theme_name` and `color_dots`, with the underscore.
 - When the start screen or theme you chose has a name in it that templebash does not know, a message says which one. Before, the default showed without a word.
 - `templebash.log` also records problems with the settings file, not only a failed start.
+- zsh with a theme that rebuilds the prompt, such as powerlevel10k, keeps the `/` menu, suggestions and the start screen on `clear` after the first command (#191).
 
 ## 1.0.0-beta.3 (beta)
 
