@@ -41,15 +41,16 @@ impl Sampler {
     /// speed at its first reading.
     pub(super) fn read(&mut self, fields: &[Field]) -> HashMap<Field, String> {
         let mut values = HashMap::new();
+        // Asked once for both of its numbers.
+        let mut answer = None;
+        let mut smi = || *answer.get_or_insert_with(nvidia_smi);
         for &field in fields {
             let value = match field {
                 Field::CpuUse => self.cpu_use(),
-                Field::GpuUse => gpu_busy().or_else(|| Some(percent(nvidia_smi()?[0]))),
+                Field::GpuUse => gpu_busy().or_else(|| Some(percent(smi()?[0]))),
                 // Both at once, below: they are read from one count.
                 Field::NetDown | Field::NetUp => continue,
-                Field::GpuTemp => {
-                    gpu_temperature().or_else(|| Some(celsius(nvidia_smi()?[1] as i64)))
-                }
+                Field::GpuTemp => gpu_temperature().or_else(|| Some(celsius(smi()?[1] as i64))),
                 _ => system::value(field, Path::new("")),
             };
             values.extend(value.map(|value| (field, value)));
