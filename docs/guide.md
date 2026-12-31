@@ -46,6 +46,10 @@ These thirteen fill a wide window with large art and text:
 
 A start screen has a wide, a medium and a small size, for windows and splits of different widths. Pick the size in **Layout** and edit it by itself. A size you have not edited follows the wide one. On Linux and macOS the start screen rearranges while you resize.
 
+In a narrow window, a text box that would be squeezed moves to a new row, and goes back when there is room again. **Narrowest text box**, under **Narrow windows** in **Layout**, sets the width at which it moves: 24 columns unless you change it.
+
+A picture too wide for the window gets smaller first, and is then cropped around its best point. A picture that you cropped yourself stays as you cropped it. For a picture of your own, **Keep in view** on the **Text art** page chooses the part to keep, such as the middle or a corner.
+
 The built-in templates stand at the left edge of the window. In **Layout**, **In a wide window** puts a start screen at the left, in the middle, or spreads it out.
 
 To crop a picture, select it in **Layout** and turn on **Crop the picture**. Drag an edge or corner to cut it, or drag the picture to choose the part that shows. **Show the whole picture** brings it all back.
