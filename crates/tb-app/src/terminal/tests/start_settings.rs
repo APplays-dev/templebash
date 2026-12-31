@@ -1,4 +1,6 @@
-//! Tests of the open start screen while the settings change.
+//! Tests of the open start screen while the settings change. Rows never move on Windows.
+
+#![cfg(unix)]
 
 use super::*;
 use tb_core::geom::CellPos;
@@ -16,7 +18,6 @@ fn settings(template: &str) -> Settings {
 
 // Bugs: a template chosen in Settings leaves the open start screen as it was until the next window
 // (BH-set-08); drawing it again drops the line being typed; turning it off wipes it.
-#[cfg(unix)]
 #[test]
 fn a_template_chosen_in_settings_shows_on_the_open_start_screen() {
     let mut window = Window::open();
@@ -47,7 +48,6 @@ fn a_template_chosen_in_settings_shows_on_the_open_start_screen() {
 
 // Bugs: another theme wipes the open start screen once it is turned off, or leaves it in the old
 // colours; turned on again, it keeps the art of the old theme.
-#[cfg(unix)]
 #[test]
 fn a_start_screen_turned_off_outlives_another_theme() {
     let opened = |settings: &Settings| {
@@ -80,7 +80,6 @@ fn a_start_screen_turned_off_outlives_another_theme() {
 
 // Bug: a change that the open start screen does not show, such as another name for its template,
 // drops the selection.
-#[cfg(unix)]
 #[test]
 fn a_change_that_does_not_show_keeps_the_selection() {
     let mut chosen = settings("side-left");
