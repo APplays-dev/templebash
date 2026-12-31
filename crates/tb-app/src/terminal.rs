@@ -14,6 +14,9 @@ mod start;
 mod suggest;
 mod views;
 
+pub use scroll::Scrolled;
+
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -221,6 +224,8 @@ pub struct Terminal {
     swallow: bool,
     /// A cell in the right-click menu's units.
     cell: Vec2,
+    /// How many of the panes last given are views and their borders.
+    base_panes: Cell<usize>,
     /// Something on screen changed since the last [`Terminal::take_dirty`].
     dirty: bool,
 }
@@ -265,6 +270,7 @@ impl Terminal {
             renaming: None,
             swallow: false,
             cell: vec2(8.0, 16.0),
+            base_panes: Cell::new(0),
             dirty: true,
         };
         terminal.start(id, None);
