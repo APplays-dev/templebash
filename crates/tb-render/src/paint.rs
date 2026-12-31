@@ -22,6 +22,8 @@ use crate::{Frame, Layer, RenderStyle};
 
 /// The backdrop is unknown, so text must stay readable over the worst one. As in the preview.
 const READABLE: f64 = 4.6;
+/// A cursor with less contrast than this against what is under it cannot be seen.
+const SEEN: f64 = 1.5;
 /// The most combining marks drawn on one character. Real scripts stack only a few.
 const MARKS: usize = 32;
 
@@ -716,7 +718,17 @@ impl Painter<'_> {
         let y = place.y + (pose.at.1 * m.cell.height as f32).round() as i32;
         let (width, height) = (m.cell.width * span, m.cell.height);
         let colors = &self.style.theme.colors;
-        let (cursor, behind) = (colors.cursor, colors.background);
+        // Where the cursor colour is that of the cell, as on reverse video in Midnight, the cursor
+        // takes the cell's own colours. On the way to its cell it keeps its own.
+        let pos = place.grid.cursor.pos;
+        let arrived = (pose.at.0 - f32::from(pos.col)).abs() < 0.5
+            && (pose.at.1 - f32::from(pos.row)).abs() < 0.5;
+        let under = self.ink(place.grid, pos.col, pos.row);
+        let (cursor, behind) = if !arrived || colors.cursor.contrast_ratio(under.bg) >= SEEN {
+            (colors.cursor, colors.background)
+        } else {
+            (standing_out(under.fg, under.bg), under.bg)
+        };
         let opacity = if focused { pose.opacity } else { 1.0 };
         match shape {
             CursorShape::Block | CursorShape::Slanted if !focused => {
@@ -755,6 +767,19 @@ impl Painter<'_> {
                 self.fill(x, top, width, thick, rgba(cursor, alpha));
             }
         }
+    }
+}
+
+/// `color` where it can be seen on `behind`, else black or white, whichever is seen better.
+fn standing_out(color: Rgb, behind: Rgb) -> Rgb {
+    if color.contrast_ratio(behind) >= SEEN {
+        return color;
+    }
+    let (black, white) = (Rgb::hex(0), Rgb::hex(0xff_ffff));
+    if black.contrast_ratio(behind) > white.contrast_ratio(behind) {
+        black
+    } else {
+        white
     }
 }
 
