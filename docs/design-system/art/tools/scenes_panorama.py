@@ -1,7 +1,7 @@
 """The cabin among the pines at night, alive: smoke, window light, swaying tips, stars, fireflies, a bird.
 One scene in three sizes. fn(W, H, f) draws frame f of FRAMES; the wind, the bird and the smoke all repeat
-within the loop, so it has no seam. The full size is cropped by the start screen from row TOP down, so the
-tips that the crop cuts off stay still."""
+within the loop, so it has no seam. The full size is cropped by the start screen from row FULL.top down (the
+`sky` crop in builtin_templates.rs), so the tips that the crop cuts off stay still."""
 import math
 from build import live
 from kit import *
