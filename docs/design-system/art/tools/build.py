@@ -30,7 +30,7 @@ def live(id, name, theme, size, technique, frames, ms, packed=False, **more):
 
 MODS = ["scenes_midnight", "scenes_daylight", "scenes_organic", "scenes_mars", "scenes_forest", "scenes_neutral",
         "scenes_minimal", "scenes_live",
-        "scenes_live_more", "scenes_masters"]
+        "scenes_live_more", "scenes_lettering", "scenes_scenes", "scenes_masters"]
 
 
 def main(only=None):
