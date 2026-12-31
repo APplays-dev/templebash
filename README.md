@@ -12,7 +12,7 @@
 
 templebash runs the shell that is already on your computer. Around it you get a start screen made of text art, a `/` command menu, and a Settings window for the parts you would otherwise edit by hand.
 
-**1.0.0-beta.2 is a beta.** The files are not signed. Automatic tests run on Linux, Windows and macOS, but Windows and macOS have not been tried by hand. Read the [known limits](docs/known-limits.md) before you rely on it.
+**1.0.0-beta.3 is a beta.** The files are not signed. Automatic tests run on Linux, Windows and macOS, but Windows and macOS have not been tried by hand. Read the [known limits](docs/known-limits.md) before you rely on it.
 
 ## Start screens and themes
 
@@ -31,11 +31,11 @@ Download a file from the [releases page](https://github.com/imhasnainizhar/templ
 
 | System | File | To install |
 |---|---|---|
-| Debian and Ubuntu | `templebash_1.0.0-beta.2_amd64.deb` | `sudo apt install ./templebash_1.0.0-beta.2_amd64.deb` |
-| Other Linux, x86_64 | `templebash-1.0.0-beta.2-linux-x86_64.tar.gz` | Extract it and run `./install.sh`. |
-| Linux x86_64, without installing | `templebash-1.0.0-beta.2-x86_64.AppImage` | `chmod +x` the file, then run it. |
-| Windows 10 22H2 or later | `templebash-1.0.0-beta.2-windows-x86_64-setup.exe` | Run it. For Linux commands, install [Git for Windows](https://git-scm.com/download/win) first. |
-| macOS 13 or later | `templebash-1.0.0-beta.2-macos-universal.dmg` | Open it and drag templebash onto **Applications**. |
+| Debian and Ubuntu | `templebash_1.0.0-beta.3_amd64.deb` | `sudo apt install ./templebash_1.0.0-beta.3_amd64.deb` |
+| Other Linux, x86_64 | `templebash-1.0.0-beta.3-linux-x86_64.tar.gz` | Extract it and run `./install.sh`. |
+| Linux x86_64, without installing | `templebash-1.0.0-beta.3-x86_64.AppImage` | `chmod +x` the file, then run it. |
+| Windows 10 22H2 or later | `templebash-1.0.0-beta.3-windows-x86_64-setup.exe` | Run it. For Linux commands, install [Git for Windows](https://git-scm.com/download/win) first. |
+| macOS 13 or later | `templebash-1.0.0-beta.3-macos-universal.dmg` | Open it and drag templebash onto **Applications**. |
 
 Windows and macOS warn you the first time, because the files are not signed. [Install, check and remove](docs/install.md) shows how to check your download, open it anyway, run it without installing, and build it from source.
 
