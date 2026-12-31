@@ -2,6 +2,7 @@
 //! scrolls away and can be selected. Splits and new tabs never call this.
 
 mod motion;
+mod readings;
 mod refresh;
 #[cfg(all(test, target_os = "linux"))]
 mod refresh_tests;

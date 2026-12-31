@@ -177,6 +177,8 @@ pub enum Field {
     Tip,
     #[serde(alias = "color_dots")]
     ColorDots,
+    #[serde(alias = "cpu_use")]
+    CpuUse,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

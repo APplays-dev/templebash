@@ -72,7 +72,7 @@ fn output(program: impl AsRef<Path>, args: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
-fn file(path: &str) -> Option<String> {
+pub(super) fn file(path: &str) -> Option<String> {
     Some(fs::read_to_string(path).ok()?.trim().to_owned())
 }
 
@@ -175,7 +175,7 @@ pub(super) fn value(field: Field, shell: &Path) -> Option<String> {
         }
         Field::Date if unix => output("date", &["+%A %-d %B %Y · %H:%M"]),
         Field::Tip => Some("Type / for commands".into()),
-        _ => None,
+        _ => super::readings::value(field),
     }
 }
 

@@ -21,7 +21,7 @@ const ALIGNS: [(TextAlign, &str); 3] = [
 ];
 
 /// What a line says: a field, or `None` for text the user types.
-const FIELDS: [(Option<Field>, &str); 20] = [
+const FIELDS: [(Option<Field>, &str); 21] = [
     (None, "Custom text"),
     (Some(Field::App), "App and version"),
     (Some(Field::Greeting), "Greeting"),
@@ -31,6 +31,7 @@ const FIELDS: [(Option<Field>, &str); 20] = [
     (Some(Field::Kernel), "Kernel"),
     (Some(Field::Shell), "Shell"),
     (Some(Field::Cpu), "Processor"),
+    (Some(Field::CpuUse), "Processor use"),
     (Some(Field::Gpu), "Graphics"),
     (Some(Field::Memory), "Memory"),
     (Some(Field::Disk), "Disk"),

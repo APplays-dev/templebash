@@ -2,7 +2,6 @@
 //! (BH-start-37). A thread of its own reads them, and the screen is drawn again where it stands.
 
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
@@ -12,7 +11,8 @@ use tb_core::id::ViewId;
 use tb_core::settings::Settings;
 use tb_core::template::{Field, LineValue, PieceKind, Template};
 
-use super::{lock, system};
+use super::lock;
+use super::readings::Sampler;
 use crate::terminal::Terminal;
 
 const EVERY: Duration = Duration::from_secs(2);
@@ -40,8 +40,9 @@ impl Reader {
         let (ask, asked) = mpsc::channel::<(ViewId, Vec<Field>)>();
         let (answer, answers) = mpsc::channel();
         thread::spawn(move || {
+            let mut sampler = Sampler::default();
             for (view, fields) in asked {
-                if answer.send(read(&fields)).is_err() {
+                if answer.send(sampler.read(&fields)).is_err() {
                     break;
                 }
                 wake(view);
@@ -51,16 +52,16 @@ impl Reader {
     }
 }
 
-/// What the fields say now. One that the system does not give is not in the answer.
-fn read(fields: &[Field]) -> HashMap<Field, String> {
-    let value = |&field: &Field| Some((field, system::value(field, Path::new(""))?));
-    fields.iter().filter_map(value).collect()
-}
-
 fn changes(field: Field) -> bool {
     matches!(
         field,
-        Field::Date | Field::Uptime | Field::Memory | Field::Disk | Field::Load | Field::Processes
+        Field::Date
+            | Field::Uptime
+            | Field::Memory
+            | Field::Disk
+            | Field::Load
+            | Field::Processes
+            | Field::CpuUse
     )
 }
 
