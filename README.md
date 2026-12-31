@@ -33,6 +33,7 @@ Download a file from the [releases page](https://github.com/imhasnainizhar/templ
 |---|---|---|
 | Debian and Ubuntu | `templebash_1.0.0-beta.2_amd64.deb` | `sudo apt install ./templebash_1.0.0-beta.2_amd64.deb` |
 | Other Linux, x86_64 | `templebash-1.0.0-beta.2-linux-x86_64.tar.gz` | Extract it and run `./install.sh`. |
+| Linux x86_64, without installing | `templebash-1.0.0-beta.2-x86_64.AppImage` | `chmod +x` the file, then run it. |
 | Windows 10 22H2 or later | `templebash-1.0.0-beta.2-windows-x86_64-setup.exe` | Run it. For Linux commands, install [Git for Windows](https://git-scm.com/download/win) first. |
 | macOS 13 or later | `templebash-1.0.0-beta.2-macos-universal.dmg` | Open it and drag templebash onto **Applications**. |
 
