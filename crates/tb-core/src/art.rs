@@ -137,11 +137,95 @@ impl TextArt {
 /// The id suffix of a master: the large drawing that other sizes of a picture are made from.
 const MASTER: &str = "-master";
 
+/// A piece as its file holds it. A frame after the first is whole, or only the rows that changed
+/// from the frame before it, which keeps a long animation small.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Packed {
+    id: ArtId,
+    name: String,
+    theme: ArtTheme,
+    size: ArtSize,
+    technique: Technique,
+    techniques: Vec<Technique>,
+    bg: ArtBackground,
+    columns: u16,
+    rows: u16,
+    fallback: Option<ArtId>,
+    note: String,
+    lines: Vec<String>,
+    roles: Vec<String>,
+    #[serde(default)]
+    frame_ms: u16,
+    #[serde(default)]
+    frames: Vec<PackedFrame>,
+}
+
+/// `lines` and `roles` for a whole frame, `changed` for one packed against the frame before.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PackedFrame {
+    #[serde(default)]
+    lines: Vec<String>,
+    #[serde(default)]
+    roles: Vec<String>,
+    /// Row, its line and its roles.
+    changed: Option<Vec<(usize, String, String)>>,
+}
+
+impl Packed {
+    /// The piece with every frame whole, or `None` when a packed frame names a row that is not there.
+    fn unpacked(self) -> Option<TextArt> {
+        let mut frames: Vec<ArtFrame> = Vec::with_capacity(self.frames.len());
+        for frame in self.frames {
+            let next = match frame.changed {
+                None => ArtFrame {
+                    lines: frame.lines,
+                    roles: frame.roles,
+                },
+                Some(rows) => {
+                    let before = frames.last();
+                    let (mut lines, mut roles) = match before {
+                        Some(f) => (f.lines.clone(), f.roles.clone()),
+                        None => (self.lines.clone(), self.roles.clone()),
+                    };
+                    for (row, line, role) in rows {
+                        *lines.get_mut(row)? = line;
+                        *roles.get_mut(row)? = role;
+                    }
+                    ArtFrame { lines, roles }
+                }
+            };
+            frames.push(next);
+        }
+        Some(TextArt {
+            id: self.id,
+            name: self.name,
+            theme: self.theme,
+            size: self.size,
+            technique: self.technique,
+            techniques: self.techniques,
+            bg: self.bg,
+            columns: self.columns,
+            rows: self.rows,
+            fallback: self.fallback,
+            note: self.note,
+            lines: self.lines,
+            roles: self.roles,
+            frame_ms: self.frame_ms,
+            frames,
+        })
+    }
+}
+
 /// The pieces built into the program, and apart from them their masters.
 fn built_in() -> &'static (Vec<TextArt>, Vec<TextArt>) {
     static FILES: &[&str] = include!(concat!(env!("OUT_DIR"), "/art.rs"));
     static LIBRARY: LazyLock<(Vec<TextArt>, Vec<TextArt>)> = LazyLock::new(|| {
-        let parse = |file: &&str| serde_json::from_str(file).expect("art that the tests load");
+        let parse = |file: &&str| {
+            let packed: Packed = serde_json::from_str(file).expect("art that the tests load");
+            packed.unpacked().expect("art with the rows it names")
+        };
         let all = FILES.iter().map(parse);
         all.partition(|a: &TextArt| !a.id.as_str().ends_with(MASTER))
     });
@@ -188,9 +272,33 @@ pub fn largest<'a>(art: &'a TextArt, own: &'a [TextArt]) -> &'a TextArt {
     widest
 }
 
+/// The piece that a drawing was made from. A built-in one is known by where it stands, which costs
+/// the same however many frames it has; another by what it holds, which is a still picture.
+enum Source {
+    Built(&'static TextArt),
+    Own(Box<TextArt>),
+}
+
+impl Source {
+    fn of(of: &TextArt) -> Self {
+        let (pieces, masters) = built_in();
+        match pieces.iter().chain(masters).find(|a| std::ptr::eq(*a, of)) {
+            Some(built) => Self::Built(built),
+            None => Self::Own(Box::new(of.clone())),
+        }
+    }
+
+    fn is(&self, of: &TextArt) -> bool {
+        match self {
+            Self::Built(art) => std::ptr::eq(*art, of),
+            Self::Own(art) => &**art == of,
+        }
+    }
+}
+
 /// The frames made so far of one drawing at one size.
 struct Made {
-    of: TextArt,
+    of: Source,
     size: Cells,
     frames: Vec<Option<Arc<TextArt>>>,
 }
@@ -210,7 +318,7 @@ fn held<T>(lock: &'static Mutex<T>) -> std::sync::MutexGuard<'static, T> {
 /// Shows `sharp` wherever `of` is wanted at the size of `sharp`, from now on.
 pub fn offer(of: &TextArt, sharp: TextArt) {
     let mut all = held(&SHARP);
-    all.retain(|(o, s)| o != of || s.cells() != sharp.cells());
+    all.retain(|(o, s)| s.cells() != sharp.cells() || o != of);
     if all.len() >= KEPT {
         all.remove(0);
     }
@@ -221,7 +329,7 @@ pub fn offer(of: &TextArt, sharp: TextArt) {
 pub fn offered(of: &TextArt, size: Cells) -> bool {
     held(&SHARP)
         .iter()
-        .any(|(o, s)| o == of && s.cells() == size.cells())
+        .any(|(o, s)| s.cells() == size.cells() && o == of)
 }
 
 /// The frame of `of` at `size` that shows `ms` milliseconds after the start, as a drawing of one
@@ -229,21 +337,21 @@ pub fn offered(of: &TextArt, size: Cells) -> bool {
 pub fn drawn(of: &TextArt, size: Cells, ms: u64) -> Arc<TextArt> {
     let sharp = held(&SHARP)
         .iter()
-        .find(|(o, s)| o == of && s.cells() == size.cells())
+        .find(|(o, s)| s.cells() == size.cells() && o == of)
         .map(|(_, s)| Arc::clone(s));
     if let Some(sharp) = sharp {
         return sharp;
     }
     let index = of.frame_index(ms);
     let mut all = held(&MADE);
-    let at = match all.iter().position(|m| m.size == size && &m.of == of) {
+    let at = match all.iter().position(|m| m.size == size && m.of.is(of)) {
         Some(at) => at,
         None => {
             if all.len() >= KEPT {
                 all.remove(0);
             }
             all.push(Made {
-                of: of.clone(),
+                of: Source::of(of),
                 size,
                 frames: vec![None; of.frames.len() + 1],
             });
