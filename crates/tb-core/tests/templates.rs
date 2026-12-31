@@ -3,10 +3,13 @@
 use std::collections::HashMap;
 
 use tb_core::builtin;
-use tb_core::geom::CellPos;
+use tb_core::geom::{CellPos, GridSize};
+use tb_core::id::TemplateId;
 use tb_core::layout;
 use tb_core::start::{Screen, compose};
-use tb_core::template::{Field, LayoutMode, PieceKind, SizeClass};
+use tb_core::template::{
+    Anchor, DESIGN_COLUMNS, Field, LayoutMode, LineValue, Piece, PieceKind, SizeClass, Template,
+};
 
 /// BH-start-17. Bugs: a hand-made size is too tight, so that the arranging pushes a box out of its
 /// place, a value wraps, or a piece is wider than the window.
@@ -54,4 +57,127 @@ fn every_own_size_stands_as_it_was_placed_at_its_design_width() {
             assert_eq!(rows(&values), rows(&short), "{at}");
         }
     }
+}
+
+/// The rows `piece` takes when `width` columns are offered to it.
+fn rows_of(template: &Template, piece: &Piece, width: u16, values: &HashMap<Field, String>) -> u16 {
+    if matches!(piece.kind, PieceKind::Art { .. }) {
+        return piece.height;
+    }
+    let mut alone = template.clone();
+    alone.layout.anchor = Anchor::Left;
+    alone.pieces = vec![Piece {
+        x: 0,
+        y: 0,
+        width,
+        ..piece.clone()
+    }];
+    let screen = Screen {
+        template: &alone,
+        columns: DESIGN_COLUMNS,
+        rows: 200,
+        cell_width: 8.4,
+        theme_art: &builtin::default_theme().art,
+        own_art: &[],
+        values,
+        time_ms: 0,
+    };
+    compose(&screen).rows().len() as u16
+}
+
+/// BH-start-05. Bugs: in a window of 100 to 111 columns the places close up, so that a piece runs
+/// into its neighbour and is pushed under it, or a line of fixed text goes on to a second row.
+#[test]
+fn a_big_template_keeps_its_arrangement_at_every_wide_width() {
+    // Long values, as a machine says them.
+    let values: HashMap<Field, String> = [
+        (Field::Greeting, "Good afternoon, administrator"),
+        (Field::User, "administrator"),
+        (Field::Host, "thinkpad-x1-carbon-gen11"),
+        (Field::Os, "Debian GNU/Linux 12 (bookworm) x86_64"),
+        (Field::Kernel, "6.8.0-45-generic"),
+        (Field::Shell, "bash 5.2.26(1)-release"),
+        (
+            Field::Cpu,
+            "AMD Ryzen 7 7840U w/ Radeon 780M Graphics, 16 cores",
+        ),
+        (
+            Field::Gpu,
+            "Advanced Micro Devices, Inc. [AMD/ATI] Phoenix1",
+        ),
+        (Field::Memory, "123.4 / 251.7 GiB (49%)"),
+        (Field::Disk, "1234 / 1863 GiB (66%)"),
+        (Field::Uptime, "123 days, 23 hours, 59 minutes"),
+        (Field::Load, "12.34 10.56 9.87"),
+        (Field::Processes, "1234"),
+        (Field::TerminalSize, "112×36"),
+        (Field::ThemeName, "Midnight"),
+        (Field::Date, "Wednesday 30 September 2026 · 14:05"),
+        (Field::Tip, "Type / for commands"),
+    ]
+    .map(|(field, value)| (field, value.to_owned()))
+    .into();
+    let short = values.keys().map(|&f| (f, "x".to_owned())).collect();
+    let mut faults = Vec::new();
+    for id in [
+        "departures",
+        "launch-pad",
+        "neon-street",
+        "waterfall",
+        "lighthouse-watch",
+        "panorama",
+        "control-room",
+        "gallery",
+        "gallery-launch-night",
+        "gallery-triptych",
+        "gallery-night-shift",
+    ] {
+        let wanted = TemplateId::new(id);
+        let template = builtin::templates().iter().find(|t| t.id == wanted);
+        let template = template.expect(id);
+        for columns in 100..=DESIGN_COLUMNS {
+            let placed = layout::place(template, columns, 8.4, |piece, width| {
+                let cols = match piece.kind {
+                    PieceKind::Art { .. } => width.min(piece.width),
+                    PieceKind::Text(_) => width,
+                };
+                let rows = rows_of(template, piece, width, &values);
+                // A heading or a sentence is as tall here as with all the room there is.
+                if let PieceKind::Text(text) = &piece.kind
+                    && text
+                        .lines
+                        .iter()
+                        .all(|l| l.label.is_empty() && matches!(l.value, LineValue::Text(_)))
+                    && rows > rows_of(template, piece, DESIGN_COLUMNS, &values)
+                {
+                    faults.push(format!("{id} {columns}: {:?} wraps", piece.id));
+                }
+                Some(GridSize::new(cols, rows))
+            });
+            for piece in &template.pieces {
+                let Some(under) = placed.iter().find(|p| p.piece == piece.id) else {
+                    faults.push(format!("{id} {columns}: {:?} is left out", piece.id));
+                    continue;
+                };
+                // A long value may move a box down, but only under what it is written under.
+                for over in &placed {
+                    let (a, b) = (over.rect, under.rect);
+                    let shares_columns = a.origin.col < b.origin.col + b.size.cols
+                        && b.origin.col < a.origin.col + a.size.cols;
+                    if !shares_columns || a.origin.row + a.size.rows > b.origin.row {
+                        continue;
+                    }
+                    let other = template.pieces.iter().find(|p| p.id == over.piece);
+                    let other = other.expect("a placed piece is one of the template's");
+                    if other.y + rows_of(template, other, other.width, &short) > piece.y {
+                        faults.push(format!(
+                            "{id} {columns}: {:?} is under {:?}",
+                            piece.id, other.id
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
