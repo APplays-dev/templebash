@@ -189,6 +189,10 @@ pub enum Field {
     NetDown,
     #[serde(alias = "net_up")]
     NetUp,
+    #[serde(alias = "net_received")]
+    NetReceived,
+    #[serde(alias = "net_sent")]
+    NetSent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

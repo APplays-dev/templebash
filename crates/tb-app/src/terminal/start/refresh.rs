@@ -67,6 +67,8 @@ fn changes(field: Field) -> bool {
             | Field::GpuTemp
             | Field::NetDown
             | Field::NetUp
+            | Field::NetReceived
+            | Field::NetSent
     )
 }
 

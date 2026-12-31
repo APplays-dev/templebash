@@ -86,6 +86,8 @@ pub(super) fn value(field: Field) -> Option<String> {
         Field::CpuUse => cpu_times(&file("/proc/stat")?).map(|_| waiting(4)),
         Field::CpuTemp => cpu_temperature(),
         Field::NetDown | Field::NetUp => net_bytes().map(|_| waiting(12)),
+        Field::NetReceived => Some(total(net_bytes()?[0])),
+        Field::NetSent => Some(total(net_bytes()?[1])),
         Field::GpuUse => gpu_busy().or_else(|| nvidia().then(|| waiting(4))),
         Field::GpuTemp => gpu_temperature().or_else(|| nvidia().then(|| waiting(6))),
         _ => None,
@@ -213,6 +215,10 @@ fn size(bytes: u64) -> String {
     }
     let decimals = usize::from(unit != "B");
     format!("{size:.decimals$} {unit}")
+}
+
+fn total(bytes: u64) -> String {
+    format!("{:10}", size(bytes))
 }
 
 /// Bytes received and sent since the system started.

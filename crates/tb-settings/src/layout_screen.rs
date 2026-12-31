@@ -75,6 +75,8 @@ fn sample_values() -> HashMap<Field, String> {
         (Disk, "120 GiB / 512 GiB"),
         (NetDown, "1.2 MiB/s"),
         (NetUp, "80.0 KiB/s"),
+        (NetReceived, "1.5 GiB"),
+        (NetSent, "240.0 MiB"),
         (Uptime, "2h 14m"),
         (Load, "0.20 0.15 0.10"),
         (Processes, "184"),
