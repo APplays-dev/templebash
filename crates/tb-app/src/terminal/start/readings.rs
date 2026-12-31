@@ -287,3 +287,7 @@ fn cpu_times(stat: &str) -> Option<[u64; 2]> {
     let idle = times.get(3)? + times.get(4)?;
     Some([all - idle, all])
 }
+
+#[cfg(test)]
+#[path = "readings_tests.rs"]
+mod tests;
