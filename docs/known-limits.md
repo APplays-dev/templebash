@@ -40,3 +40,5 @@
 - A project's own setting that turns a Codex server on or off still counts in that project after you change your own row.
 - One entry that cannot be understood among your own servers in `~/.claude.json` still hides every Claude Code server and blocks changes.
 - A `.mcp.json` or `.codex/config.toml` in a folder above that cannot be understood hides all of that agent's servers in the folders below it.
+- Processor and graphics use and temperature, network speed and totals, and the name of the disk show on Linux only. Intel graphics report no use or temperature. The readings of NVIDIA and AMD graphics have not been tried on real cards.
+- On Windows the values on the start screen do not refresh. On Linux with Wayland they also refresh while the window is minimised.
