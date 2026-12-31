@@ -869,7 +869,7 @@ fn commands(count: usize) -> Vec<BoxLine> {
         ("ls -la", "all files"),
         ("cd -", "last folder"),
         ("du -sh *", "folder sizes"),
-        ("grep -rn", "search in files"),
+        ("grep -rn", "search files"),
     ]);
     lines.truncate(count);
     lines
