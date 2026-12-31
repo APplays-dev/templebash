@@ -6,6 +6,8 @@
 mod common;
 
 use common::{Setup, Shell, plain};
+use tb_core::color::Rgb;
+use tb_core::grid::CellColor;
 use tb_term::Space;
 
 /// A script that fills the screen until Enter.
@@ -97,4 +99,37 @@ fn a_block_chosen_under_a_full_screen_program_shows_without_prompt_marks() {
     assert!(screen[4].starts_with("B 4"), "{screen:#?}");
     assert!(screen[5].ends_with("sh ./full"), "{screen:#?}");
     assert_eq!(shell.view.play_opening(), Some(true));
+}
+
+/// A block of 5 rows that is the same text in any colour.
+fn coloured(colour: Rgb) -> impl FnMut(Space) -> Vec<u8> + Send {
+    move |space| {
+        let Rgb { r, g, b } = colour;
+        let rows = 0..5.min(space.rows);
+        let rows = rows.map(|row| format!("\x1b[38;2;{r};{g};{b}mbox {row}\x1b[0m\r\n"));
+        rows.collect::<String>().into_bytes()
+    }
+}
+
+// Bug: a choice that changes only colours, made under a full-screen program, never shows, since
+// the text of the block is the same.
+#[test]
+fn a_change_of_colour_only_under_a_full_screen_program_shows_at_the_next_prompt() {
+    let (old, new) = (Rgb { r: 200, g: 0, b: 0 }, Rgb { r: 0, g: 0, b: 200 });
+    let mut shell = bash();
+    shell.view.reopen_with(coloured(old));
+    shell.run("seq 3");
+    shell.type_text("sh ./full");
+    shell.enter();
+    shell.wait_row("full");
+
+    shell.view.reopen_with(coloured(new));
+    shell.enter();
+    shell.wait("new colour", |s| {
+        s.view.snapshot().cells()[0].fg == CellColor::Rgb(new)
+    });
+    assert_eq!(
+        shell.screen()[..5],
+        ["box 0", "box 1", "box 2", "box 3", "box 4"]
+    );
 }
