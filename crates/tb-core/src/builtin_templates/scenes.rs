@@ -232,11 +232,16 @@ fn launch_pad() -> Template {
             "launch-pad",
             "Launch pad",
             vec![
-                preflight((0, 1), 38),
-                fuel((0, 10), 38),
-                crew((0, 16), 38),
-                controls((0, 23), 38),
-                picture("art", "rocket-launch-large", (40, 0), (72, 22)),
+                preflight((0, 1), 37),
+                fuel((0, 10), 37),
+                crew((0, 16), 37),
+                controls((0, 23), 37),
+                // Short of the empty ends of its ground, so that the checklist fits beside it in
+                // any wide window.
+                trimmed(
+                    picture("art", "rocket-launch-large", (43, 0), (66, 22)),
+                    sides(3, 3),
+                ),
                 mission((40, 23), 72),
             ],
             placed(vec![
