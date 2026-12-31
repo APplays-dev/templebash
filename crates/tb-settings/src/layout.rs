@@ -365,6 +365,8 @@ fn number(
     let field = DragValue::new(value)
         .range(range)
         .clamp_existing_to_range(false)
+        // Half a number is raised to the least one, and the field takes that in place of the text.
+        .update_while_editing(false)
         .speed(0.2);
     let response = ui.add_enabled(on, field).labelled_by(name.id);
     kit::ring(ui, &response);

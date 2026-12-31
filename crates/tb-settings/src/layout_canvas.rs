@@ -86,7 +86,13 @@ pub(crate) fn resize(settings: &Settings, kind: &mut PieceKind, shown: GridSize,
         by(at.cols, wanted.cols, part.cols),
         by(at.rows, wanted.rows, part.rows),
     );
-    *crop = crop.scaled(at, next.cells());
+    let cut = crop.scaled(at, next.cells());
+    // Rounding the crop can take or leave a cell. The size gives it, so that the part is as asked.
+    let next = ArtSize::new(
+        wanted.cols.saturating_add(cut.left + cut.right),
+        wanted.rows.saturating_add(cut.top + cut.bottom),
+    );
+    *crop = cut;
     *size = (next.cells() != own).then_some(next);
 }
 
