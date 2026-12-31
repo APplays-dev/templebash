@@ -50,6 +50,7 @@
 - `/` and Enter in a history search, such as the one of Ctrl+R, go to the shell and no longer open the `/` menu (#115).
 - A tab in the folder `/` is named `/`, not left without a name (#116).
 - A change of theme shows on the open start screen at once, except on Windows (#179).
+- In bash and zsh, after Tab hands a word to the shell, the suggestion list stays away until you type the next letter (#184).
 
 ## 1.0.0-beta.3 (beta)
 
