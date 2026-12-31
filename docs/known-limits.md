@@ -49,3 +49,5 @@
 - Version 1.0.0-beta.3 and older remove the scroll speed from the settings file when they save it, and leave out a template that uses the new readings or a command.
 - After Esc or Ctrl+R at an empty prompt, the `/` menu stays closed until the next prompt, Ctrl+C or Ctrl+U.
 - If you leave the shell's vi insert mode with letters, such as `jk`, templebash does not notice, so `/` can open the menu instead of starting a search.
+- In a very narrow window, a picture that is too tall is left out, not cropped, and lettering wider than the window loses letters at its ends.
+- Your own copy of a built-in template that crops a picture keeps that crop as it is in a narrow window.
