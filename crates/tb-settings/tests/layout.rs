@@ -27,6 +27,7 @@ fn art(id: &str, x: u16, y: u16, width: u16, height: u16) -> Piece {
             color: ArtColor::Theme,
             crop: Crop::default(),
             size: None,
+            frame: None,
         },
     }
 }
@@ -53,6 +54,7 @@ fn with(pieces: Vec<Piece>) -> Settings {
     let template = Template {
         id: TemplateId::new("mine"),
         name: "Mine".into(),
+        note: String::new(),
         // The one that centres art that stands near the middle.
         layout: Layout {
             anchor: Anchor::Spread,

@@ -43,6 +43,7 @@ fn art() -> Piece {
             color: ArtColor::Theme,
             crop: Crop::default(),
             size: None,
+            frame: None,
         },
         ..words("art", 0)
     }
@@ -61,6 +62,7 @@ impl Window {
         let template = Template {
             id: TemplateId::new("mine"),
             name: "Mine".into(),
+            note: String::new(),
             layout: Layout::default(),
             pieces: vec![words("top", 0), words("low", 6), art()],
             medium: None,

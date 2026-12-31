@@ -38,6 +38,7 @@ impl Window {
         let template = Template {
             id: TemplateId::new("mine"),
             name: "Mine".into(),
+            note: String::new(),
             layout: Layout::default(),
             pieces: vec![piece],
             medium: None,

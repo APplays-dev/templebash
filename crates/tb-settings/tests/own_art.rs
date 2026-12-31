@@ -44,11 +44,13 @@ fn layout_of(own_art: Vec<art::TextArt>, shown: &str) -> Vec<String> {
             color: ArtColor::Theme,
             crop: Crop::default(),
             size: None,
+            frame: None,
         },
     };
     let template = Template {
         id: TemplateId::new("mine"),
         name: "Mine".into(),
+        note: String::new(),
         layout: Layout::default(),
         pieces: vec![piece],
         medium: None,
