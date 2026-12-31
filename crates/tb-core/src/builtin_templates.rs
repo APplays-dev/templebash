@@ -583,15 +583,16 @@ fn panorama() -> Template {
         right: 2,
         bottom: 0,
     };
+    // Enough of the sky is left for the smoke over the chimney.
     let roofs = Crop {
-        top: 7,
+        top: 5,
         ..Crop::default()
     };
     sized(
         "panorama",
         "Panorama",
         vec![
-            trimmed(picture("art", "forest-pines-cabin", (0, 0), (100, 18)), sky),
+            trimmed(picture("art", "forest-cabin-night", (0, 0), (100, 18)), sky),
             tile("system", "System", (0, 19), 36, 6, system_lines()),
             tile("load", "Load", (38, 19), 31, 6, load_lines()),
             tile("commands", "Commands", (71, 19), 29, 6, commands(4)),
@@ -600,17 +601,17 @@ fn panorama() -> Template {
         ],
         placed(vec![
             trimmed(
-                picture("art", "forest-pines-cabin-large", (0, 0), (72, 15)),
+                picture("art", "forest-cabin-night-large", (0, 0), (72, 17)),
                 roofs,
             ),
-            tile("system", "System", (0, 16), 37, 6, system_lines()),
-            tile("load", "Load", (39, 16), 33, 6, load_lines()),
-            tile("today", "Today", (0, 23), 49, 4, day_lines()),
-            tile("colours", "Colours", (51, 23), 21, 4, colour_lines()),
-            tile("commands", "Commands", (0, 28), 72, 4, commands(2)),
+            tile("system", "System", (0, 18), 37, 6, system_lines()),
+            tile("load", "Load", (39, 18), 33, 6, load_lines()),
+            tile("today", "Today", (0, 25), 49, 4, day_lines()),
+            tile("colours", "Colours", (51, 25), 21, 4, colour_lines()),
+            tile("commands", "Commands", (0, 30), 72, 4, commands(2)),
         ]),
         under_small(
-            "forest-pine",
+            "forest-cabin-night-small",
             [
                 ("system", "System", system_lines()),
                 ("load", "Load", load_lines()),
