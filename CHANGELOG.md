@@ -30,6 +30,7 @@
 - Borders, rules and bars no longer break into dashes when the window is see-through (#149).
 - In the Midnight theme the cursor shows on reverse-video text (#198).
 - Gallery filmstrip, Gallery launch night and Gallery triptych stay together in windows 60 to 75 columns wide. Pictures in your own templates also shrink when they would collide in a narrow window (#185).
+- In Layout, undo in a text field stays in that field, so it no longer copies another box's title into the selected box (#187).
 
 ## 1.0.0-beta.3 (beta)
 
