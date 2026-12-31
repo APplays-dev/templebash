@@ -4,7 +4,7 @@ use egui::{DragValue, Ui};
 use tb_core::change::{Change, SizeEdit, TemplateEdit};
 use tb_core::geom::GridSize;
 use tb_core::id::PieceId;
-use tb_core::settings::Settings;
+use tb_core::settings::{MAX_NARROWEST_BOX, MIN_NARROWEST_BOX, Settings};
 use tb_core::template::{
     Anchor, ArtColor, ArtSize, ArtSource, BoxLine, Charset, Crop, LayoutMode, LineStyle, LineValue,
     MAX_LAYOUT_WIDTH_PX, MAX_PIECE_HEIGHT, MAX_PIECE_WIDTH, MAX_PIECE_X, MAX_PIECE_Y, MAX_PIECES,
@@ -74,7 +74,7 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
     let whole = screen::current(settings);
     top(ui, page, settings, whole, out);
     let size = page.layout.size();
-    let shown = screen::sized(whole, size);
+    let shown = screen::sized(whole, size, settings.narrowest_box);
     let template = &shown;
     let there = |id: &PieceId| template.pieces.iter().any(|p| &p.id == id);
     if !page.layout.selected.as_ref().is_some_and(there) {
@@ -151,6 +151,8 @@ pub fn show(ui: &mut Ui, page: &mut SettingsUi, settings: &Settings, out: &mut V
         }
     }
     small_windows(ui, page, template, out);
+    // Under the rest: a control above the canvas would move it.
+    narrow_windows(ui, settings, out);
     // Last: the list of art scrolls by itself.
     layout_canvas::follow_down(ui, page.layout.drag.as_ref());
 }
@@ -224,6 +226,26 @@ fn top(
                 }
             }
         });
+    });
+}
+
+/// What a narrow window does, for every template.
+fn narrow_windows(ui: &mut Ui, settings: &Settings, out: &mut Vec<Request>) {
+    kit::group(ui, "Narrow windows", |ui| {
+        let mut narrowest = settings.narrowest_box;
+        kit::row(ui, "Narrowest text box", |ui| {
+            let range = MIN_NARROWEST_BOX..=MAX_NARROWEST_BOX;
+            let slider = egui::Slider::new(&mut narrowest, range).suffix(" columns");
+            let response = ui.add(slider);
+            kit::ring(ui, &response);
+        });
+        kit::hint(
+            ui,
+            "For every template: a text box that would get less moves to a new row.",
+        );
+        if narrowest != settings.narrowest_box {
+            out.push(Request::Apply(Change::SetNarrowestBox(narrowest)));
+        }
     });
 }
 

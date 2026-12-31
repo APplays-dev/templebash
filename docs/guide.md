@@ -24,12 +24,13 @@ On Windows with WSL, you can run a WSL distribution instead. Pick it in [**Setti
 
 ## Start screen and text art
 
-The start screen shows in the first view of a new window. 27 templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
+The start screen shows in the first view of a new window. 28 templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
 
-These twelve fill a wide window with large art and text:
+These thirteen fill a wide window with large art and text:
 
 | Template | What it shows |
 |---|---|
+| New Year | Drones write 2027 over homes and a park, under MAKE. BREAK. SHIP., with boxes about this computer and the day below. |
 | Departures | A flip board with the readings set out like a timetable. |
 | Launch pad | A pre-flight checklist beside a rocket about to leave. |
 | Neon street | A neon sign and a rainy street over one strip of facts. |
@@ -45,6 +46,10 @@ These twelve fill a wide window with large art and text:
 
 A start screen has a wide, a medium and a small size, for windows and splits of different widths. Pick the size in **Layout** and edit it by itself. A size you have not edited follows the wide one. On Linux and macOS the start screen rearranges while you resize.
 
+In a narrow window, a text box that would be squeezed moves to a new row, and goes back when there is room again. **Narrowest text box**, under **Narrow windows** in **Layout**, sets the width at which it moves: 24 columns unless you change it.
+
+A picture too wide for the window gets smaller first, and is then cropped around its best point. A picture that you cropped yourself stays as you cropped it. For a picture of your own, **Keep in view** on the **Text art** page chooses the part to keep, such as the middle or a corner.
+
 The built-in templates stand at the left edge of the window. In **Layout**, **In a wide window** puts a start screen at the left, in the middle, or spreads it out.
 
 To crop a picture, select it in **Layout** and turn on **Crop the picture**. Drag an edge or corner to cut it, or drag the picture to choose the part that shows. **Show the whole picture** brings it all back.
@@ -59,9 +64,9 @@ To frame a picture, select it in **Layout** and pick a border style under **Fram
 
 The **Text art** page has a library of pieces, and turns your own SVG, PNG, JPEG, WebP, GIF or BMP images into characters. Search it by name, or filter it by kind, size and theme.
 
-24 pictures move:
+26 pictures move:
 
-- Aquarium, Cabin at night, Campfire, Cliff waterfall, Coffee, Hourglass, Lighthouse, Mars base, Mars base and pickup, Mars windmill, Night train, Orbiting planets, Rainy city, Ringed planet, Rocket launch, Rocket lift-off, Sleeping cat, Temple lake and Windmill.
+- Aquarium, Cabin at night, Campfire, Cliff waterfall, Coffee, Fireworks, Hourglass, Lighthouse, Mars base, Mars base and pickup, Mars windmill, New Year, Night train, Orbiting planets, Rainy city, Ringed planet, Rocket launch, Rocket lift-off, Sleeping cat, Temple lake and Windmill.
 - As animated lettering: Decode, Neon sign, Split-flap board, Typewriter and Wave word.
 
 They stand still when your system asks for less motion, and **Let moving text art move** in **Layout** turns the movement off.
@@ -94,6 +99,23 @@ The box goes to a free place in the template you use, and you can undo it. If th
 <p align="center">
   <img src="images/text-boxes.png" width="800" alt="The Text page of Settings: the choice of wide, medium or small size, and ready-made text boxes, among them the System card and Hardware, each with an Add to start screen button">
 </p>
+
+### Live readings
+
+On Linux and macOS, the readings, the time and the uptime in a text box refresh every two seconds while the start screen is in view.
+
+On Linux a line can also show processor or graphics use and temperature, network speed, the network total since the system started, or the name of the disk. Pick one for the line in **Layout**. A reading that your computer does not report is left out together with its label.
+
+### Show what a command prints
+
+On Linux and macOS, a line can show the first line of what a command of yours prints:
+
+1. In **Layout**, select the text box, set the line to **Command** and type the command.
+2. Open **Settings**, **Commands**, read the command and press **Allow**. Until then the line says that the command is not allowed.
+
+The command runs in your home folder, at most once every 30 seconds in each view, and only while the start screen is in view. After two seconds it is stopped and shows no value. Its line goes away the next time the start screen is arranged, such as when you resize the window. **Take back** ends the permission.
+
+You allow the exact text, so a changed command has to be allowed again. The permission stays on this computer: a template that you import can ask to run a command, but cannot allow it.
 
 ## Eight themes
 
@@ -153,7 +175,7 @@ templebash drives the agents on your computer. The setup can install Claude Code
 ## Also
 
 - **Full-screen programs** such as `vim`, with colors and mouse input.
-- **Selection and scrollback.** Drag to select, double-click a word, triple-click a line, and scroll back through 10,000 lines.
+- **Selection and scrollback.** Drag to select, double-click a word, triple-click a line, and scroll back through 10,000 lines, with the wheel or the scrollbar. **Scroll speed** in **Settings**, **Window** goes from 0.25x to 4x.
 - **Safe paste and close.** templebash asks before it pastes several lines into a program that would run them one by one, and before it closes a view that is running a program.
 - **Cursor and window.** Choose the cursor's shape, blink, glide and trail, or an effect that takes the place of glide and trail: Sweep (the default), Fire, Ice or Forest. Effects follow the speed setting and are off when your system asks for reduced motion. Set text size and, where your system supports it, transparency and blur.
 

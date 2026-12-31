@@ -241,6 +241,8 @@ fn clear_and_ctrl_l_leave_the_start_screen_and_the_prompt() {
         for _ in 0..3 {
             shell.fill();
             shell.run("clear");
+            // A letter typed while `clear` still runs is echoed above the prompt.
+            shell.shows(&format!("{TOP}$"));
             shell.type_text("q");
             shell.shows(&format!("{TOP}$ q"));
             shell.key(Key::Backspace, Modifiers::empty(), None);

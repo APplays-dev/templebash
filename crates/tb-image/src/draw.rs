@@ -317,6 +317,7 @@ fn grid(picture: &RgbaImage, tones: &Tones, options: &Options, columns: u16, row
         roles,
         frame_ms: 0,
         frames: Vec::new(),
+        focus: Default::default(),
     }
 }
 

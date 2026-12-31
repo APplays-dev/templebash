@@ -1,6 +1,6 @@
 # Plan: from beta 3 to the New Year update
 
-Status: proposed 2027-01-01. The order comes from the beta 3 release notes: bug fixes, final consolidation, then the New Year update.
+Status: parts 1 and 3 are built and go into 1.0.0, except where the tables say otherwise. Part 2, with the Windows test by hand, is left. Proposed 2027-01-01. The order comes from the beta 3 release notes: bug fixes, final consolidation, then the New Year update.
 
 ## 1. Bug fixes
 
@@ -11,8 +11,8 @@ Issue 208:
 | 1. A misspelled field name is ignored without a word | Fixed on `scico/fix-issue-208` |
 | 2. The GPU name is the long `lspci` text | Fixed on `scico/fix-issue-208` |
 | 3. A label lands on a later line of its value | Not reproduced. Needs the reporter's template |
-| 4. No usage, temperature or network readings | A new feature, in part 3 |
-| 5. Custom text does not update | A new feature, in part 3 |
+| 4. No usage, temperature or network readings | Built, on Linux |
+| 5. Custom text does not update | Built, not on Windows |
 | 6. `templebash.log` is never created | Fixed on `scico/fix-issue-208`: settings problems are logged too |
 
 From the bug hunt, issues 172 to 207, in this order:
@@ -44,8 +44,7 @@ Suggested order: refresh, readings, scroll speed, scrollbar, commands last.
 
 An older templebash leaves out a template with a field it does not know. From the fix for 208 on, it says so.
 
-## Open questions
+## Decided on 2027-01-01
 
-- Is the New Year update 1.0 itself, or the first update after it?
-- Is a value from a command wanted, given the risk above?
-- Is there a date?
+- The New Year update is part of 1.0.0.
+- A value from a command is wanted. A command runs only after the user allows its exact text on this computer.

@@ -1,7 +1,7 @@
 //! Every way the settings can change. `tb-store::Store::apply` carries them out.
 
 use crate::action::{Action, KeyChord};
-use crate::art::TextArt;
+use crate::art::{Focus, TextArt};
 use crate::color::Rgb;
 use crate::id::{ArtId, PieceId, TemplateId, ThemeId};
 use crate::settings::{CursorSettings, PaneStyle, ShellChoice, Suggestions, WindowSettings};
@@ -89,6 +89,10 @@ pub enum Change {
     SetHideStartupOutput(bool),
     /// Of the wheel and the touchpad.
     SetScrollSpeed(f32),
+    /// The narrowest text box of the start screen, in columns.
+    SetNarrowestBox(u16),
+    /// The best point of a picture of the user's and of its smaller versions.
+    SetPictureFocus(ArtId, Focus),
     /// Replaces the action's chords. `None` removes them.
     SetShortcut(Action, Option<KeyChord>),
     SetSetupDone(bool),

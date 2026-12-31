@@ -25,6 +25,10 @@ pub const MAX_BLUR: u8 = 30;
 /// Times the normal speed of the wheel and the touchpad.
 pub const MIN_SCROLL_SPEED: f32 = 0.25;
 pub const MAX_SCROLL_SPEED: f32 = 4.0;
+/// Columns of the narrowest text box on the start screen.
+pub const MIN_NARROWEST_BOX: u16 = 12;
+pub const MAX_NARROWEST_BOX: u16 = 60;
+pub const DEFAULT_NARROWEST_BOX: u16 = 24;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -171,6 +175,9 @@ pub struct Settings {
     /// How fast the wheel and the touchpad scroll, [`MIN_SCROLL_SPEED`] to [`MAX_SCROLL_SPEED`];
     /// 1 is three lines for a notch of a wheel and the system's distance for a touchpad.
     pub scroll_speed: f32,
+    /// A text box of the start screen that would get fewer columns moves to a new row,
+    /// [`MIN_NARROWEST_BOX`] to [`MAX_NARROWEST_BOX`].
+    pub narrowest_box: u16,
     pub shortcuts: Vec<Shortcut>,
     pub setup_done: bool,
     /// The user's own themes. Built-ins are never stored.
@@ -197,6 +204,7 @@ impl Default for Settings {
             clear_keeps_start_screen: true,
             hide_startup_output: true,
             scroll_speed: 1.0,
+            narrowest_box: DEFAULT_NARROWEST_BOX,
             shortcuts: default_shortcuts(),
             setup_done: false,
             own_themes: Vec::new(),

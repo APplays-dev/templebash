@@ -40,3 +40,14 @@
 - A project's own setting that turns a Codex server on or off still counts in that project after you change your own row.
 - One entry that cannot be understood among your own servers in `~/.claude.json` still hides every Claude Code server and blocks changes.
 - A `.mcp.json` or `.codex/config.toml` in a folder above that cannot be understood hides all of that agent's servers in the folders below it.
+- Processor and graphics use and temperature, network speed and totals, and the name of the disk show on Linux only. Intel graphics report no use or temperature. The readings of NVIDIA and AMD graphics have not been tried on real cards.
+- On Windows the values on the start screen do not refresh. On Linux with Wayland they also refresh while the window is minimised.
+- On Windows, a text box cannot show what a command prints.
+- A program that a start screen command detaches from itself can keep running after templebash has stopped the command.
+- The same command in several views runs once for each view.
+- The `/` menu and the suggestion list have no scrollbar, and a scrollbar cannot be dragged with a finger.
+- Version 1.0.0-beta.3 and older remove the scroll speed from the settings file when they save it, and leave out a template that uses the new readings or a command.
+- After Esc or Ctrl+R at an empty prompt, the `/` menu stays closed until the next prompt, Ctrl+C or Ctrl+U.
+- If you leave the shell's vi insert mode with letters, such as `jk`, templebash does not notice, so `/` can open the menu instead of starting a search.
+- In a very narrow window, a picture that is too tall is left out, not cropped, and lettering wider than the window loses letters at its ends.
+- Your own copy of a built-in template that crops a picture keeps that crop as it is in a narrow window.
