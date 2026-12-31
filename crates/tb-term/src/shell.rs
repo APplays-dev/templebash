@@ -58,8 +58,8 @@ pub(crate) fn reads_aside(shell: ShellKind, event: &KeyEvent) -> Option<bool> {
         Key::Escape => Some(!matches!(shell, ShellKind::Cmd | ShellKind::PowerShell)),
         Key::Char(c) if chord => match c.to_ascii_lowercase() {
             'c' | 'u' if ctrl => Some(false),
-            // These only move, delete or draw again.
-            'a' | 'b' | 'd' | 'e' | 'f' | 'h' | 'k' | 'l' | 'w' if ctrl => None,
+            // These only move, delete, give up or draw again.
+            'a' | 'b' | 'd' | 'e' | 'f' | 'g' | 'h' | 'k' | 'l' | 'w' if ctrl => None,
             'b' | 'd' | 'f' if !ctrl => None,
             _ => Some(true),
         },
