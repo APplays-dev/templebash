@@ -95,9 +95,15 @@ jobs:
         run: cargo build --release --locked -p tb-app
       - name: Package
         run: packaging/linux/package.sh "$LABEL" licenses dist
+      - name: Package the AppImage
+        timeout-minutes: 5
+        run: packaging/linux/appimage.sh "$LABEL" licenses dist
       - name: Unpack and run
         timeout-minutes: 5
         run: packaging/linux/smoke.sh dist "$LABEL" "$VERSION"
+      - name: Run the AppImage
+        timeout-minutes: 5
+        run: packaging/linux/appimage-smoke.sh dist "$LABEL" "$VERSION"
       - name: Install into folders that need escaping
         timeout-minutes: 5
         run: packaging/linux/install-test.sh
