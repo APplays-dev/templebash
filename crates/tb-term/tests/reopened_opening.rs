@@ -21,8 +21,9 @@ fn block(name: &'static str, tall: u16) -> impl FnMut(Space) -> Vec<u8> + Send {
 
 /// Bash at its first prompt, under a block A of 5 rows.
 fn bash() -> Shell {
+    let full = "printf '\\033[?1049hfull'; read -r line; printf '\\033[?1049l'\n";
     let mut shell = Shell::start(Setup {
-        files: &[plain("bash")],
+        files: &[plain("bash"), ("full", full)],
         ..Setup::default()
     });
     shell.view.open_with(block("A", 5));
@@ -45,4 +46,28 @@ fn a_block_out_of_view_stays_as_it_is() {
     assert!(shell.view.snapshot() == top, "{:#?}", shell.screen());
     shell.view.scroll_to_bottom();
     assert!(shell.view.snapshot() == bottom, "{:#?}", shell.screen());
+}
+
+// Bugs: the block is drawn over a full-screen program; after it the old block stays, or output is
+// lost, doubled or swapped.
+#[test]
+fn a_block_chosen_under_a_full_screen_program_shows_at_the_next_prompt() {
+    let mut shell = bash();
+    shell.run("seq 3");
+    shell.type_text("sh ./full");
+    shell.enter();
+    shell.wait_row("full");
+    let full = shell.view.snapshot();
+
+    shell.view.reopen_with(block("B", 7));
+    assert!(shell.view.snapshot() == full, "{:#?}", shell.screen());
+
+    shell.enter();
+    shell.wait("new block", |s| s.screen()[0].starts_with("B 0"));
+    let screen = shell.screen();
+    assert!(screen[6].starts_with("B 6"), "{screen:#?}");
+    assert_eq!(
+        screen[7..].join("\n").trim_end(),
+        "$ seq 3\n1\n2\n3\n$ sh ./full\n$"
+    );
 }
