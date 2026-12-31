@@ -113,7 +113,7 @@ impl Refresh {
 
 impl Terminal {
     /// Brings the values of the start screen in front up to date when that is due. `minimised` is
-    /// asked before anything is read or drawn. Returns when to call again: `None` while there is
+    /// asked before anything is read. Returns when to call again: `None` while there is
     /// nothing to read or it is out of sight, until something else happens in the window.
     ///
     /// Not on Windows, where an open start screen is not drawn again yet.
@@ -139,13 +139,13 @@ impl Terminal {
         if !answered && !due {
             return refresh.due;
         }
-        if minimised() {
-            return None;
-        }
         // What has come is drawn, and drawing tells whether the block is in sight.
         let view = self.play_openings()?;
         let refresh = &mut self.start_refresh;
         if due && !refresh.asked {
+            if minimised() {
+                return None;
+            }
             let reader = refresh
                 .reader
                 .get_or_insert_with(|| Reader::start(Arc::clone(&self.spawner.wake)));
