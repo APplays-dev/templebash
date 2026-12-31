@@ -118,7 +118,7 @@ fn long_values() -> HashMap<Field, String> {
 }
 
 /// BH-start-05. Bugs: in a window of 100 to 111 columns the places close up, so that a piece runs
-/// into its neighbour and is pushed under it, or a line of fixed text goes on to a second row.
+/// into its neighbour and is pushed under it, or a line of fixed text, such as a command, goes on to a second row.
 #[test]
 fn every_template_keeps_its_arrangement_at_every_wide_width() {
     let values = long_values();
@@ -134,12 +134,12 @@ fn every_template_keeps_its_arrangement_at_every_wide_width() {
                     PieceKind::Text(_) => width,
                 };
                 let rows = rows_of(template, piece, width, &values);
-                // A heading or a sentence is as tall here as with all the room there is.
+                // A heading, a sentence or a list of commands is as tall here as with all the room there is.
                 if let PieceKind::Text(text) = &piece.kind
                     && text
                         .lines
                         .iter()
-                        .all(|l| l.label.is_empty() && matches!(l.value, LineValue::Text(_)))
+                        .all(|l| matches!(l.value, LineValue::Text(_)))
                     && rows > rows_of(template, piece, DESIGN_COLUMNS, &values)
                 {
                     faults.push(format!("{id} {columns}: {:?} wraps", piece.id));
