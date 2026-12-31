@@ -319,10 +319,7 @@ fn draw(screen: &Screen<'_>, less: &Less) -> (Canvas, Vec<Drawn>) {
                     };
                     if let Some(size) = *size {
                         let whole = screen.art(whole)?;
-                        let rows = less
-                            .rows
-                            .get(&piece.id)
-                            .map_or(room.rows, |r| r + 2);
+                        let rows = less.rows.get(&piece.id).map_or(room.rows, |r| r + 2);
                         let (size, crop) = fit(size, *crop, width, rows)?;
                         used.push(Drawn::Sized(piece.id.clone(), crop.of(size.cells()).rows));
                         // At its own size the piece is read where it is, so that no frame is
@@ -432,7 +429,7 @@ fn framed(picture: Canvas, frame: Option<&ArtFrame>) -> Canvas {
         edge,
         title,
     );
-    canvas.blit(&picture, 2, 1);
+    canvas.blit(&picture, ArtFrame::INSET.cols, ArtFrame::INSET.rows);
     canvas
 }
 
