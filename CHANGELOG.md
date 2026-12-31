@@ -19,6 +19,7 @@
 - zsh with a theme that rebuilds the prompt, such as powerlevel10k, keeps the `/` menu, suggestions and the start screen on `clear` after the first command (#191).
 - After `source ~/.bashrc` or `exec bash`, an idle bash is no longer taken to be running a command, so closing the view does not ask (#141).
 - In bash, your own DEBUG trap no longer runs for templebash's commands at the prompt, so command timers do not count the time spent there and tab titles do not show those commands (#142).
+- A bash prompt that shows the status of each part of a pipe sees every part, not only one (#143).
 
 ## 1.0.0-beta.3 (beta)
 
