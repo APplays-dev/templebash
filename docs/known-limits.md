@@ -1,4 +1,4 @@
-# Known limits of 1.0.0-beta.2
+# Known limits of 1.0.0-beta.3
 
 - The files are unsigned, so Windows and macOS warn you.
 - Windows and macOS have not been tried by hand. Only the automatic tests run there.
