@@ -229,6 +229,7 @@ jobs:
           cd dist
           # Naming each file fails the run if one is missing.
           sha256sum "templebash-$LABEL-linux-x86_64.tar.gz" "templebash_${LABEL}_amd64.deb" \
+            "templebash-$LABEL-x86_64.AppImage" \
             "templebash-$LABEL-windows-x86_64-setup.exe" "templebash-$LABEL-windows-x86_64.zip" \
             "templebash-$LABEL-macos-universal.dmg" "templebash-$LABEL-macos-universal.zip" \
             | tee SHA256SUMS.txt
