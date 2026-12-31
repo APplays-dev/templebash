@@ -1,6 +1,6 @@
 //! What scrolls in the views of the tab in front.
 
-use tb_core::geom::{CellPos, CellRect};
+use tb_core::geom::{CellPos, CellRect, GridSize};
 use tb_core::id::ViewId;
 use tb_core::input::Modifiers;
 
@@ -54,14 +54,25 @@ impl Terminal {
             let grid = &panes.iter().find(|p| p.view == view)?.grid;
             let mut cells = pane.inner;
             cells.origin.row += self.top();
-            if grid.alt_screen || grid.history_len == 0 {
-                return None;
-            }
-            let visible = usize::from(grid.size().rows);
-            let extent = Extent {
-                total: grid.history_len + visible,
-                visible,
-                first: grid.history_len - grid.scroll_offset,
+            let extent = if let Some(library) = self.library_of(pane.view) {
+                let (rows, lines, first) = library.borrow().scrolled()?;
+                cells.origin.row += rows.start;
+                cells.size = GridSize::new(cells.size.cols, rows.end - rows.start);
+                Extent {
+                    total: lines,
+                    visible: usize::from(rows.end - rows.start),
+                    first,
+                }
+            } else {
+                if grid.alt_screen || grid.history_len == 0 {
+                    return None;
+                }
+                let visible = usize::from(grid.size().rows);
+                Extent {
+                    total: grid.history_len + visible,
+                    visible,
+                    first: grid.history_len - grid.scroll_offset,
+                }
             };
             let right = |r: CellRect| r.origin.col + r.size.cols;
             Some(Scrolled {
@@ -82,7 +93,9 @@ impl Terminal {
 
     /// Shows `view` from the line `first`, for a drag of its scrollbar.
     pub fn scroll_view_to(&mut self, view: ViewId, first: usize) {
-        if let Some(shell) = self
+        if let Some(library) = self.library_of(view) {
+            library.borrow_mut().scroll_to_line(first);
+        } else if let Some(shell) = self
             .tabs
             .sessions
             .get_mut(&view)

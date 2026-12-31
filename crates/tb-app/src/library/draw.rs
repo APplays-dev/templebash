@@ -98,6 +98,7 @@ impl Library {
     pub fn draw(&mut self, size: GridSize) -> GridSnapshot {
         let mut grid = GridSnapshot::blank(size);
         self.hits.clear();
+        self.long = None;
         if size != self.size {
             self.size = size;
             self.cursor_mut().free = false;
@@ -332,6 +333,8 @@ impl Library {
                 .position(|l| matches!(l, Line::Row(other, ..) if *other == id))
         });
         let scroll = self.scroll_to(lines.len(), chosen, chosen_line, rows.len());
+        self.long =
+            (!rows.is_empty() && lines.len() > rows.len()).then(|| (rows.clone(), lines.len()));
 
         for ((index, line), row) in lines.iter().enumerate().skip(scroll).zip(rows) {
             match line {
