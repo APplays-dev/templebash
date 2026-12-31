@@ -531,7 +531,14 @@ fn moon_valley() -> Template {
         "moon-valley",
         "Moon valley",
         vec![
-            library_art("midnight-moon-mountains-large", (72, 22)),
+            // Short of its last columns, so that the boxes stay beside it in any wide window.
+            trimmed(
+                library_art("midnight-moon-mountains-large", (68, 22)),
+                Crop {
+                    right: 4,
+                    ..Crop::default()
+                },
+            ),
             // Wide enough for the longest date on one line.
             hello((73, 0), 39),
             system_box((73, 5), 39),
