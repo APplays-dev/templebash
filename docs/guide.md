@@ -24,16 +24,24 @@ On Windows with WSL, you can run a WSL distribution instead. Pick it in [**Setti
 
 ## Start screen and text art
 
-The start screen shows in the first view of a new window. Nineteen templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
+The start screen shows in the first view of a new window. 27 templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
 
-Four of them fill a wide window with large pictures and boxes about your computer:
+These twelve fill a wide window with large art and text:
 
-| Template | How it is laid out |
+| Template | What it shows |
 |---|---|
-| Panorama | A picture across the window, over a row of boxes. |
-| Control room | A picture over three boxes, and a column of readings beside them. |
+| Departures | A flip board with the readings set out like a timetable. |
+| Launch pad | A pre-flight checklist beside a rocket about to leave. |
+| Neon street | A neon sign and a rainy street over one strip of facts. |
+| Waterfall | Falling water in the middle, readings on both banks. |
+| Lighthouse watch | A turning light over the sea, with a quiet column in the sky. |
+| Panorama | A cabin at night across the window, over boxes and a strip with the day. Smoke, light, stars and trees move. |
+| Control room | The Mars base over three boxes, and readings at its side. In wide and medium windows, a pickup truck drives past the base. |
+| Gallery filmstrip | A temple by a lake at night over three small framed pictures. |
+| Gallery launch night | A rocket lifting off beside a temple and a night train. |
+| Gallery triptych | Three tall pictures side by side, with a short caption under each. |
+| Gallery night shift | Large lettering and a text column beside a cabin, a rocket and a lighthouse. |
 | Magazine | Pictures and boxes that change sides half way down. |
-| Gallery | Three pictures hung together, with their plaques. |
 
 A start screen has a wide, a medium and a small size, for windows and splits of different widths. Pick the size in **Layout** and edit it by itself. A size you have not edited follows the wide one. On Linux and macOS the start screen rearranges while you resize.
 
