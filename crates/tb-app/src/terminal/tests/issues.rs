@@ -5,6 +5,9 @@
 use std::fs;
 use std::sync::atomic::AtomicUsize;
 
+#[cfg(target_os = "linux")]
+use tb_core::settings::Settings;
+
 use super::*;
 
 /// A home folder that goes with the test.
@@ -30,6 +33,13 @@ impl Drop for Home {
 
 /// A window of 80 by 24 in `home`, with `program` at its first prompt.
 fn window(program: &str, home: &Home) -> Window {
+    let mut window = unread(program, home);
+    at_prompt(&mut window);
+    window
+}
+
+/// [`window`] before any of the shell's output is read.
+fn unread(program: &str, home: &Home) -> Window {
     let env = [
         ("HOME", home.0.clone()),
         ("ZDOTDIR", home.0.clone()),
@@ -49,13 +59,11 @@ fn window(program: &str, home: &Home) -> Window {
         }),
         home: None,
     };
-    let mut window = Window {
+    Window {
         terminal: Terminal::new(spawner, GridSize::new(80, 24), default_shortcuts()),
         woken,
         effects: Vec::new(),
-    };
-    at_prompt(&mut window);
-    window
+    }
 }
 
 fn at_prompt(window: &mut Window) {
@@ -152,4 +160,37 @@ fn vi_mode_history_search_keeps_a_slash_and_enter() {
     window.press(Key::Escape, Modifiers::empty(), Some("\u{1b}"));
     window.shows("(cmd)");
     search_keeps_the_slash_and_enter(&mut window);
+}
+
+// Bug: after another theme, a start screen with a command below it kept the old theme's picture,
+// also when `clear` brought it back (#179). Rows move only on Linux.
+#[cfg(target_os = "linux")]
+#[test]
+fn another_theme_brings_its_picture_to_a_start_screen_after_a_command() {
+    let chosen = |theme: &str| Settings {
+        theme: ThemeId::new(theme),
+        ..Settings::default()
+    };
+    let home = Home::new("");
+    let open = |theme: &str| {
+        let mut window = unread("/bin/bash", &home);
+        window.terminal.resize(GridSize::new(112, 60));
+        window.terminal.show_start_screen(&chosen(theme));
+        at_prompt(&mut window);
+        window
+    };
+    let picture = |window: &Window| {
+        let text = window.view_text();
+        text.lines().take(9).collect::<Vec<_>>().join("\n")
+    };
+    let mut window = open("midnight");
+    window.run("echo ran-$((1+1))");
+    window.shows("\nran-2");
+    at_prompt(&mut window);
+    let ocean = picture(&open("ocean"));
+    assert_ne!(picture(&window), ocean);
+
+    window.terminal.follow_start_screen(&chosen("ocean"));
+    assert_eq!(picture(&window), ocean, "{}", window.screen());
+    assert!(window.view_text().contains("ran-2"), "{}", window.screen());
 }
