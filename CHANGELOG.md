@@ -37,6 +37,7 @@
 - A cursor effect added by a later version no longer makes this one treat the whole settings file as damaged. It uses the default effect and keeps the rest (#199).
 - A skills folder linked to another, such as Claude Code's to the shared one, is listed once, removing a skill there says who else loses it, and you can tick only Claude Code to add one. Adding for all agents through a link to a missing folder also works (#88).
 - A project's `.codex/config.toml` that only turns a server off no longer stops you from seeing and changing your Codex servers (#97).
+- Turning a Codex server on or off changes the file of the row you picked. Turning off your own no longer writes to the project's shared file (#98).
 
 ## 1.0.0-beta.3 (beta)
 
