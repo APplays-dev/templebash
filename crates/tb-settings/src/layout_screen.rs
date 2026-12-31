@@ -43,7 +43,7 @@ pub fn sized(template: &Template, size: SizeClass, narrowest: u16) -> Template {
     };
     let own = own
         .cloned()
-        .unwrap_or_else(|| layout::settled_narrowest(template, size, narrowest));
+        .unwrap_or_else(|| layout::settled(template, size, narrowest));
     Template {
         id: template.id.clone(),
         name: template.name.clone(),

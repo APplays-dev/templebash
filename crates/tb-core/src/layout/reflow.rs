@@ -46,7 +46,8 @@ fn bordered(piece: &Piece) -> bool {
 }
 
 /// Boxes of one column of the template, of about one width, that touch or have one free row
-/// between them as a heading and its box do: their places in `placed`, each with the free rows above it. They move together.
+/// between them as a heading and its box do: their places in `placed`, each with the free rows
+/// above it. They move together.
 struct Unit {
     members: Vec<(usize, u16)>,
     x: u16,

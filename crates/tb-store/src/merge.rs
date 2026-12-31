@@ -110,6 +110,6 @@ fn at_size(s: &Settings, id: &TemplateId, size: SizeClass) -> Option<Arrangement
     };
     Some(
         own.clone()
-            .unwrap_or_else(|| layout::settled_narrowest(template, size, s.narrowest_box)),
+            .unwrap_or_else(|| layout::settled(template, size, s.narrowest_box)),
     )
 }

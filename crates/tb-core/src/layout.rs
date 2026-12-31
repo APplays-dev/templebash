@@ -139,13 +139,9 @@ fn art_x(col: u16, cols: u16, design: u16, width: u16, anchor: Anchor) -> u16 {
 }
 
 /// The arrangement an automatic size gets with its first edit: where its pieces are placed at the
-/// size's design width, written as positions, so that the look there does not change.
-pub fn settled(template: &Template, size: SizeClass) -> Arrangement {
-    settled_narrowest(template, size, DEFAULT_NARROWEST_BOX)
-}
-
-/// [`settled`] for the narrowest text box that the screen is drawn with.
-pub fn settled_narrowest(template: &Template, size: SizeClass, narrowest: u16) -> Arrangement {
+/// size's design width, written as positions, so that the look there does not change. `narrowest` is
+/// the narrowest text box that the screen is drawn with.
+pub fn settled(template: &Template, size: SizeClass, narrowest: u16) -> Arrangement {
     let columns = size.design_columns();
     let room = area(&template.layout, columns, CELL_WIDTH);
     let mut own = Arrangement {

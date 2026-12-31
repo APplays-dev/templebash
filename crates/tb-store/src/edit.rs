@@ -600,9 +600,9 @@ fn edit_template(
                     size.design_columns(),
                 )?,
                 Some(own) => {
-                    let start = own.clone().unwrap_or_else(|| {
-                        layout::settled_narrowest(before, *size, s.narrowest_box)
-                    });
+                    let start = own
+                        .clone()
+                        .unwrap_or_else(|| layout::settled(before, *size, s.narrowest_box));
                     let mut next = start.clone();
                     let design = size.design_columns();
                     edit_size(&mut next.layout, &mut next.pieces, edit, design)?;
