@@ -1,9 +1,6 @@
 //! A value from a command of the user (BH-start-39): the first line it prints, as plain text, and
 //! when the command runs. Commands do not run on Windows yet.
 
-// Not on the start screen yet.
-#![allow(dead_code)]
-
 use std::collections::HashMap;
 use std::io::Read;
 use std::os::unix::process::CommandExt;
