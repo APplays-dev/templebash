@@ -62,9 +62,17 @@ const NOTES: [(&str, &str); 19] = [
     ),
 ];
 
-/// The order is the order in Settings: the newest scenes, then the rest, oldest first.
+/// The order is the order in Settings: big scenes first, the basic templates last (BH-start-17).
 pub(super) fn build() -> Vec<Template> {
     let templates = vec![
+        panorama(),
+        control_room(),
+        gallery(),
+        moon_valley(),
+        big_temple(),
+        big_wordmark(),
+        dashboard(),
+        magazine(),
         art_left(),
         art_right(),
         centred(),
@@ -76,14 +84,6 @@ pub(super) fn build() -> Vec<Template> {
         small_card(),
         twin_cards(),
         art_below(),
-        dashboard(),
-        big_temple(),
-        moon_valley(),
-        big_wordmark(),
-        panorama(),
-        control_room(),
-        magazine(),
-        gallery(),
     ];
     let noted = templates.into_iter().map(with_note);
     scenes::build().into_iter().chain(noted).collect()
