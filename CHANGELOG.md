@@ -40,6 +40,7 @@
 - Turning a Codex server on or off changes the file of the row you picked. Turning off your own no longer writes to the project's shared file (#98).
 - A bad server entry or a byte order mark in a project's `.mcp.json` no longer hides every Claude Code server and blocks all changes (#99).
 - In a subfolder of a project, `/mcp` shows the project's Claude Code and Codex servers, and changes them in the file where they are (#100).
+- After `cd`, `/mcp` works on the new folder, so a server is no longer added to the project you left (#129).
 
 ## 1.0.0-beta.3 (beta)
 
