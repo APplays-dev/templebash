@@ -317,6 +317,15 @@ fn neon_street() -> Template {
         top: 3,
         ..Crop::default()
     };
+    // In one column every label is as long as the longest, so that the values line up.
+    let level = |mut piece: Piece| {
+        if let PieceKind::Text(text) = &mut piece.kind {
+            for line in &mut text.lines {
+                line.label = format!("{:<10}", line.label);
+            }
+        }
+        piece
+    };
     // One blank column is left at each side: cropped closer, the small sign of a low window would
     // lose its frame.
     let wide_sign = Crop {
@@ -353,9 +362,9 @@ fn neon_street() -> Template {
             placed(vec![
                 sign(),
                 trimmed(street((0, 12), (34, 9)), near),
-                system((0, 22), 44),
-                machine((0, 25), 44),
-                session((0, 28), 44),
+                level(system((0, 22), 44)),
+                level(machine((0, 25), 44)),
+                level(session((0, 28), 44)),
                 today((0, 31), 44),
             ]),
         ),
