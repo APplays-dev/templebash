@@ -222,6 +222,8 @@ impl Scrollbars {
 }
 #[cfg(test)]
 mod tests {
+    use tb_core::geom::{CellPos, CellRect};
+
     use super::*;
 
     // Bug: at a slow speed each small touchpad move rounds to no line, and the text never moves.
@@ -231,5 +233,67 @@ mod tests {
         let by = MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, 5.0));
         let lines: i32 = (0..64).map(|_| wheel.lines(by, 20, 0.25)).sum();
         assert_eq!(lines, 4);
+    }
+
+    const CELL: CellMetrics = CellMetrics {
+        width: 8,
+        height: 16,
+    };
+    const WINDOW: PixelSize = PixelSize {
+        width: 800,
+        height: 400,
+    };
+
+    fn view(framed: bool, cols: u16) -> Scrolled {
+        Scrolled {
+            view: ViewId(1),
+            cells: CellRect {
+                origin: CellPos::new(0, 0),
+                size: GridSize::new(cols, 20),
+            },
+            beside: 2,
+            framed,
+            extent: Extent {
+                total: 10_020,
+                visible: 20,
+                first: 10_000,
+            },
+        }
+    }
+
+    // Bugs: the thumb of a long scrollback is too small to take hold of, a drag cannot reach the
+    // oldest or the newest line, or a press on text is taken for one on the bar (BR-term-21).
+    #[test]
+    fn a_bar_is_taken_beside_the_text_and_reaches_both_ends() {
+        for (framed, cols) in [(false, 98), (true, 40)] {
+            let mut bars = Scrollbars::default();
+            let drawn = bars.show(&[view(framed, cols)], CELL, WINDOW, 1.0)[0];
+            assert!(drawn.thumb_height >= CELL.height, "{drawn:?}");
+            assert_eq!(drawn.thumb_y + drawn.thumb_height, drawn.y + drawn.height);
+            let text = f64::from(cols) * f64::from(CELL.width);
+            assert!(f64::from(drawn.x) >= text, "{drawn:?}");
+            assert!(!bars.over(PhysicalPosition::new(text - 1.0, 10.0)));
+
+            let on = |y| PhysicalPosition::new(f64::from(drawn.x), y);
+            assert_eq!(bars.press(on(0.0)), Some(Some((ViewId(1), 0))));
+            assert_eq!(bars.drag(on(5_000.0)), Some((ViewId(1), 10_000)));
+            assert_eq!(bars.drag(on(-50.0)), Some((ViewId(1), 0)));
+            assert!(bars.release());
+            assert_eq!(bars.press(on(f64::from(drawn.thumb_y) + 1.0)), Some(None));
+        }
+    }
+
+    // Bug: a narrow window has no padding beside its text, and a scrollbar would cover the last
+    // column (BR-term-21).
+    #[test]
+    fn a_window_without_padding_keeps_room_for_a_bar() {
+        let narrow = PixelSize {
+            width: 320,
+            height: 400,
+        };
+        let kept = cells(GridSize::new(40, 25), narrow, CELL, 1.0);
+        assert_eq!(kept, GridSize::new(39, 25));
+        let wide = cells(GridSize::new(100, 25), WINDOW, CELL, 1.0);
+        assert_eq!(wide, GridSize::new(100, 25));
     }
 }

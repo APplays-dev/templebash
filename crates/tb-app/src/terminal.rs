@@ -698,6 +698,8 @@ mod tests {
     mod review;
     mod screen_end;
     mod screens;
+    #[cfg(unix)]
+    mod scrollbar;
     mod slash;
     mod splits;
     mod start_screen;
