@@ -37,3 +37,17 @@ impl Wheel {
         whole as i32
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Bug: at a slow speed each small touchpad move rounds to no line, and the text never moves.
+    #[test]
+    fn small_moves_add_up_at_a_slow_speed() {
+        let mut wheel = Wheel::default();
+        let by = MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, 5.0));
+        let lines: i32 = (0..64).map(|_| wheel.lines(by, 20, 0.25)).sum();
+        assert_eq!(lines, 4);
+    }
+}
