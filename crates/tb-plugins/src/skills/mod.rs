@@ -83,7 +83,8 @@ pub fn list(places: &[SkillPlace]) -> Vec<Skill> {
 }
 
 /// The folders of skills under `home` for the `installed` agents. The shared folder is first and
-/// is always there.
+/// is always there. A folder reached by two names, through a link, is one place with the readers
+/// of both.
 pub fn skill_places(home: &Path, installed: &[Tool]) -> Vec<SkillPlace> {
     let support = |tool: Tool| agent(tool).skills.here().copied();
     let mut places = vec![SkillPlace {
@@ -95,12 +96,14 @@ pub fn skill_places(home: &Path, installed: &[Tool]) -> Vec<SkillPlace> {
             .collect(),
         shared: true,
     }];
+    let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     for &tool in installed {
         let Some(folder) = support(tool).and_then(|s| s.folder) else {
             continue;
         };
         let path = home.join(folder);
-        match places.iter_mut().find(|place| place.path == path) {
+        let same = |place: &&mut SkillPlace| real(&place.path) == real(&path);
+        match places.iter_mut().find(same) {
             Some(place) if !place.tools.contains(&tool) => place.tools.push(tool),
             Some(_) => {}
             None => places.push(SkillPlace {
