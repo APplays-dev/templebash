@@ -526,8 +526,9 @@ impl Template {
 
 /// A template as the settings file holds it. With every size automatic this is the 0.5.0 form. With
 /// an own size the mode is one that 0.4.0 to 0.5.0 do not know, so that they leave the whole
-/// template alone and write it back as it was. An anchor or a crop does the same for 0.6.0, and a
-/// picture size for 1.0.0-beta.1, and a frame for the version after it. A note is plain text that an older version drops without harm.
+/// template alone and write it back as it was. An anchor or a crop does the same for 0.6.0, a
+/// picture size for 1.0.0-beta.1, and a frame for 1.0.0-beta.2. A note is plain text that an older
+/// version drops without harm.
 #[derive(Serialize, Deserialize)]
 struct TemplateFile {
     id: TemplateId,
