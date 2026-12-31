@@ -10,7 +10,7 @@ use crate::template::{
     ArtFrame, BoxLine, Crop, Field, Piece, PieceKind, Template, TextAlign, TextBox,
 };
 
-use super::{aligned, line, picture, placed, sized, text_at, trimmed};
+use super::{aligned, line, picture, placed, sized, text_at, text_lines, trimmed};
 
 fn cut(left: u16, top: u16, right: u16, bottom: u16) -> Crop {
     Crop {
@@ -31,6 +31,29 @@ fn framed(mut piece: Piece, title: &str, title_color: ColorRole) -> Piece {
         });
     }
     piece
+}
+
+/// Text without a border, under a heading if it has one.
+fn headed(title: &str, lines: Vec<BoxLine>) -> TextBox {
+    TextBox {
+        title: title.into(),
+        title_color: ColorRole::Accent,
+        lines,
+        ..TextBox::default()
+    }
+}
+
+/// Fixed lines of text in the dim colour.
+fn dim(lines: &[&str]) -> TextBox {
+    TextBox {
+        value_color: ColorRole::Dim,
+        ..headed("", plain_lines(lines))
+    }
+}
+
+fn plain_lines(lines: &[&str]) -> Vec<BoxLine> {
+    let all: Vec<(&str, &str)> = lines.iter().map(|&text| ("", text)).collect();
+    text_lines(&all)
 }
 
 /// Three small pictures under a wide one, and a line of readings.
@@ -92,5 +115,89 @@ pub(super) fn filmstrip() -> Template {
             centred("today", (0, 27), 38, day()),
             centred("system", (0, 30), 38, facts()),
         ]),
+    )
+}
+
+/// A rocket at full height beside a temple and a night train, with the story of the evening between
+/// them.
+pub(super) fn launch_night() -> Template {
+    let rocket = |id, size, crop| {
+        let art = trimmed(picture("art", id, (0, 0), size), crop);
+        framed(art, "Lift off", ColorRole::Text)
+    };
+    let lake = |id, at, size, crop| {
+        let art = trimmed(picture("art-2", id, at, size), crop);
+        framed(art, "Temple lake", ColorRole::Dim)
+    };
+    let train = |id, at, size, crop| {
+        let art = trimmed(picture("art-3", id, at, size), crop);
+        framed(art, "Night train", ColorRole::Dim)
+    };
+    // The three parts stand one right under the other, `(x, y)` being the first.
+    let story = |x: u16, y: u16, width, opening: &[&str]| {
+        let rows = opening.len() as u16 + 1;
+        let tip = text_lines(&[("Tip", "Ctrl+R finds an old command.")]);
+        [
+            text_at(
+                "story",
+                (x, y),
+                width,
+                headed("Launch night", plain_lines(opening)),
+            ),
+            text_at(
+                "train",
+                (x, y + rows),
+                width,
+                dim(&["The last train is heading home."]),
+            ),
+            text_at("tip", (x, y + rows + 1), width, headed("", tip)),
+        ]
+    };
+    let now = |at, width| {
+        let lines = vec![
+            line("Memory", Field::Memory),
+            line("Disk", Field::Disk),
+            line("Uptime", Field::Uptime),
+        ];
+        text_at("now", at, width, headed("Right now", lines))
+    };
+    let with = |art: [Piece; 3], story: [Piece; 3], now: Piece| {
+        let mut pieces = art.to_vec();
+        pieces.extend(story);
+        pieces.push(now);
+        pieces
+    };
+    let one_line = ["The pad is lit and the lake is still."];
+    sized(
+        "gallery-launch-night",
+        "Gallery launch night",
+        with(
+            [
+                rocket("rocket-liftoff", (34, 32), cut(37, 0, 37, 0)),
+                lake("temple-lake", (42, 0), (66, 17), cut(29, 6, 13, 5)),
+                train("night-train", (42, 23), (66, 9), cut(10, 11, 0, 4)),
+            ],
+            story(41, 18, 36, &["The pad is lit and", "the lake is still."]),
+            now((78, 18), 30),
+        ),
+        placed(with(
+            [
+                rocket("rocket-liftoff-large", (30, 24), cut(25, 0, 21, 0)),
+                lake("temple-lake-large", (32, 0), (44, 14), cut(24, 4, 8, 6)),
+                train("night-train", (0, 25), (76, 9), cut(0, 11, 0, 4)),
+            ],
+            story(32, 15, 44, &one_line),
+            now((32, 20), 44),
+        )),
+        // The rocket and the train: the temple gives way.
+        placed({
+            let mut pieces = vec![
+                rocket("rocket-liftoff-small", (38, 14), Crop::default()),
+                train("night-train-small", (0, 15), (38, 9), cut(0, 4, 0, 1)),
+            ];
+            pieces.extend(story(0, 25, 44, &one_line));
+            pieces.push(now((0, 30), 44));
+            pieces
+        }),
     )
 }
