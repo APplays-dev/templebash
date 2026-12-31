@@ -87,6 +87,8 @@ pub enum Change {
     SetSuggestions(Suggestions),
     SetClearKeepsStartScreen(bool),
     SetHideStartupOutput(bool),
+    /// Of the wheel and the touchpad.
+    SetScrollSpeed(f32),
     /// Replaces the action's chords. `None` removes them.
     SetShortcut(Action, Option<KeyChord>),
     SetSetupDone(bool),

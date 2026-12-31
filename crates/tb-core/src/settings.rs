@@ -22,6 +22,9 @@ pub const MIN_CURSOR_SPEED: f32 = 0.5;
 pub const MAX_CURSOR_SPEED: f32 = 2.0;
 /// Pixels.
 pub const MAX_BLUR: u8 = 30;
+/// Times the normal speed of the wheel and the touchpad.
+pub const MIN_SCROLL_SPEED: f32 = 0.25;
+pub const MAX_SCROLL_SPEED: f32 = 4.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -165,6 +168,9 @@ pub struct Settings {
     pub clear_keeps_start_screen: bool,
     /// A banner that the shell's own files print before the first prompt is taken off the screen.
     pub hide_startup_output: bool,
+    /// How fast the wheel and the touchpad scroll, [`MIN_SCROLL_SPEED`] to [`MAX_SCROLL_SPEED`];
+    /// 1 is three lines for a notch of a wheel and the system's distance for a touchpad.
+    pub scroll_speed: f32,
     pub shortcuts: Vec<Shortcut>,
     pub setup_done: bool,
     /// The user's own themes. Built-ins are never stored.
@@ -190,6 +196,7 @@ impl Default for Settings {
             suggestions: Suggestions::default(),
             clear_keeps_start_screen: true,
             hide_startup_output: true,
+            scroll_speed: 1.0,
             shortcuts: default_shortcuts(),
             setup_done: false,
             own_themes: Vec::new(),
