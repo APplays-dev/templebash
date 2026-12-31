@@ -1,6 +1,7 @@
 """validate every piece listed in ../index.json: python3 validate.py
 checks: json shape, ids, theme/size classes, widths, single-width characters, roles, fallbacks"""
 import json, os, sys, unicodedata
+import frames as frames_of
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ART = os.path.join(HERE, "..")
@@ -25,6 +26,23 @@ def bad_char(c):
         return "wide character"
     if c in "\u00a0\u2028\u2029":
         return "non-plain space"
+    return None
+
+
+def bad_frame(g, rows):
+    """what is wrong with the shape of a frame after the first, or None: whole, or packed against the one before"""
+    if set(g) == {"lines", "roles"}:
+        return None
+    if set(g) != {"changed"} or not isinstance(g["changed"], list):
+        return "is neither whole (lines, roles) nor packed (changed)"
+    at = -1
+    for row in g["changed"]:
+        if not (isinstance(row, list) and len(row) == 3 and isinstance(row[0], int)
+                and isinstance(row[1], str) and isinstance(row[2], str)):
+            return "has a changed row that is not [row, line, roles]"
+        if not at < row[0] < rows:
+            return f"lists row {row[0]} out of order or past the {rows} rows"
+        at = row[0]
     return None
 
 
@@ -75,7 +93,13 @@ def main():
             errs.append(f"{pid}: a moving piece needs frames and a frame_ms from 80 to 1000")
         if e.get("frames", 1) != len(later) + 1:
             errs.append(f"{pid}: index and file disagree on frames")
-        grids = [(p["lines"], p["roles"])] + [(g["lines"], g["roles"]) for g in later]
+        shape = [bad_frame(g, p["rows"]) for g in later]
+        for k, why in enumerate(shape):
+            if why:
+                errs.append(f"{pid}: frame {k + 1} {why}")
+        if any(shape):
+            continue
+        grids = frames_of.unpack(p)
         if any(len(g) != p["rows"] for pair in grids for g in pair):
             errs.append(f"{pid}: line count differs from rows")
         for y, (ln, rl) in ((y, row) for g in grids for y, row in enumerate(zip(*g))):

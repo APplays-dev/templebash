@@ -1,5 +1,6 @@
 """quick PIL preview of pieces (iteration aid; the real check is sheet.mjs in a browser)"""
 import json, re, sys, os, tempfile
+import frames
 from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONT = "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf"
@@ -38,5 +39,5 @@ if __name__ == "__main__":
     ls = []
     for i in ids:
         p = json.load(open(os.path.join(HERE, "..", "pieces", i + ".json"), encoding="utf-8"))
-        ls.append((p["lines"], p["roles"]))
+        ls.append(frames.unpack(p)[int(os.environ.get("FRAME", 0))])
     render(ls, theme, os.environ.get("OUT", os.path.join(tempfile.gettempdir(), "v.png")))

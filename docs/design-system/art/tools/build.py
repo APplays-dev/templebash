@@ -18,11 +18,12 @@ def piece(id, name, theme, size, technique, techniques=None, fallback=None, bg="
     return deco
 
 
-def live(id, name, theme, size, technique, frames, ms, **more):
-    """a moving piece: fn(W, H, f) draws frame f of `frames`, each shown for `ms` milliseconds"""
+def live(id, name, theme, size, technique, frames, ms, packed=False, **more):
+    """a moving piece: fn(W, H, f) draws frame f of `frames`, each shown for `ms` milliseconds.
+    `packed` stores each frame after the first as the rows that changed (frames.py); a long piece needs it."""
     def deco(fn):
         piece(id, name, theme, size, technique, **more)(lambda W, H: fn(W, H, 0))
-        REG[-1].update(ms=ms, later=lambda W, H: [fn(W, H, f) for f in range(1, frames)])
+        REG[-1].update(ms=ms, packed=packed, later=lambda W, H: [fn(W, H, f) for f in range(1, frames)])
         return fn
     return deco
 
@@ -43,11 +44,12 @@ def main(only=None):
         layer = p["fn"](W, H)
         assert isinstance(layer, Layer) and layer.W == W and layer.H == H, p["id"]
         path = os.path.join(OUT, p["id"] + ".json")
+        later = p["later"](W, H) if "later" in p else []
         write_piece(path, p["id"], p["name"], p["theme"], p["size"], p["technique"], p["techniques"], layer,
-                    p["fallback"], p["bg"], p["note"], p.get("ms", 0), p["later"](W, H) if "later" in p else [])
+                    p["fallback"], p["bg"], p["note"], p.get("ms", 0), later, p.get("packed", False))
         index.append({k: p[k] for k in ("id", "name", "theme", "size", "technique", "techniques", "bg", "fallback")}
                      | {"columns": W, "rows": H, "file": "pieces/" + p["id"] + ".json"}
-                     | ({"frames": len(p["later"](W, H)) + 1} if "later" in p else {}))
+                     | ({"frames": len(later) + 1} if "later" in p else {}))
     index.sort(key=lambda e: (e["theme"], ["small", "large", "full"].index(e["size"]), e["id"]))
     with open(os.path.join(HERE, "..", "index.json"), "w", encoding="utf-8") as f:
         f.write('{\n "version": 1,\n "roles": "t d f a r g y b m c",\n "pieces": [\n')
