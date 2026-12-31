@@ -10,6 +10,7 @@ mod layout_screen;
 mod setup;
 mod shortcuts;
 mod suggestions;
+mod template_filter;
 mod templates;
 mod text_art;
 mod text_boxes;

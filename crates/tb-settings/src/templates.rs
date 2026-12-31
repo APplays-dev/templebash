@@ -8,6 +8,7 @@ use tb_core::settings::Settings;
 use tb_core::template::{DESIGN_COLUMNS, Template};
 
 use crate::kit::{self, color};
+use crate::template_filter::Facts;
 use crate::{Request, Section, SettingsUi, layout_screen as screen, themes};
 
 /// What the section keeps between frames.
@@ -85,9 +86,7 @@ fn card(
                 });
             });
             thumbnail(ui, settings, template);
-            if !template.note.is_empty() {
-                kit::hint(ui, &template.note);
-            }
+            about(ui, settings, template);
             ui.horizontal_wrapped(|ui| {
                 let button = |ui: &mut Ui, on: bool, text: &str| {
                     let response = kit::button_if(ui, on, text);
@@ -131,6 +130,19 @@ fn card(
                 }
             });
         });
+}
+
+/// The note, and at its right what the template is like.
+fn about(ui: &mut Ui, settings: &Settings, template: &Template) {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+        let tags = egui::RichText::new(Facts::of(template, settings).tags());
+        ui.label(tags.small().color(kit::DIM));
+        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+            if !template.note.is_empty() {
+                kit::hint(ui, &template.note);
+            }
+        });
+    });
 }
 
 /// The template as a wide window shows it, small.
