@@ -59,7 +59,6 @@ __tb_precmd() {
   esac
   dir=${dir//\%/%25}
   printf '\033]133;D;%s\007\033]7;file://%s\007\033]133;A\007' "$__tb_status" "${dir//[[:cntrl:]]/}"
-  return "$__tb_status"
 }
 # What `View::shell_facts` reads.
 __tb_tell() {
@@ -85,7 +84,6 @@ __tb_mark() {
     *'133;B'*) ;;
     *) PS1="${PS1-}"'\[\033]133;B\007\]' ;;
   esac
-  return "$__tb_status"
 }
 # Runs `__tb_mark` when the user's part has set a prompt without the mark, and once for the facts.
 # A simple command sets off the DEBUG trap, and a command timer then counts the time at the prompt:
