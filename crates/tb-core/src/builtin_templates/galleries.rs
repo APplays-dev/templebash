@@ -349,3 +349,121 @@ pub(super) fn triptych() -> Template {
         )),
     )
 }
+
+/// Large lettering over a column of text, beside a cabin, a rocket and a lighthouse.
+pub(super) fn night_shift() -> Template {
+    // The lettering without the blank columns after it.
+    let headline = || {
+        let art = picture("art", "headline-night-shift", (0, 0), (32, 11));
+        trimmed(art, cut(0, 0, 4, 0))
+    };
+    let cabin = |id, at, size, crop| {
+        let art = trimmed(picture("art-2", id, at, size), crop);
+        framed(art, "Cabin in the pines", ColorRole::Dim)
+    };
+    // The last line is dim, in a box of its own right under the others.
+    let after = |x: u16, y: u16, width| {
+        let lines = plain_lines(&[
+            "The cabin light is on, the kettle",
+            "is warm, and somewhere a rocket",
+            "is leaving the pad. The prompt",
+            "below is waiting for you.",
+        ]);
+        [
+            text_at("after", (x, y), width, headed("After dark", lines)),
+            text_at(
+                "after-more",
+                (x, y + 5),
+                width,
+                dim(&["Start small. Press Tab often."]),
+            ),
+        ]
+    };
+    let worth = |at, width| {
+        let lines = text_lines(&[
+            ("Tab", "finish a name"),
+            ("Ctrl+R", "search your history"),
+            ("Ctrl+A", "jump to the line start"),
+            ("cd -", "the last folder"),
+            ("ls -la", "every file"),
+        ]);
+        text_at("worth", at, width, headed("Worth knowing", lines))
+    };
+    let now = |at, width| {
+        let lines = vec![
+            line("", Field::Date),
+            line("Memory", Field::Memory),
+            line("Disk", Field::Disk),
+            line("Uptime", Field::Uptime),
+            line("Shell", Field::Shell),
+        ];
+        text_at("now", at, width, headed("Right now", lines))
+    };
+    let with = |art: Vec<Piece>, after: [Piece; 2], rest: Vec<Piece>| {
+        let mut pieces = art;
+        pieces.extend(after);
+        pieces.extend(rest);
+        pieces
+    };
+    sized(
+        "gallery-night-shift",
+        "Gallery night shift",
+        with(
+            vec![
+                headline(),
+                cabin(
+                    "forest-pines-cabin-large",
+                    (43, 0),
+                    (65, 17),
+                    cut(6, 5, 5, 2),
+                ),
+                framed(
+                    trimmed(
+                        picture("art-3", "rocket-liftoff-small", (43, 18), (30, 14)),
+                        cut(3, 0, 5, 0),
+                    ),
+                    "Lift off",
+                    ColorRole::Dim,
+                ),
+                framed(
+                    trimmed(
+                        picture("art-4", "lighthouse-small", (76, 20), (32, 12)),
+                        cut(6, 1, 0, 1),
+                    ),
+                    "Lighthouse",
+                    ColorRole::Dim,
+                ),
+            ],
+            after(0, 12, 37),
+            vec![worth((0, 19), 37), now((0, 26), 37)],
+        ),
+        // The rocket and the lighthouse give way.
+        placed(with(
+            vec![
+                headline(),
+                cabin(
+                    "forest-pines-cabin-large",
+                    (0, 12),
+                    (76, 16),
+                    cut(0, 7, 0, 1),
+                ),
+            ],
+            after(34, 0, 42),
+            vec![now((34, 6), 42), worth((0, 28), 76)],
+        )),
+        // The smaller cabin, and no list of keys.
+        placed(with(
+            vec![
+                headline(),
+                cabin(
+                    "forest-cabin-night-small",
+                    (0, 12),
+                    (38, 14),
+                    Crop::default(),
+                ),
+            ],
+            after(0, 27, 44),
+            vec![now((0, 34), 44)],
+        )),
+    )
+}

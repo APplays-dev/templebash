@@ -1,4 +1,4 @@
-//! The nineteen built-in templates, each placed by hand for the wide, medium and small sizes.
+//! The twenty-seven built-in templates, each placed by hand for the wide, medium and small sizes.
 //! `x` and `width` count in the columns of their size: 112, 76 and 44. All of them start at the left
 //! edge of the window and stay there, however wide it is.
 
@@ -18,7 +18,7 @@ mod scenes;
 const ART: (u16, u16) = (34, 12);
 
 /// What each built-in shows, in one line.
-const NOTES: [(&str, &str); 21] = [
+const NOTES: [(&str, &str); 22] = [
     ("side-left", "The picture with the facts at its right."),
     ("side-right", "The facts first, the picture at their right."),
     ("center-top", "The text centred under the picture."),
@@ -70,6 +70,10 @@ const NOTES: [(&str, &str); 21] = [
         "gallery-triptych",
         "Three tall pictures side by side, a short caption under each.",
     ),
+    (
+        "gallery-night-shift",
+        "Large lettering and a text column beside a cabin, a rocket and a lighthouse.",
+    ),
 ];
 
 /// The order is the order in Settings: big scenes first, the basic templates last (BH-start-17).
@@ -80,6 +84,7 @@ pub(super) fn build() -> Vec<Template> {
         galleries::filmstrip(),
         galleries::launch_night(),
         galleries::triptych(),
+        galleries::night_shift(),
         moon_valley(),
         big_temple(),
         big_wordmark(),
