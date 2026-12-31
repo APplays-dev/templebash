@@ -1,4 +1,4 @@
-Rev: 8 | Updated: 2026-12-31
+Rev: 9 | Updated: 2026-12-31
 
 # Start screen, text art, themes (U-03, U-13, U-15, U-17, U-19 to U-22, U-28, U-40 to U-42, U-57, U-60, U-72 to U-83)
 
@@ -19,7 +19,7 @@ Rev: 8 | Updated: 2026-12-31
 - BH-start-15 While the window or split changes width, the start screen rearranges live, crossing from one size to another without a restart. This also holds after commands have run, as long as the start screen has not scrolled out of view. (U-42)
 - BR-start-16 Rearranging never loses, repeats or reorders command output, and never changes the line being typed. Where a change of height could do that (a program is running, PowerShell, Windows), the start screen keeps its height and may leave out its lowest pieces; under a full-screen program it waits for the next prompt. If it cannot be done safely at all, the start screen stays as it is.
 - BH-start-17 There are 27 built-in templates, each arranged by hand for all three sizes and with a one-line note that says what it shows. They are listed big scenes first: Departures, Launch pad, Neon street, Waterfall, Lighthouse watch, Panorama, Control room, the four Galleries (BH-start-29), Moon valley, Big temple, Big wordmark, Dashboard, Magazine; the 11 basic ones follow in their old order. (U-40, U-57, U-66, U-80, U-81, U-83)
-- BR-start-18 Templates the user has chosen, copied or edited in an earlier version look the same after the update at the wide size; nothing is lost. The built-in templates themselves moved to the left edge (BR-start-19).
+- BR-start-18 Templates the user has chosen, copied or edited in an earlier version look the same after the update at the wide size; nothing is lost. The built-in templates themselves moved to the left edge (BR-start-19). A chosen built-in Panorama, Control room or Gallery shows its new design (BH-start-26, 29, 31); copies people made of them stay as they were.
 - BR-start-19 A start screen stands at the left edge by default, and every built-in template stays there in a window of any width: the text art first, the boxes beside or under it. Only Art right, Art below, Launch pad, Waterfall and Gallery night shift put text first. The user can put a start screen in the middle or spread it out instead. (U-57)
 - BR-start-20 Each side of a picture can be cropped, by dragging on the canvas, with the keyboard or with numbers. At least one cell stays. A smaller version of the same picture shows the same part; another picture that stands in for it is shown whole. (U-57)
 - BR-start-21 Text art can move. It plays only with motion on (the switch in Layout, and the system's wish for less motion), and only while it can be seen. A frame never moves a row, the cursor, the selection or the line being typed. (U-57)
