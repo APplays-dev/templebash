@@ -1,4 +1,4 @@
-//! The twenty-seven built-in templates, each placed by hand for the wide, medium and small sizes.
+//! The twenty-eight built-in templates, each placed by hand for the wide, medium and small sizes.
 //! `x` and `width` count in the columns of their size: 112, 76 and 44. All of them start at the left
 //! edge of the window and stay there, however wide it is.
 

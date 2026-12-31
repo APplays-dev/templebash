@@ -1,4 +1,4 @@
-//! The five big scenes at the head of the list. The wide sizes are placed as drawn; the medium and
+//! The six big scenes at the head of the list. The wide sizes are placed as drawn; the medium and
 //! small ones take the same parts with the small pictures.
 
 use crate::color::ColorRole;
@@ -7,17 +7,75 @@ use crate::template::{
 };
 
 use super::{
-    ART, aligned, crop, headed, line, picture, placed, sized, text_at, text_lines, trimmed,
+    ART, aligned, card, crop, headed, line, picture, placed, sized, text_at, text_lines, trimmed,
 };
 
 pub(super) fn build() -> Vec<Template> {
     vec![
+        new_year(),
         departures(),
         launch_pad(),
         neon_street(),
         waterfall(),
         lighthouse_watch(),
     ]
+}
+
+/// The drone show on top, over boxes about the system, the machine and the day.
+fn new_year() -> Template {
+    let part = |id: &str, title: &str, at, width, lines| {
+        text_at(id, at, width, card(title, LineStyle::Rounded, lines))
+    };
+    // Of one height, so that the two boxes stay level when a value is missing.
+    let level = |piece| Piece { height: 6, ..piece };
+    let system = |at, width| {
+        let lines = vec![
+            line("OS", Field::Os),
+            line("Kernel", Field::Kernel),
+            line("Shell", Field::Shell),
+            line("Host", Field::Host),
+        ];
+        level(part("system", "System", at, width, lines))
+    };
+    let machine = |at, width| {
+        let lines = vec![
+            line("CPU", Field::Cpu),
+            line("GPU", Field::Gpu),
+            line("Memory", Field::Memory),
+            line("Disk", Field::Disk),
+        ];
+        level(part("machine", "Machine", at, width, lines))
+    };
+    let today = |at, width| {
+        let lines = vec![
+            line("", Field::Greeting),
+            line("", Field::Date),
+            line("", Field::ColorDots),
+        ];
+        part("today", "Today", at, width, lines)
+    };
+    sized(
+        "new-year",
+        "New Year",
+        "Drones write 2027 over a city, above boxes about this computer and the day.",
+        vec![
+            picture("art", "new-year", (0, 0), (100, 26)),
+            system((0, 26), 31),
+            machine((32, 26), 31),
+            today((64, 26), 37),
+        ],
+        placed(vec![
+            picture("art", "new-year-large", (0, 0), (72, 20)),
+            system((0, 21), 37),
+            machine((39, 21), 37),
+            today((0, 27), 76),
+        ]),
+        placed(vec![
+            picture("art", "new-year-small", (4, 0), ART),
+            today((0, 13), 44),
+            system((0, 18), 44),
+        ]),
+    )
 }
 
 /// A flip board over a timetable of readings.
