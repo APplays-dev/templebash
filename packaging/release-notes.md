@@ -1,20 +1,25 @@
-templebash @LABEL@ is a beta of 1.0. It adds suggestions while you type, four cursor effects, four filled start screens, and free resizing and cropping of pictures. `clear` now keeps the start screen, and Ctrl+Backspace deletes a word. The files are not signed. Automatic tests run on Linux, Windows and macOS, but Windows and macOS have not been tried by hand.
+templebash @LABEL@ is a beta of 1.0. It adds nine start screen templates, among them four Galleries, 15 more moving pictures, picture frames, template search and a page of ready-made text boxes. The files are not signed. Automatic tests run on Linux, Windows and macOS, but Windows and macOS have not been tried by hand.
 
 ## What is in it
 
 - Tabs, windows and split views, with a `/` command menu and a right-click menu.
 - Eight themes, a start screen made of text art with a layout editor, and your own images turned into characters.
-- Each start screen has a wide, a medium and a small size that you edit one by one. On Linux and macOS it rearranges while you resize. There are nineteen templates.
-- **New:** suggestions while you type. The rest of a command from your history shows in gray, with a list of what can come next as a popover or a strip.
-- **New:** cursor effects, Sweep, Fire, Ice and Forest. If you had glide or trail on, you get Sweep until you set Effect to None in Settings.
-- **New:** four filled start screens, Panorama, Control room, Magazine and Gallery.
-- **New:** resize and crop pictures freely by dragging an edge or a corner in Layout, and see them change as you drag.
-- **New:** the Mars base sends radio waves and the ringed planet turns.
-- **New:** ten detailed scenes. A larger size of one is drawn from a detailed master.
-- **Fixed:** `clear` and Ctrl+L keep the start screen. A setting turns this off.
-- **Fixed:** Ctrl+Backspace deletes the previous word in bash, zsh and fish.
-- **Fixed:** what your shell files print at the start is hidden with a gray notice, and a warning tells you when a program they start takes over a view.
-- There are eight themes and nine pieces of text art that move.
+- Each start screen has a wide, a medium and a small size that you edit one by one. On Linux and macOS it rearranges while you resize. There are 27 templates.
+- **New:** five start screens, Departures, Launch pad, Neon street, Waterfall and Lighthouse watch.
+- **New:** four Galleries with framed, titled pictures and text. Gallery filmstrip takes the place of the old Gallery.
+- **New:** fifteen more moving pictures, some of them animated lettering.
+- **New:** a pickup truck drives past the Mars base in Control room, and Panorama moves. A built-in one you had chosen shows its new design, and your copies stay as they were.
+- **New:** picture frames with a border, a title and colors, in Layout.
+- **New:** search and filter the templates, each with a one-line note.
+- **New:** a Text page with 15 ready-made text boxes to search and add.
+- **New:** a change to the template, text boxes or layout shows on the open start screen at once. On Windows, open a new window to see it.
+- **Fixed:** from 100 to 111 columns, Moon valley and Big wordmark keep their boxes beside the picture.
+- Suggestions while you type: the rest of a command from your history shows in gray, with a list of what can come next as a popover or a strip.
+- Cursor effects: Sweep, Fire, Ice and Forest.
+- Resize and crop pictures freely by dragging an edge or a corner in Layout.
+- `clear` and Ctrl+L keep the start screen, and a setting turns this off. Ctrl+Backspace deletes the previous word in bash, zsh and fish.
+- What your shell files print at the start is hidden with a gray notice, and a warning tells you when a program they start takes over a view.
+- There are eight themes and 24 moving pictures.
 - The built-in start screens stay at the left edge in a window of any width. You can search and filter the text art.
 - `/plugins` and `/mcp` turn a view into a screen for the plugins and MCP servers of Claude Code and Codex, for MCP servers of Grok, Gemini CLI, Antigravity, Copilot CLI, Devin and Cursor, and for plugins of Gemini CLI, Antigravity and Copilot CLI.
 - `/skills` lists, installs and removes skills.
@@ -58,6 +63,8 @@ To remove it: on Windows, **Settings**, **Apps**, **Installed apps**; on macOS, 
 - Not offered: plugins of Grok, Devin and Cursor, skills of Codex and Cursor, updating Antigravity plugins, and servers with headers for any agent but Claude Code, Codex and Grok. The screen says where to do it instead.
 - On Windows `clear` and Ctrl+L still leave a blank screen, and what shell files print at the start is not hidden. The same holds for `clear` in a shell that sends no prompt marks.
 - Suggestions need a shell that marks its prompt, so `sh` and `dash` have none.
+- On Windows, a change to the template, text boxes or layout does not show on a start screen that is already open. Open a new window to see it.
+- In a wide but low window, Lighthouse watch has a gap above the sea.
 - Lettering, box and block wordmarks, curves drawn in braille and very small drawings look poor when resized.
 - On Windows the start screen does not rearrange after a resize. In a shell that does not mark its commands (sh, bash before 4.4 such as the one of macOS, fish before 4), it cannot grow back after a command has run.
 - A skill cannot come from a private `https` git address. An `ssh` address works. A source with one broken skill is refused whole.
