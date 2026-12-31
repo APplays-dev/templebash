@@ -33,3 +33,5 @@
 - In bash, a function that waits at `read -e` counts as an idle shell, so the view can close without asking.
 - A bash DEBUG trap that you set after the shell has started can also run for templebash's own commands at the prompt.
 - A bash prompt that shows the status of each part of a pipe gets only one value for a pipe of more than eight parts.
+- If your right prompt changes while you type, a command that you run with the cursor moved back into it may not be remembered for suggestions.
+- On Windows, Ctrl+Alt with a letter of another alphabet, such as Russian, does not work as a shortcut.
