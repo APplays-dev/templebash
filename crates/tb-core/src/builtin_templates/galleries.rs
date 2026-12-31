@@ -79,7 +79,7 @@ pub(super) fn filmstrip() -> Template {
         placed(vec![
             lake(trimmed(
                 picture("art", "temple-lake-large", (0, 0), (76, 15)),
-                cut(0, 5, 0, 4),
+                cut(0, 4, 0, 5),
             )),
             train((0, 16), (38, 11), cut(0, 3, 0, 0)),
             windmill("03  Mars windmill", (40, 16), (36, 11), Crop::default()),
