@@ -151,6 +151,8 @@ fn zsh_history_search_keeps_a_slash_and_enter() {
 }
 
 // Bug: the same when `/` in vi mode searches the history, with the mode shown in the prompt (#115).
+// The bash 3.2 of macOS cannot show the mode.
+#[cfg(target_os = "linux")]
 #[test]
 fn vi_mode_history_search_keeps_a_slash_and_enter() {
     let home = Home::new("");
