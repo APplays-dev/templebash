@@ -1,8 +1,8 @@
 //! The views of the tab in front: how they are drawn and where the mouse goes.
 
-use tb_core::geom::{CellPos, CellRect, GridSize};
+use tb_core::geom::{CellPos, CellRect};
 use tb_core::grid::GridSnapshot;
-use tb_core::input::{MouseButton, MouseEvent, MouseKind};
+use tb_core::input::{CellSide, MouseButton, MouseEvent, MouseKind};
 use tb_panes::{DividerRect, PaneLayout, PaneRect, SplitDirection};
 use tb_term::MouseOutcome;
 
@@ -20,6 +20,28 @@ fn pane_at(layout: &PaneLayout, at: CellPos) -> Option<PaneRect> {
 
 fn divider(layout: &PaneLayout, at: CellPos) -> Option<DividerRect> {
     layout.dividers.iter().find(|d| holds(d.rect, at)).copied()
+}
+
+/// A pointer at `at` as a place in the view whose cells are `cells`: one beside them is on the far
+/// half of the cell at that edge, wherever it is in its own.
+pub(super) fn in_cells(at: CellPos, side: CellSide, cells: CellRect) -> (CellPos, CellSide) {
+    let CellRect { origin, size } = cells;
+    let pos = CellPos::new(
+        at.col
+            .saturating_sub(origin.col)
+            .min(size.cols.saturating_sub(1)),
+        at.row
+            .saturating_sub(origin.row)
+            .min(size.rows.saturating_sub(1)),
+    );
+    let side = if at.col < origin.col {
+        CellSide::Left
+    } else if at.col >= origin.col + size.cols {
+        CellSide::Right
+    } else {
+        side
+    };
+    (pos, side)
 }
 
 impl Pane {
@@ -178,18 +200,8 @@ impl Terminal {
         let Some(pane) = layout.panes.iter().find(|p| Some(p.view) == target) else {
             return Vec::new();
         };
-        let size: GridSize = pane.inner.size;
-        let inside = MouseEvent {
-            pos: CellPos::new(
-                at.col
-                    .saturating_sub(pane.inner.origin.col)
-                    .min(size.cols.saturating_sub(1)),
-                at.row
-                    .saturating_sub(pane.inner.origin.row)
-                    .min(size.rows.saturating_sub(1)),
-            ),
-            ..event
-        };
+        let (pos, side) = in_cells(at, event.side, pane.inner);
+        let inside = MouseEvent { pos, side, ..event };
         if let Some(index) = self.screen_of(pane.view) {
             if event.kind == MouseKind::Press(MouseButton::Right) {
                 self.open_menu(event.pos);
