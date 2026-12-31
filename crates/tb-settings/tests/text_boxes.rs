@@ -198,3 +198,20 @@ fn the_search_finds_what_the_cards_show() {
     assert_eq!(found("sample linux"), "1 of 15 text boxes");
     assert_eq!(found("terminalsize"), "0 of 15 text boxes");
 }
+
+// Bug: two boxes are asked for in one frame, only the first is queued, and the page says that the
+// second was added.
+#[test]
+fn a_box_that_was_not_queued_is_not_said_to_be_added() {
+    let mut page = Page::new();
+    let hardware = "Add Hardware to the start screen, Wide size";
+    let asked = page.act(Action::Click, &[ADD, hardware]);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    let labels = page.labels();
+    let told = |name: &str| {
+        let start = format!("{name} added to Wide.");
+        labels.iter().any(|l| l.starts_with(&start))
+    };
+    assert!(told("System card"), "{labels:?}");
+    assert!(!told("Hardware"), "{labels:?}");
+}

@@ -300,7 +300,12 @@ fn add(
         kind: PieceKind::Text(ready.text().clone()),
     };
     let edit = TemplateEdit::At(size, SizeEdit::AddPiece(piece));
+    let queued = out.len();
     layout::apply(page, whole, edit, out);
+    // Only one template edit is taken in a frame, so a second box is not on its way.
+    if out.len() == queued {
+        return;
+    }
     let after = if screen::is_builtin(whole) {
         layout::COPIED
     } else {
