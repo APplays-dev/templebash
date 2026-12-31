@@ -251,3 +251,28 @@ fn a_plugin_by_address_is_added_only_after_a_yes() {
         "{jobs:?}"
     );
 }
+
+// Bug: with Claude's skills folder linked to the shared one, ticking Claude says to tick an agent
+// and adds nothing (#88).
+#[cfg(unix)]
+#[test]
+fn a_skill_is_added_for_an_agent_whose_folder_is_the_shared_one() {
+    let home = Home::new("skills-linked");
+    home.skill("source/demo", "Linked one");
+    fs::create_dir_all(home.0.join(".agents/skills")).unwrap();
+    fs::create_dir_all(home.0.join(".claude")).unwrap();
+    std::os::unix::fs::symlink("../.agents/skills", home.0.join(".claude/skills")).unwrap();
+    let mut library = screen(&home);
+    targets(&mut library, &home, "source/demo");
+    choose(&mut library, "Choose the agents");
+    point_at(&mut library, "Claude");
+    press(&mut library, Key::Char(' '));
+    press(&mut library, Key::Enter);
+    work(&mut library, &home.0);
+
+    let seen = shown(&mut library);
+    assert!(
+        home.text(".agents/skills/demo").contains("Linked one"),
+        "{seen}"
+    );
+}
