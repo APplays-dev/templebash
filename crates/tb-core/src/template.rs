@@ -299,6 +299,34 @@ impl ArtSize {
     }
 }
 
+/// A border round a picture, with an optional title in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtFrame {
+    /// Shown in the border. Empty for none.
+    pub title: String,
+    pub border: LineStyle,
+    pub border_color: ColorRole,
+    pub title_color: ColorRole,
+}
+
+impl ArtFrame {
+    /// A frame whose border is [`LineStyle::None`] draws nothing.
+    pub fn is_drawn(&self) -> bool {
+        self.border != LineStyle::None
+    }
+}
+
+impl Default for ArtFrame {
+    fn default() -> Self {
+        Self {
+            title: String::new(),
+            border: LineStyle::Thin,
+            border_color: ColorRole::Faint,
+            title_color: ColorRole::Text,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PieceKind {
@@ -313,6 +341,9 @@ pub enum PieceKind {
         /// `None`: the size it was drawn in.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         size: Option<ArtSize>,
+        /// Round the picture; the piece's own rectangle then counts the frame too.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        frame: Option<ArtFrame>,
     },
     Text(TextBox),
 }
@@ -400,6 +431,8 @@ pub struct Arranged<'a> {
 pub struct Template {
     pub id: TemplateId,
     pub name: String,
+    /// One line on what it shows. Empty for none.
+    pub note: String,
     /// The wide size's, as `pieces` is.
     pub layout: Layout,
     /// The order is the stacking order on small windows.
@@ -421,6 +454,7 @@ impl Template {
         Self {
             id,
             name: name.into(),
+            note: String::new(),
             layout,
             pieces,
             medium: None,
@@ -454,11 +488,13 @@ impl Template {
 /// A template as the settings file holds it. With every size automatic this is the 0.5.0 form. With
 /// an own size the mode is one that 0.4.0 to 0.5.0 do not know, so that they leave the whole
 /// template alone and write it back as it was. An anchor or a crop does the same for 0.6.0, and a
-/// picture size for 1.0.0-beta.1.
+/// picture size for 1.0.0-beta.1, and a frame or a note for the version after it.
 #[derive(Serialize, Deserialize)]
 struct TemplateFile {
     id: TemplateId,
     name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    note: String,
     layout: FileLayout,
     pieces: Vec<Piece>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -494,6 +530,8 @@ enum FileMode {
     Anchored,
     /// Some picture has an [`ArtSize`].
     Sized,
+    /// Some picture has an [`ArtFrame`], or the template has a note.
+    Framed,
 }
 
 impl From<TemplateFile> for Template {
@@ -502,13 +540,14 @@ impl From<TemplateFile> for Template {
             FileMode::Responsive => LayoutMode::Responsive,
             FileMode::MaxWidth => LayoutMode::MaxWidth,
             FileMode::Stacked => LayoutMode::Stacked,
-            FileMode::BySize | FileMode::Anchored | FileMode::Sized => {
+            FileMode::BySize | FileMode::Anchored | FileMode::Sized | FileMode::Framed => {
                 file.layout.wide_mode.unwrap_or_default()
             }
         };
         Self {
             id: file.id,
             name: file.name,
+            note: file.note,
             layout: Layout {
                 mode,
                 max_width_px: file.layout.max_width_px,
@@ -527,6 +566,7 @@ impl From<Template> for TemplateFile {
     fn from(template: Template) -> Self {
         let real = template.layout.mode;
         let cropped = |p: &Piece| matches!(&p.kind, PieceKind::Art { crop, .. } if !crop.is_none());
+        let framed = |p: &Piece| matches!(p.kind, PieceKind::Art { frame: Some(_), .. });
         let sized = |p: &Piece| matches!(p.kind, PieceKind::Art { size: Some(_), .. });
         let own = [&template.medium, &template.small];
         let arranged = || {
@@ -536,7 +576,11 @@ impl From<Template> for TemplateFile {
         };
         let anchored = arranged()
             .any(|(layout, pieces)| !layout.anchor.is_spread() || pieces.iter().any(cropped));
-        let (mode, wide_mode) = if arranged().any(|(_, pieces)| pieces.iter().any(sized)) {
+        let (mode, wide_mode) = if !template.note.is_empty()
+            || arranged().any(|(_, pieces)| pieces.iter().any(framed))
+        {
+            (FileMode::Framed, Some(real))
+        } else if arranged().any(|(_, pieces)| pieces.iter().any(sized)) {
             (FileMode::Sized, Some(real))
         } else if anchored {
             (FileMode::Anchored, Some(real))
@@ -553,6 +597,7 @@ impl From<Template> for TemplateFile {
         Self {
             id: template.id,
             name: template.name,
+            note: template.note,
             layout: FileLayout {
                 mode,
                 wide_mode,

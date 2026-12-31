@@ -46,6 +46,7 @@ pub fn sized(template: &Template, size: SizeClass) -> Template {
     Template {
         id: template.id.clone(),
         name: template.name.clone(),
+        note: template.note.clone(),
         layout: own.layout,
         pieces: own.pieces.clone(),
         medium: Some(own.clone()),

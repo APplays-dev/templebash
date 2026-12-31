@@ -90,6 +90,7 @@ pub fn drawing(ui: &mut Ui, settings: &Settings, art: &TextArt) {
                 color: ArtColor::Theme,
                 crop: Crop::default(),
                 size: None,
+                frame: None,
             },
         }],
     );
