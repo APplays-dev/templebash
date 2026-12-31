@@ -128,6 +128,18 @@ __tb_precmd() {
 __tb_preexec() { print -n '\e]133;C\a' }
 precmd_functions+=(__tb_precmd)
 preexec_functions+=(__tb_preexec)
+# A theme such as powerlevel10k keeps its own hook after ours and sets the prompt again. The line
+# editor starts after all of them, and draws again when the theme changes the prompt later.
+__tb_mark_line() {
+  if [[ $CONTEXT == start && $PS1 != *'133;B'* ]]; then
+    PS1+=$'%{\e]133;B\a%}'
+    zle .reset-prompt
+  fi
+}
+zle -N __tb_mark_line
+autoload -Uz add-zle-hook-widget
+add-zle-hook-widget line-init __tb_mark_line
+add-zle-hook-widget line-pre-redraw __tb_mark_line
 # Vi mode leaves Alt+Backspace, which Ctrl+Backspace sends, unbound.
 if [[ $(bindkey -M viins '^[^?') == *undefined-key ]]; then
   bindkey -M viins '^[^?' backward-kill-word

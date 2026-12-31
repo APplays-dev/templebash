@@ -401,7 +401,17 @@ impl View {
                     self.cwd = Some(dir);
                     self.pending.cwd = true;
                 }
-                Some(Mark::BracketedPaste) => self.paste_owner = self.pty.front(),
+                Some(Mark::BracketedPaste) => {
+                    self.paste_owner = self.pty.front();
+                    // A line editor turns it on. Where Enter stands for the start of a command,
+                    // the next prompt has its marks.
+                    if !self.enter_runs
+                        && self.prompt.phase == Phase::Running
+                        && !self.pty.other_program_in_front()
+                    {
+                        self.prompt.reads_a_line();
+                    }
+                }
                 Some(mark) => {
                     // Unseen when the paste's owner ends: on Windows, and anywhere for a built-in.
                     let owner_unknowable = cfg!(windows) || self.enter_runs;

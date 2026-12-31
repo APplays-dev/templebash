@@ -126,7 +126,8 @@ out. A master has more detail than the smaller drawings; it is not one of them b
 Scene modules by kind: `scenes_live.py` and `scenes_live_more.py` (moving scenes), `scenes_lettering.py` and
 `scenes_scenes.py` (ten animated lettering and scene subjects in a large and a small size each), `scenes_windmill.py`,
 `scenes_liftoff.py` (with the NIGHT SHIFT headline) and `scenes_temple.py` (drawn cell by cell with `gridkit.py`),
-`scenes_panorama.py` (the cabin at night, three sizes) and `scenes_truck.py` (the pickup on the Mars base, two sizes).
+`scenes_panorama.py` (the cabin at night, three sizes), `scenes_truck.py` (the pickup on the Mars base, two sizes) and
+`scenes_newyear.py` (Fireworks and New Year over homes and a park, three sizes each).
 
 A piece can also be written by hand as long as it passes `validate.py`: put the JSON in `pieces/` and add
 its line to `index.json`. `build.py` overwrites both, so hand-made pieces belong in a scene module as a

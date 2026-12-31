@@ -1,4 +1,4 @@
-Rev: 4 | Updated: 2026-12-31
+Rev: 5 | Updated: 2027-01-01
 
 # Settings (U-03, U-18, U-21, U-26, U-40, U-41, U-74, U-75)
 
@@ -14,3 +14,5 @@ Rev: 4 | Updated: 2026-12-31
 - BH-set-10 A shortcut already in use is reported before it is changed. ASSUMED 2026-12-28
 - BH-set-11 Templates can be searched by words (name, note, the pictures in it) and filtered by kind (built in, yours), style (minimal, cards, filled, big art) and motion (moving, still). The page says how many match, and an empty result offers to clear the filters. (U-74)
 - BH-set-12 The Text page has 15 ready-made text boxes, searchable by words and filterable, each shown as it will look. Adding one puts it in the start screen in use, at a free place, and can be undone; adding to a built-in template makes a copy (BR-set-05). When the template is full, the page says so and adds nothing. (U-75)
+- BH-set-13 Scroll speed can be set from a quarter to four times the normal speed. Normal is three lines for one notch of a wheel, and the distance the system reports for a touchpad, as before. (U-87) ASSUMED: the range
+- BH-set-14 Settings lists every command that a start screen asks to run, with its full text and whether it is allowed, and the user can allow it or take that back at any time. (U-87)
