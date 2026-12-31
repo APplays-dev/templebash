@@ -20,37 +20,47 @@ const ALIGNS: [(TextAlign, &str); 3] = [
     (TextAlign::Right, "Right"),
 ];
 
-/// What a line says: a field, or `None` for text the user types.
-const FIELDS: [(Option<Field>, &str); 29] = [
-    (None, "Custom text"),
-    (Some(Field::App), "App and version"),
-    (Some(Field::Greeting), "Greeting"),
-    (Some(Field::User), "User"),
-    (Some(Field::Host), "Computer name"),
-    (Some(Field::Os), "System"),
-    (Some(Field::Kernel), "Kernel"),
-    (Some(Field::Shell), "Shell"),
-    (Some(Field::Cpu), "Processor"),
-    (Some(Field::CpuUse), "Processor use"),
-    (Some(Field::CpuTemp), "Processor temperature"),
-    (Some(Field::Gpu), "Graphics"),
-    (Some(Field::GpuUse), "Graphics use"),
-    (Some(Field::GpuTemp), "Graphics temperature"),
-    (Some(Field::Memory), "Memory"),
-    (Some(Field::Disk), "Disk"),
-    (Some(Field::DiskName), "Disk name"),
-    (Some(Field::NetDown), "Network download"),
-    (Some(Field::NetUp), "Network upload"),
-    (Some(Field::NetReceived), "Received since start"),
-    (Some(Field::NetSent), "Sent since start"),
-    (Some(Field::Uptime), "Uptime"),
-    (Some(Field::Load), "Load"),
-    (Some(Field::Processes), "Processes"),
-    (Some(Field::TerminalSize), "Terminal size"),
-    (Some(Field::ThemeName), "Theme"),
-    (Some(Field::Date), "Date"),
-    (Some(Field::Tip), "Tip"),
-    (Some(Field::ColorDots), "Colour dots"),
+/// What a line says.
+#[derive(Clone, Copy, PartialEq)]
+enum Says {
+    /// Text the user types.
+    Text,
+    /// A command the user types.
+    Command,
+    Field(Field),
+}
+
+const SAYS: [(Says, &str); 30] = [
+    (Says::Text, "Custom text"),
+    (Says::Command, "Command"),
+    (Says::Field(Field::App), "App and version"),
+    (Says::Field(Field::Greeting), "Greeting"),
+    (Says::Field(Field::User), "User"),
+    (Says::Field(Field::Host), "Computer name"),
+    (Says::Field(Field::Os), "System"),
+    (Says::Field(Field::Kernel), "Kernel"),
+    (Says::Field(Field::Shell), "Shell"),
+    (Says::Field(Field::Cpu), "Processor"),
+    (Says::Field(Field::CpuUse), "Processor use"),
+    (Says::Field(Field::CpuTemp), "Processor temperature"),
+    (Says::Field(Field::Gpu), "Graphics"),
+    (Says::Field(Field::GpuUse), "Graphics use"),
+    (Says::Field(Field::GpuTemp), "Graphics temperature"),
+    (Says::Field(Field::Memory), "Memory"),
+    (Says::Field(Field::Disk), "Disk"),
+    (Says::Field(Field::DiskName), "Disk name"),
+    (Says::Field(Field::NetDown), "Network download"),
+    (Says::Field(Field::NetUp), "Network upload"),
+    (Says::Field(Field::NetReceived), "Received since start"),
+    (Says::Field(Field::NetSent), "Sent since start"),
+    (Says::Field(Field::Uptime), "Uptime"),
+    (Says::Field(Field::Load), "Load"),
+    (Says::Field(Field::Processes), "Processes"),
+    (Says::Field(Field::TerminalSize), "Terminal size"),
+    (Says::Field(Field::ThemeName), "Theme"),
+    (Says::Field(Field::Date), "Date"),
+    (Says::Field(Field::Tip), "Tip"),
+    (Says::Field(Field::ColorDots), "Colour dots"),
 ];
 
 /// The groups that edit `text`, changing it in place.
@@ -98,22 +108,36 @@ fn lines(ui: &mut Ui, page: &mut SettingsUi, lines: &mut Vec<BoxLine>) {
             if let Some(label) = page.typing.field(ui, &name, &line.label, 80.0) {
                 line.label = label;
             }
-            let mut field = match &line.value {
-                LineValue::Field(field) => Some(*field),
-                LineValue::Text(_) | LineValue::Command(_) => None,
+            let mut says = match &line.value {
+                LineValue::Field(field) => Says::Field(*field),
+                LineValue::Text(_) => Says::Text,
+                LineValue::Command(_) => Says::Command,
             };
-            let before = field;
-            kit::select(ui, &format!("Value of line {n}"), &mut field, &FIELDS);
-            if field != before {
-                line.value = match field {
-                    Some(field) => LineValue::Field(field),
-                    None => LineValue::Text("Your text here".into()),
+            let before = says;
+            kit::select(ui, &format!("Value of line {n}"), &mut says, &SAYS);
+            if says != before {
+                line.value = match says {
+                    Says::Field(field) => LineValue::Field(field),
+                    Says::Text => LineValue::Text("Your text here".into()),
+                    Says::Command => LineValue::Command(String::new()),
                 };
             }
-            if let LineValue::Text(value) = &mut line.value {
-                let name = format!("Text of line {n}");
-                if let Some(typed) = page.typing.field(ui, &name, value, 140.0) {
-                    *value = typed;
+            match &mut line.value {
+                LineValue::Field(_) => {}
+                LineValue::Text(value) => {
+                    let name = format!("Text of line {n}");
+                    if let Some(typed) = page.typing.field(ui, &name, value, 140.0) {
+                        *value = typed;
+                    }
+                }
+                LineValue::Command(command) => {
+                    let name = format!("Command of line {n}");
+                    let typed =
+                        page.typing
+                            .hinted_field(ui, &name, "Type a command", command, 200.0);
+                    if let Some(typed) = typed {
+                        *command = typed;
+                    }
                 }
             }
             let small = |ui: &mut Ui, on: bool, sign: &str, what: &str| {
