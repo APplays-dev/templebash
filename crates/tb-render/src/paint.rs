@@ -175,11 +175,13 @@ impl Painter<'_> {
             if let Some(cursor) = &cursor {
                 self.sweep(place, cursor);
             }
-            for row in 0..place.rows {
-                for col in 0..place.cols {
-                    self.cell(place, col, row);
-                }
+            // A thin outline in the background colour grows with transparency. All outlines come
+            // before all text: one reaches into the cells round its own, and would notch the
+            // lines and blocks drawn there.
+            if 1.0 - self.alpha >= 0.03 {
+                self.cells(place, true);
             }
+            self.cells(place, false);
             if let Some(cursor) = &cursor {
                 self.trails(place, &cursor.pose, cursor.shape, cursor.span);
                 self.particles(place, &cursor.pose);
@@ -260,7 +262,16 @@ impl Painter<'_> {
         }
     }
 
-    fn cell(&mut self, place: Place<'_>, col: u16, row: u16) {
+    /// The outlines of the layer's characters, or the characters themselves.
+    fn cells(&mut self, place: Place<'_>, outlines: bool) {
+        for row in 0..place.rows {
+            for col in 0..place.cols {
+                self.cell(place, col, row, outlines);
+            }
+        }
+    }
+
+    fn cell(&mut self, place: Place<'_>, col: u16, row: u16, outline: bool) {
         let Some(cell) = place.grid.cell(CellPos::new(col, row)) else {
             return;
         };
@@ -273,13 +284,15 @@ impl Painter<'_> {
         let span = if cell.width == CellWidth::Wide { 2 } else { 1 };
         let x = place.x + i32::from(col) * self.metrics.cell.width as i32;
         let y = place.y + i32::from(row) * self.metrics.cell.height as i32;
-        // A thin outline in the background colour grows with transparency.
-        let thin = 1.0 - self.alpha;
-        if thin >= 0.03 && ink.bg_alpha < 1.0 {
-            let d = self.metrics.px(1.0) as i32;
-            for (dx, dy) in [(d, 0), (-d, 0), (0, d), (0, -d)] {
-                self.text(cell, x + dx, y + dy, span, rgba(ink.bg, thin), true);
+        if outline {
+            if ink.bg_alpha < 1.0 {
+                let d = self.metrics.px(1.0) as i32;
+                let color = rgba(ink.bg, 1.0 - self.alpha);
+                for (dx, dy) in [(d, 0), (-d, 0), (0, d), (0, -d)] {
+                    self.text(cell, x + dx, y + dy, span, color, true);
+                }
             }
+            return;
         }
         self.text(cell, x, y, span, rgba(ink.fg, 1.0), false);
         self.decorations(cell, x, y, span, ink.fg);
