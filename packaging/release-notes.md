@@ -36,6 +36,7 @@ The [changelog](https://github.com/imhasnainizhar/templebash/blob/v@LABEL@/CHANG
 |---|---|---|
 | Linux x86_64 | `templebash-@LABEL@-linux-x86_64.tar.gz` | Extract, then run `./templebash`, or `./install.sh` to add it to your menu. |
 | Debian, Ubuntu | `templebash_@LABEL@_amd64.deb` | `sudo apt install ./templebash_@LABEL@_amd64.deb` |
+| Linux x86_64, AppImage | `templebash-@LABEL@-x86_64.AppImage` | `chmod +x` it, then run it. Without FUSE, add `--appimage-extract-and-run`. |
 | Windows 10 22H2 and later | `templebash-@LABEL@-windows-x86_64-setup.exe` | Run it. It installs for your user only, needs no administrator, adds a Start menu entry and can add templebash to PATH. |
 | Windows, no install | `templebash-@LABEL@-windows-x86_64.zip` | Extract, run `templebash.exe`. |
 | macOS 13 and later | `templebash-@LABEL@-macos-universal.dmg` | Open it, drag `templebash.app` onto Applications. |

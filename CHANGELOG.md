@@ -13,6 +13,7 @@
 - Picture frames. In Settings, Layout, give a picture a border, a title in the border and colors.
 - Template search, with filters by kind, style and motion, and a one-line note on each template card.
 - A Text page in Settings with 15 ready-made text boxes to search, filter and add to the start screen.
+- A Linux AppImage for x86_64, `templebash-1.0.0-beta.3-x86_64.AppImage`, that runs without installing.
 
 ### Changed
 
