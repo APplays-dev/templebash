@@ -50,6 +50,11 @@ impl Terminal {
         self.dirty = true;
     }
 
+    /// Shows what a change of the settings does to the start screen that is open.
+    pub fn follow_start_screen(&mut self, settings: &Settings) {
+        self.retheme_start_screen(settings);
+    }
+
     /// Gives the start screen the colours of a theme chosen or edited before any command ran. What
     /// is above a command keeps its colours: accent and faint text are fixed ones.
     pub fn retheme_start_screen(&mut self, settings: &Settings) {
