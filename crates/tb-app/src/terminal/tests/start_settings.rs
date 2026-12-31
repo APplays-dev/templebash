@@ -1,8 +1,10 @@
 //! Tests of the open start screen while the settings change.
 
 use super::*;
+use tb_core::geom::CellPos;
 use tb_core::grid::CellColor;
 use tb_core::id::TemplateId;
+use tb_core::input::{CellSide, MouseButton, MouseEvent, MouseKind};
 use tb_core::settings::Settings;
 
 fn settings(template: &str) -> Settings {
@@ -74,6 +76,41 @@ fn a_start_screen_turned_off_outlives_another_theme() {
     let fresh = opened(&chosen).view_text();
     assert_ne!(fresh, first);
     assert_eq!(window.view_text(), fresh);
+}
+
+// Bug: a change that the open start screen does not show, such as another name for its template,
+// drops the selection.
+#[cfg(unix)]
+#[test]
+fn a_change_that_does_not_show_keeps_the_selection() {
+    let mut chosen = settings("side-left");
+    let mut own = chosen.find_template(&chosen.template).unwrap().clone();
+    own.id = TemplateId::new("mine");
+    chosen.template = own.id.clone();
+    chosen.own_templates = vec![own];
+    let mut window = Window::open();
+    window.terminal.resize(GridSize::new(112, 40));
+    window.terminal.show_start_screen(&chosen);
+
+    let seen = window.view_text();
+    let mut rows = seen.lines().zip(0..);
+    let found = rows.find_map(|(text, row)| Some((text.find("templebash")?, row)));
+    let (col, row) = found.expect("the name of the app");
+    let view = window.terminal.view_mut().expect("a view");
+    let double_click = MouseEvent {
+        kind: MouseKind::Press(MouseButton::Left),
+        pos: CellPos::new(col as u16, row),
+        side: CellSide::Left,
+        mods: Modifiers::empty(),
+        clicks: 2,
+    };
+    view.send_mouse(&double_click).unwrap();
+    assert_eq!(view.selection_text().as_deref(), Some("templebash"));
+
+    chosen.own_templates[0].name = "Renamed".into();
+    window.terminal.follow_start_screen(&chosen);
+    let view = window.terminal.view().expect("a view");
+    assert_eq!(view.selection_text().as_deref(), Some("templebash"));
 }
 
 // Bug: once a command has run, a chosen template does not show (BH-set-08), or drawing it loses or

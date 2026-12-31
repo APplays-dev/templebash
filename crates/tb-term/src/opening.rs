@@ -210,7 +210,8 @@ impl View {
 
     /// Draws another block in place of the one the view opened with: at once, by the rules of a new
     /// size once a command has run. One that is out of view is not touched, and a clear that puts
-    /// it back draws the new one. Never on Windows.
+    /// it back draws the new one. Nothing is touched, a selection neither, when it looks like the one
+    /// on show. Never on Windows.
     pub fn reopen_with(&mut self, compose: impl FnMut(Space) -> Vec<u8> + Send + 'static) {
         if cfg!(windows) {
             return;
@@ -221,9 +222,10 @@ impl View {
         opening.compose = Box::new(compose);
         opening.recolored.clear();
         opening.waiting = true;
-        opening.owed = true;
         if let Some(rows) = self.find_opening() {
             self.lay_opening(rows, Reason::Reopened);
+        } else if let Some(opening) = &mut self.opening {
+            opening.owed = true;
         }
     }
 
@@ -448,6 +450,16 @@ impl View {
         }
         opening.drawn = text;
         opening.space = space;
+        if reason == Reason::Reopened {
+            // Held to the rows it has, it may lack some of its own.
+            opening.owed |= !free;
+            let grid = self.term.grid();
+            let top = -(grid.history_size() as i32);
+            let mut shown = (top..).zip(&block);
+            if block.len() == rows && shown.all(|(line, row)| grid[Line(line)] == *row) {
+                return false;
+            }
+        }
         let drop_copies = reason == Reason::Settled && !opening.ran;
 
         if free {
