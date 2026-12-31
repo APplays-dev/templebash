@@ -585,7 +585,7 @@ fn big_wordmark() -> Template {
         "Big wordmark",
         vec![
             word("templebash-wordmark-banner", (71, 18), letters),
-            facts((74, 0), 38),
+            facts((79, 0), 33),
         ],
         placed(vec![
             library_art("templebash-wordmark-panel", (64, 18)),
