@@ -64,6 +64,16 @@ The **Text art** page has a library of pieces, and turns your own SVG, PNG, JPEG
 
 They stand still when your system asks for less motion, and **Let moving text art move** in **Layout** turns the movement off.
 
+### Find a template
+
+**Settings**, **Templates** lists the big scenes first and the basic templates last. Each card has a one-line note, the style of the template and whether it moves.
+
+Search by words from the name, the note or a picture in the template. You can also filter the list:
+
+- **Kind:** built in or yours.
+- **Style:** minimal, cards, filled or big art.
+- **Motion:** moving or still.
+
 ## Eight themes
 
 Midnight (the default), Daylight, Organic, Mars, Forest, Ocean, Dusk and Blossom, each with its own art. In **Themes** you can copy one, change its colors, and import or export it as a file.
