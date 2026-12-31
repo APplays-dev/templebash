@@ -279,8 +279,8 @@ pub(super) fn triptych() -> Template {
         placed(with(
             vec![
                 rocket("rocket-liftoff-large", (22, 24), cut(35, 0, 19, 0)),
-                water("waterfall-large", (23, 0), (25, 24), cut(28, 0, 23, 0)),
-                mill((49, 0), (27, 24), cut(12, 0, 37, 0)),
+                water("waterfall-large", (23, 0), (25, 24), cut(27, 0, 24, 0)),
+                mill((49, 0), (27, 24), cut(18, 0, 31, 0)),
             ],
             vec![
                 caption(
