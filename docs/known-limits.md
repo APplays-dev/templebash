@@ -42,3 +42,6 @@
 - A `.mcp.json` or `.codex/config.toml` in a folder above that cannot be understood hides all of that agent's servers in the folders below it.
 - Processor and graphics use and temperature, network speed and totals, and the name of the disk show on Linux only. Intel graphics report no use or temperature. The readings of NVIDIA and AMD graphics have not been tried on real cards.
 - On Windows the values on the start screen do not refresh. On Linux with Wayland they also refresh while the window is minimised.
+- On Windows, a text box cannot show what a command prints.
+- A program that a start screen command detaches from itself can keep running after templebash has stopped the command.
+- The same command in several views runs once for each view.
