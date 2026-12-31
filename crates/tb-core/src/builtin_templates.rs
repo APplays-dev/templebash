@@ -683,8 +683,8 @@ fn control_room() -> Template {
             tile("system", "System", (70, 0), 42, 7, machine()),
             tile("load", "Load", (70, 8), 42, 7, gauges()),
             tile("chips", "Chips", (70, 16), 42, 6, chips()),
-            tile("commands", "Commands", (0, 23), 26, 5, commands(3)),
-            tile("today", "Today", (28, 23), 40, 5, today_lines()),
+            tile("commands", "Commands", (0, 23), 28, 5, commands(3)),
+            tile("today", "Today", (29, 23), 39, 5, today_lines()),
             tile("session", "Session", (70, 23), 42, 5, session()),
         ],
         // The truck is wider than half the window, so the boxes go under it, and only as many as
