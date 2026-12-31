@@ -134,23 +134,23 @@ pub(super) fn launch_night() -> Template {
         framed(art, "Night train", ColorRole::Dim)
     };
     // The three parts stand one right under the other, `(x, y)` being the first.
-    let story = |x: u16, y: u16, width, opening: &[&str]| {
-        let rows = opening.len() as u16 + 1;
+    let story = |x: u16, y: u16, width| {
+        let opening = ["The pad is lit and the lake is still."];
         let tip = text_lines(&[("Tip", "Ctrl+R finds an old command.")]);
         [
             text_at(
                 "story",
                 (x, y),
                 width,
-                headed("Launch night", plain_lines(opening)),
+                headed("Launch night", plain_lines(&opening)),
             ),
             text_at(
                 "train",
-                (x, y + rows),
+                (x, y + 2),
                 width,
                 dim(&["The last train is heading home."]),
             ),
-            text_at("tip", (x, y + rows + 1), width, headed("", tip)),
+            text_at("tip", (x, y + 3), width, headed("", tip)),
         ]
     };
     let now = |at, width| {
@@ -167,18 +167,17 @@ pub(super) fn launch_night() -> Template {
         pieces.push(now);
         pieces
     };
-    let one_line = ["The pad is lit and the lake is still."];
     sized(
         "gallery-launch-night",
         "Gallery launch night",
         with(
             [
-                rocket("rocket-liftoff", (34, 32), cut(37, 0, 37, 0)),
-                lake("temple-lake", (42, 0), (66, 17), cut(29, 6, 13, 5)),
-                train("night-train", (42, 23), (66, 9), cut(10, 11, 0, 4)),
+                rocket("rocket-liftoff", (32, 32), cut(38, 0, 38, 0)),
+                lake("temple-lake", (36, 0), (68, 17), cut(29, 6, 11, 5)),
+                train("night-train", (36, 23), (68, 9), cut(8, 11, 0, 4)),
             ],
-            story(40, 18, 36, &["The pad is lit and", "the lake is still."]),
-            now((77, 18), 34),
+            story(36, 18, 41),
+            now((78, 18), 34),
         ),
         placed(with(
             [
@@ -186,7 +185,7 @@ pub(super) fn launch_night() -> Template {
                 lake("temple-lake-large", (32, 0), (44, 14), cut(24, 4, 8, 6)),
                 train("night-train", (0, 25), (76, 9), cut(0, 11, 0, 4)),
             ],
-            story(32, 15, 44, &one_line),
+            story(32, 15, 44),
             now((32, 20), 44),
         )),
         // The rocket and the train: the temple gives way.
@@ -195,7 +194,7 @@ pub(super) fn launch_night() -> Template {
                 rocket("rocket-liftoff-small", (38, 14), Crop::default()),
                 train("night-train-small", (0, 15), (38, 9), cut(0, 4, 0, 1)),
             ];
-            pieces.extend(story(0, 25, 44, &one_line));
+            pieces.extend(story(0, 25, 44));
             pieces.push(now((0, 30), 44));
             pieces
         }),

@@ -232,11 +232,16 @@ fn launch_pad() -> Template {
             "launch-pad",
             "Launch pad",
             vec![
-                preflight((0, 1), 38),
-                fuel((0, 10), 38),
-                crew((0, 16), 38),
-                controls((0, 23), 38),
-                picture("art", "rocket-launch-large", (40, 0), (72, 22)),
+                preflight((0, 1), 37),
+                fuel((0, 10), 37),
+                crew((0, 16), 37),
+                controls((0, 23), 37),
+                // Short of the empty ends of its ground, so that the checklist fits beside it in
+                // any wide window.
+                trimmed(
+                    picture("art", "rocket-launch-large", (43, 0), (66, 22)),
+                    sides(3, 3),
+                ),
                 mission((40, 23), 72),
             ],
             placed(vec![
@@ -343,12 +348,14 @@ fn neon_street() -> Template {
                     wide_sign,
                 ),
                 trimmed(
-                    picture("art-2", "rainy-city", (63, 0), (49, 22)),
-                    sides(11, 12),
+                    picture("art-2", "rainy-city", (74, 0), (38, 22)),
+                    sides(21, 13),
                 ),
+                // A column is free in the middle of the strip, so that rounding in a narrower
+                // window does not run one box into the next.
                 system((0, 23), 31),
-                machine((31, 23), 27),
-                session((58, 23), 28),
+                machine((31, 23), 25),
+                session((57, 23), 29),
                 today((86, 23), 26),
             ],
             placed(vec![
@@ -455,23 +462,23 @@ fn waterfall() -> Template {
             "Waterfall",
             vec![
                 trimmed(
-                    picture("art", "waterfall-large", (30, 0), (52, 22)),
-                    sides(10, 10),
+                    picture("art", "waterfall-large", (33, 0), (44, 22)),
+                    sides(14, 14),
                 ),
-                heading("h-machine", (0, 3), 27, "MACHINE ───────────────────", left),
+                heading("h-machine", (0, 3), 29, "MACHINE ──────────────────", left),
                 machine((0, 5), 27),
-                heading("h-system", (0, 13), 27, "SYSTEM ────────────────────", left),
+                heading("h-system", (0, 13), 29, "SYSTEM ───────────────────", left),
                 system((0, 15), 27),
                 heading(
                     "h-session",
-                    (85, 3),
-                    27,
-                    "─────────────────── SESSION",
+                    (83, 3),
+                    29,
+                    "────────────────── SESSION",
                     right,
                 ),
-                session((85, 5), 27),
-                heading("h-keys", (85, 13), 27, "────────────────────── KEYS", right),
-                keys((85, 15), 27),
+                session((83, 5), 29),
+                heading("h-keys", (83, 13), 29, "───────────────────── KEYS", right),
+                keys((83, 15), 29),
                 hello((30, 23), 52),
             ],
             placed(vec![
