@@ -24,6 +24,7 @@
 - Copying up to the end of a wrapped line with Chinese, Japanese or Korean text no longer adds a wrong character (#108).
 - Dragging a selection past the right edge of a view takes the last character, also when you drag on into the next view (#111).
 - Closing a tab gives the shell up to three seconds to run its exit commands and save its history (#109).
+- Ctrl with `[`, `]` or `\` typed with AltGr, as on a German keyboard, now works. Except on Windows, Ctrl+Alt with a letter of another alphabet, such as Russian, now reaches the program as a shortcut (#112).
 
 ## 1.0.0-beta.3 (beta)
 
