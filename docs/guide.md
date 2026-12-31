@@ -24,12 +24,13 @@ On Windows with WSL, you can run a WSL distribution instead. Pick it in [**Setti
 
 ## Start screen and text art
 
-The start screen shows in the first view of a new window. 27 templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
+The start screen shows in the first view of a new window. 28 templates come built in, and the **Layout** editor in Settings lets you drag, resize, add and remove its pieces.
 
-These twelve fill a wide window with large art and text:
+These thirteen fill a wide window with large art and text:
 
 | Template | What it shows |
 |---|---|
+| New Year | Drones write 2027 over homes and a park, under MAKE. BREAK. SHIP., with boxes about this computer and the day below. |
 | Departures | A flip board with the readings set out like a timetable. |
 | Launch pad | A pre-flight checklist beside a rocket about to leave. |
 | Neon street | A neon sign and a rainy street over one strip of facts. |
@@ -59,9 +60,9 @@ To frame a picture, select it in **Layout** and pick a border style under **Fram
 
 The **Text art** page has a library of pieces, and turns your own SVG, PNG, JPEG, WebP, GIF or BMP images into characters. Search it by name, or filter it by kind, size and theme.
 
-24 pictures move:
+26 pictures move:
 
-- Aquarium, Cabin at night, Campfire, Cliff waterfall, Coffee, Hourglass, Lighthouse, Mars base, Mars base and pickup, Mars windmill, Night train, Orbiting planets, Rainy city, Ringed planet, Rocket launch, Rocket lift-off, Sleeping cat, Temple lake and Windmill.
+- Aquarium, Cabin at night, Campfire, Cliff waterfall, Coffee, Fireworks, Hourglass, Lighthouse, Mars base, Mars base and pickup, Mars windmill, New Year, Night train, Orbiting planets, Rainy city, Ringed planet, Rocket launch, Rocket lift-off, Sleeping cat, Temple lake and Windmill.
 - As animated lettering: Decode, Neon sign, Split-flap board, Typewriter and Wave word.
 
 They stand still when your system asks for less motion, and **Let moving text art move** in **Layout** turns the movement off.
