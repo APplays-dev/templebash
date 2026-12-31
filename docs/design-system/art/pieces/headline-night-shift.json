@@ -1,0 +1,39 @@
+{
+ "id": "headline-night-shift",
+ "name": "Night shift headline",
+ "theme": "neutral",
+ "size": "small",
+ "technique": "line-drawing",
+ "techniques": ["line-drawing"],
+ "bg": "any",
+ "columns": 36,
+ "rows": 11,
+ "fallback": null,
+ "note": "Big letters: NIGHT SHIFT.",
+ "lines": [
+  "╔╗  ╦ ╔╦╗ ╔════╗ ╦    ╦ ╔══╦══╗     ",
+  "║╚╗ ║  ║  ║      ║    ║    ║        ",
+  "║ ╚╗║  ║  ║  ══╗ ╠════╣    ║        ",
+  "║  ╚╣  ║  ║    ║ ║    ║    ║        ",
+  "╩   ╩ ╚╩╝ ╚════╝ ╩    ╩    ╩        ",
+  "                                    ",
+  "╔════╗ ╦    ╦ ╔╦╗ ╔════╗ ╔══╦══╗    ",
+  "║      ║    ║  ║  ║         ║       ",
+  "╚════╗ ╠════╣  ║  ╠═══      ║       ",
+  "     ║ ║    ║  ║  ║         ║       ",
+  "╚════╝ ╩    ╩ ╚╩╝ ╩         ╩       "
+ ],
+ "roles": [
+  "tt..t.ttt.tttttt.t....t.ttttttt.....",
+  "ttt.t..t..t......t....t....t........",
+  "t.ttt..t..t..ttt.tttttt....t........",
+  "t..tt..t..t....t.t....t....t........",
+  "t...t.ttt.tttttt.t....t....t........",
+  "....................................",
+  "aaaaaa.a....a.aaa.aaaaaa.aaaaaaa....",
+  "a......a....a..a..a.........a.......",
+  "aaaaaa.aaaaaa..a..aaaa......a.......",
+  ".....a.a....a..a..a.........a.......",
+  "aaaaaa.a....a.aaa.a.........a......."
+ ]
+}
