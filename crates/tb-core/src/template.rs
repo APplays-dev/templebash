@@ -185,6 +185,10 @@ pub enum Field {
     GpuUse,
     #[serde(alias = "gpu_temp")]
     GpuTemp,
+    #[serde(alias = "net_down")]
+    NetDown,
+    #[serde(alias = "net_up")]
+    NetUp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

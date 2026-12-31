@@ -17,6 +17,7 @@ const STALE: Duration = Duration::from_secs(6);
 #[derive(Default)]
 pub(super) struct Sampler {
     cpu: Option<Counted>,
+    net: Option<Counted>,
 }
 
 /// Two counters that only grow, and when they were read.
@@ -44,12 +45,20 @@ impl Sampler {
             let value = match field {
                 Field::CpuUse => self.cpu_use(),
                 Field::GpuUse => gpu_busy().or_else(|| Some(percent(nvidia_smi()?[0]))),
+                // Both at once, below: they are read from one count.
+                Field::NetDown | Field::NetUp => continue,
                 Field::GpuTemp => {
                     gpu_temperature().or_else(|| Some(celsius(nvidia_smi()?[1] as i64)))
                 }
                 _ => system::value(field, Path::new("")),
             };
             values.extend(value.map(|value| (field, value)));
+        }
+        let speed = |f: &Field| matches!(f, Field::NetDown | Field::NetUp);
+        if fields.iter().any(speed)
+            && let Some([down, up]) = self.net_speed()
+        {
+            values.extend([(Field::NetDown, down), (Field::NetUp, up)]);
         }
         values
     }
@@ -58,6 +67,12 @@ impl Sampler {
         let times = cpu_times(&file("/proc/stat")?)?;
         let ([busy, all], _) = grown(&mut self.cpu, times)?;
         Some(percent((busy * 100 + all / 2) / all.max(1)))
+    }
+
+    fn net_speed(&mut self) -> Option<[String; 2]> {
+        let (by, took) = grown(&mut self.net, net_bytes()?)?;
+        let millis = u64::try_from(took.as_millis()).unwrap_or(u64::MAX).max(1);
+        Some(by.map(|bytes| format!("{:12}", format!("{}/s", size(bytes * 1000 / millis)))))
     }
 }
 
@@ -70,6 +85,7 @@ pub(super) fn value(field: Field) -> Option<String> {
     match field {
         Field::CpuUse => cpu_times(&file("/proc/stat")?).map(|_| waiting(4)),
         Field::CpuTemp => cpu_temperature(),
+        Field::NetDown | Field::NetUp => net_bytes().map(|_| waiting(12)),
         Field::GpuUse => gpu_busy().or_else(|| nvidia().then(|| waiting(4))),
         Field::GpuTemp => gpu_temperature().or_else(|| nvidia().then(|| waiting(6))),
         _ => None,
@@ -183,6 +199,48 @@ fn nvidia_smi() -> Option<[u64; 2]> {
 fn nvidia_numbers(says: &str) -> Option<[u64; 2]> {
     let (used, degrees) = says.lines().next()?.split_once(',')?;
     Some([used.trim().parse().ok()?, degrees.trim().parse().ok()?])
+}
+
+/// `3.4 MiB`.
+fn size(bytes: u64) -> String {
+    let mut size = bytes as f64;
+    let mut units = ["B", "KiB", "MiB", "GiB", "TiB"].into_iter();
+    let mut unit = units.next().unwrap_or_default();
+    while size >= 1024.0
+        && let Some(larger) = units.next()
+    {
+        (size, unit) = (size / 1024.0, larger);
+    }
+    let decimals = usize::from(unit != "B");
+    format!("{size:.decimals$} {unit}")
+}
+
+/// Bytes received and sent since the system started.
+fn net_bytes() -> Option<[u64; 2]> {
+    let card = |name: &str| {
+        Path::new("/sys/class/net")
+            .join(name)
+            .join("device")
+            .exists()
+    };
+    card_bytes(&file("/proc/net/dev")?, card)
+}
+
+/// The sum over the network cards in `/proc/net/dev`. Bridges and tunnels are left out: their bytes
+/// pass through a card too.
+fn card_bytes(table: &str, is_card: impl Fn(&str) -> bool) -> Option<[u64; 2]> {
+    let mut sum = None;
+    for (name, numbers) in table.lines().filter_map(|l| l.split_once(':')) {
+        if !is_card(name.trim()) {
+            continue;
+        }
+        let mut numbers = numbers.split_whitespace();
+        let received: u64 = numbers.next()?.parse().ok()?;
+        let sent: u64 = numbers.nth(7)?.parse().ok()?;
+        let [down, up] = sum.unwrap_or([0; 2]);
+        sum = Some([down + received, up + sent]);
+    }
+    sum
 }
 
 /// The time the processors were busy and all their time, from the first line of `/proc/stat`.
