@@ -16,6 +16,7 @@ echo "ok: $app"
 (cd "$work" && "$app" --appimage-extract >/dev/null)
 root=$work/squashfs-root
 test -s "$root/usr/share/doc/templebash/licenses/THIRD-PARTY-LICENSES.txt"
+test -s "$root/usr/share/doc/templebash/licenses/appimage-runtime.txt"
 
 # A stand-in takes the program's place and prints what reaches it, then what a shell inherits.
 printf '#!/bin/sh\nprintf "argument: %%s\\n" "$@"\nexec env\n' >"$root/usr/bin/templebash"
