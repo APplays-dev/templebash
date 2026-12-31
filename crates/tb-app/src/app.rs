@@ -372,6 +372,10 @@ pub fn run() -> ExitCode {
         }
         None => (Store::unsaved(clock), Some(NO_HOME.to_owned())),
     };
+    // The notice in the window goes away; the log stays.
+    if let Some(problem) = &problem {
+        report::failure(problem);
+    }
     // The shell's startup files can take seconds.
     let shell = match &store.snapshot().shell {
         ShellChoice::Program(program) => Some(program.clone()),

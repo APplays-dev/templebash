@@ -1,4 +1,4 @@
-//! Start-up failures. A release build on Windows has no console to print them to, so they also go
+//! Start-up failures and settings problems. A release build on Windows has no console to print them to, so they also go
 //! to a log file beside the settings.
 
 use std::env;
@@ -31,12 +31,12 @@ pub fn shell_shown() {
     }
 }
 
-/// The last failure only, so the file does not grow. `None` without a home folder.
+/// The last one only, so the file does not grow. `None` without a home folder.
 fn log_path() -> Option<PathBuf> {
     platform::settings_path().map(|path| path.with_file_name("templebash.log"))
 }
 
-/// Says why templebash failed, on stderr and in the log file. `reason` must hold nothing from the
+/// Says why templebash failed, or what is wrong with its settings, on stderr and in the log file. `reason` must hold nothing from the
 /// terminal, the keyboard or the environment.
 pub fn failure(reason: &str) {
     // There may be nothing to print to; that is not an error.
