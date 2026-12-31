@@ -45,15 +45,6 @@ pub enum Motion {
     Still,
 }
 
-impl Motion {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Moving => "Moving",
-            Self::Still => "Still",
-        }
-    }
-}
-
 const MOTIONS: [(Option<Motion>, &str); 3] = [
     (None, "All motion"),
     (Some(Motion::Moving), "Moving"),
@@ -103,7 +94,7 @@ impl Facts {
             None => Motion::Still,
         };
         said.extend(styles.iter().filter_map(|&style| label_of(&STYLES, style)));
-        said.push(motion.label());
+        said.extend(label_of(&MOTIONS, motion));
         let kind = if screen::is_builtin(template) {
             Kind::BuiltIn
         } else {
@@ -122,7 +113,7 @@ impl Facts {
     pub fn tags(&self) -> String {
         let styles = self.styles.iter();
         let styles = styles.filter_map(|&style| label_of(&STYLES, style));
-        let all = styles.chain([self.motion.label()]);
+        let all = styles.chain(label_of(&MOTIONS, self.motion));
         all.collect::<Vec<_>>().join(" · ")
     }
 }
