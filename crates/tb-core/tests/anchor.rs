@@ -54,7 +54,11 @@ fn the_picture_comes_first() {
 /// read it.
 #[test]
 fn a_template_of_an_older_file_still_spreads_out() {
-    let mut old = builtin::templates()[0].clone();
+    let mut old = builtin::templates()
+        .iter()
+        .find(|t| t.id.as_str() == "side-left")
+        .unwrap()
+        .clone();
     old.layout.anchor = Anchor::Spread;
     (old.medium, old.small) = (None, None);
     let file = serde_json::to_value(&old).unwrap();

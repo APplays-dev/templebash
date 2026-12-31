@@ -127,7 +127,10 @@ fn shows_theme_art(template: &Template) -> bool {
 /// Bug: a large picture in a narrow or low window is clipped instead of giving way (BR-start-09).
 #[test]
 fn art_that_does_not_fit_gives_way_to_its_smaller_version() {
-    let template = &builtin::templates()[2];
+    let template = builtin::templates()
+        .iter()
+        .find(|t| t.id.as_str() == "center-top")
+        .unwrap();
     let large = ArtId::new("midnight-moon-mountains-large");
     let full = piece(large.as_str());
     let small = piece("midnight-moon");
@@ -140,7 +143,11 @@ fn art_that_does_not_fit_gives_way_to_its_smaller_version() {
 /// BH-start-05. Bugs: the maximum width or the left alignment of a template is ignored.
 #[test]
 fn the_layout_settings_of_a_template_are_followed() {
-    let mut template = builtin::templates()[4].clone();
+    let mut template = builtin::templates()
+        .iter()
+        .find(|t| t.id.as_str() == "wide-banner")
+        .unwrap()
+        .clone();
     template.layout.mode = LayoutMode::MaxWidth;
     template.layout.anchor = Anchor::Center;
     let columns: Vec<_> = layout::arrange(&template, 200)

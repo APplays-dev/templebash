@@ -8,7 +8,10 @@ use tb_core::template::PieceKind;
 /// Bug: with the art left out, the boxes keep to its right and the left side is empty.
 #[test]
 fn boxes_take_the_side_of_art_that_is_left_out() {
-    let art_left = &builtin::templates()[0];
+    let art_left = builtin::templates()
+        .iter()
+        .find(|t| t.id.as_str() == "side-left")
+        .unwrap();
     let placed = layout::place(art_left, 80, 8.4, |piece, width| match piece.kind {
         PieceKind::Art { .. } => None,
         PieceKind::Text(_) => Some(GridSize::new(width, 5)),

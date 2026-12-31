@@ -1,4 +1,4 @@
-//! The nineteen built-in templates, each placed by hand for the wide, medium and small sizes.
+//! The twenty-seven built-in templates, each placed by hand for the wide, medium and small sizes.
 //! `x` and `width` count in the columns of their size: 112, 76 and 44. All of them start at the left
 //! edge of the window and stay there, however wide it is.
 
@@ -9,11 +9,16 @@ use crate::template::{
     LineValue, Piece, PieceKind, StackAlign, Template, TextAlign, TextBox,
 };
 
+#[path = "builtin_templates/galleries.rs"]
+mod galleries;
+#[path = "builtin_templates/scenes.rs"]
+mod scenes;
+
 /// The size of the small library pieces that the themes use.
 const ART: (u16, u16) = (34, 12);
 
 /// What each built-in shows, in one line.
-const NOTES: [(&str, &str); 19] = [
+const NOTES: [(&str, &str); 22] = [
     ("side-left", "The picture with the facts at its right."),
     ("side-right", "The facts first, the picture at their right."),
     ("center-top", "The text centred under the picture."),
@@ -55,13 +60,36 @@ const NOTES: [(&str, &str); 19] = [
     ("magazine", "Pictures and boxes change sides half way down."),
     (
         "gallery",
-        "Three framed pictures hung together, with their plaques.",
+        "A temple by a lake at night over three small framed pictures.",
+    ),
+    (
+        "gallery-launch-night",
+        "A rocket lifting off beside a temple and a night train.",
+    ),
+    (
+        "gallery-triptych",
+        "Three tall pictures side by side, a short caption under each.",
+    ),
+    (
+        "gallery-night-shift",
+        "Large lettering and a text column beside a cabin, a rocket and a lighthouse.",
     ),
 ];
 
-/// The order is the order in Settings, oldest first.
+/// The order is the order in Settings: big scenes first, the basic templates last (BH-start-17).
 pub(super) fn build() -> Vec<Template> {
     let templates = vec![
+        panorama(),
+        control_room(),
+        galleries::filmstrip(),
+        galleries::launch_night(),
+        galleries::triptych(),
+        galleries::night_shift(),
+        moon_valley(),
+        big_temple(),
+        big_wordmark(),
+        dashboard(),
+        magazine(),
         art_left(),
         art_right(),
         centred(),
@@ -73,16 +101,9 @@ pub(super) fn build() -> Vec<Template> {
         small_card(),
         twin_cards(),
         art_below(),
-        dashboard(),
-        big_temple(),
-        moon_valley(),
-        big_wordmark(),
-        panorama(),
-        control_room(),
-        magazine(),
-        gallery(),
     ];
-    templates.into_iter().map(with_note).collect()
+    let noted = templates.into_iter().map(with_note);
+    scenes::build().into_iter().chain(noted).collect()
 }
 
 fn with_note(template: Template) -> Template {
@@ -579,15 +600,16 @@ fn panorama() -> Template {
         right: 2,
         bottom: 0,
     };
+    // Enough of the sky is left for the smoke over the chimney.
     let roofs = Crop {
-        top: 7,
+        top: 5,
         ..Crop::default()
     };
     sized(
         "panorama",
         "Panorama",
         vec![
-            trimmed(picture("art", "forest-pines-cabin", (0, 0), (100, 18)), sky),
+            trimmed(picture("art", "forest-cabin-night", (0, 0), (100, 18)), sky),
             tile("system", "System", (0, 19), 36, 6, system_lines()),
             tile("load", "Load", (38, 19), 31, 6, load_lines()),
             tile("commands", "Commands", (71, 19), 29, 6, commands(4)),
@@ -596,17 +618,17 @@ fn panorama() -> Template {
         ],
         placed(vec![
             trimmed(
-                picture("art", "forest-pines-cabin-large", (0, 0), (72, 15)),
+                picture("art", "forest-cabin-night-large", (0, 0), (72, 17)),
                 roofs,
             ),
-            tile("system", "System", (0, 16), 37, 6, system_lines()),
-            tile("load", "Load", (39, 16), 33, 6, load_lines()),
-            tile("today", "Today", (0, 23), 49, 4, day_lines()),
-            tile("colours", "Colours", (51, 23), 21, 4, colour_lines()),
-            tile("commands", "Commands", (0, 28), 72, 4, commands(2)),
+            tile("system", "System", (0, 18), 37, 6, system_lines()),
+            tile("load", "Load", (39, 18), 33, 6, load_lines()),
+            tile("today", "Today", (0, 25), 49, 4, day_lines()),
+            tile("colours", "Colours", (51, 25), 21, 4, colour_lines()),
+            tile("commands", "Commands", (0, 30), 72, 4, commands(2)),
         ]),
         under_small(
-            "forest-pine",
+            "forest-cabin-night-small",
             [
                 ("system", "System", system_lines()),
                 ("load", "Load", load_lines()),
@@ -617,7 +639,8 @@ fn panorama() -> Template {
     )
 }
 
-/// Two columns: the base over three boxes, and a column of readings at its side.
+/// Two columns: the base, with a truck driving past it, over three boxes, and a column of readings at
+/// its side.
 fn control_room() -> Template {
     let machine = || {
         vec![
@@ -649,7 +672,7 @@ fn control_room() -> Template {
         "control-room",
         "Control room",
         vec![
-            trimmed(picture("art", "mars-base", (0, 0), (68, 22)), sides),
+            trimmed(picture("art", "mars-base-truck", (0, 0), (68, 22)), sides),
             tile("system", "System", (70, 0), 42, 7, machine()),
             tile("load", "Load", (70, 8), 42, 7, gauges()),
             tile("chips", "Chips", (70, 16), 42, 6, chips()),
@@ -657,14 +680,21 @@ fn control_room() -> Template {
             tile("today", "Today", (28, 23), 40, 5, today_lines()),
             tile("session", "Session", (70, 23), 42, 5, session()),
         ],
+        // The truck is wider than half the window, so the boxes go under it, and only as many as
+        // leave it on a window of 36 rows.
         placed(vec![
-            picture("art", "mars-planet", (0, 0), ART),
-            tile("system", "System", (36, 0), 40, 7, machine()),
-            tile("load", "Load", (36, 7), 40, 7, gauges()),
-            tile("chips", "Chips", (0, 15), 76, 4, chips()),
-            tile("today", "Today", (0, 20), 53, 5, today_lines()),
-            tile("session", "Session", (55, 20), 21, 5, session()),
-            tile("commands", "Commands", (0, 26), 76, 6, commands(4)),
+            trimmed(
+                picture("art", "mars-base-truck-large", (0, 0), (64, 19)),
+                Crop {
+                    top: 1,
+                    ..Crop::default()
+                },
+            ),
+            tile("system", "System", (0, 19), 37, 7, machine()),
+            tile("load", "Load", (39, 19), 37, 7, gauges()),
+            tile("chips", "Chips", (0, 26), 76, 4, chips()),
+            tile("today", "Today", (0, 30), 53, 4, day_lines()),
+            tile("colours", "Colours", (55, 30), 21, 4, colour_lines()),
         ]),
         under_small(
             "mars-planet",
@@ -747,55 +777,6 @@ fn magazine() -> Template {
                 ("keys", "Keys", keys()),
             ],
         ),
-    )
-}
-
-/// Three framed pictures hung together, with their plaques.
-fn gallery() -> Template {
-    let plaque = |id: &str, title: &str, at, width, height, lines| Piece {
-        height,
-        ..text_at(id, at, width, card(title, LineStyle::Double, lines))
-    };
-    let system = || vec![line("", Field::Os), line("", Field::Shell)];
-    let room = || vec![line("Memory", Field::Memory), line("Disk", Field::Disk)];
-    let visit = || vec![line("Uptime", Field::Uptime), line("", Field::ColorDots)];
-    let date = || vec![line("", Field::Date)];
-    // Narrow enough to hang beside the small ones in any wide window.
-    let sides = Crop {
-        left: 4,
-        right: 2,
-        ..Crop::default()
-    };
-    let shore = Crop {
-        bottom: 2,
-        ..Crop::default()
-    };
-    sized(
-        "gallery",
-        "Gallery",
-        vec![
-            picture("art", "windmill-small", (0, 0), ART),
-            trimmed(picture("art-2", "lighthouse", (38, 0), (66, 22)), sides),
-            picture("art-3", "aquarium-small", (0, 13), ART),
-            plaque("today", "Today", (38, 22), 66, 3, date()),
-            plaque("system", "System", (0, 26), 34, 4, system()),
-            plaque("load", "Load", (38, 26), 31, 4, room()),
-            plaque("colours", "Visit", (73, 26), 31, 4, visit()),
-        ],
-        placed(vec![
-            trimmed(picture("art", "lighthouse", (0, 0), (72, 20)), shore),
-            plaque("today", "Today", (0, 20), 72, 3, date()),
-            plaque("system", "System", (0, 24), 35, 4, system()),
-            plaque("load", "Load", (37, 24), 35, 4, room()),
-            plaque("colours", "Visit", (0, 29), 72, 4, visit()),
-        ]),
-        placed(vec![
-            picture("art", "lighthouse-small", (0, 0), ART),
-            plaque("today", "Today", (0, 13), 44, 3, date()),
-            plaque("system", "System", (0, 16), 44, 4, system()),
-            plaque("load", "Load", (0, 20), 44, 4, room()),
-            plaque("colours", "Visit", (0, 24), 44, 4, visit()),
-        ]),
     )
 }
 

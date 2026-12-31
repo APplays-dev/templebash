@@ -20,7 +20,10 @@ fn art_taller_than_the_view_is_left_out() {
     tall.roles = vec!["tttt".to_owned(); 30];
     let drawn = |rows| {
         let canvas = compose(&Screen {
-            template: &builtin::templates()[2],
+            template: builtin::templates()
+                .iter()
+                .find(|t| t.id.as_str() == "center-top")
+                .unwrap(),
             columns: 100,
             rows,
             cell_width: 8.4,
