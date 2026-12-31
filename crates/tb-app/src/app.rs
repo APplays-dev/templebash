@@ -438,3 +438,20 @@ pub fn run() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Bug: templebash started in a project opens its shell in the home folder (#202); or one started
+    // from a launcher opens `/` or the folder of the program.
+    #[test]
+    fn the_first_view_starts_where_templebash_was_started() {
+        let program = Some(Path::new("/opt/templebash/templebash"));
+        let from = |folder: &str| start_folder(Some(folder.into()), program);
+        assert_eq!(from("/work/project"), Some("/work/project".into()));
+        assert_eq!(from("/"), None);
+        assert_eq!(from("/opt/templebash"), None);
+        assert_eq!(start_folder(None, program), None);
+    }
+}
