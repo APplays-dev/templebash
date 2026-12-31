@@ -15,6 +15,7 @@
 - A scrollbar in views, splits, plugin screens, Settings and menus, in the colors of the theme (#163).
 - A scroll speed from 0.25x to 4x, in Settings, Window (#162).
 - In a narrow window or split, a text box that would be squeezed moves to a new row. Settings, Layout, Narrowest text box sets the width at which it moves, from 12 to 60 columns; 24 is the default.
+- A picture too wide for the window gets smaller, and is then cropped around its best point, the part that should stay in view. For your own pictures, choose that part with Keep in view on the Text art page.
 
 ### Fixed
 
