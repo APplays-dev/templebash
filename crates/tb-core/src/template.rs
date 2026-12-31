@@ -385,16 +385,6 @@ impl PieceKind {
             outer.rows.saturating_sub(2 * inset.rows),
         )
     }
-
-    /// The cells that a drawn frame adds round the picture: none for text and for no frame.
-    pub fn frame_cells(&self) -> GridSize {
-        match self {
-            Self::Art {
-                frame: Some(frame), ..
-            } if frame.is_drawn() => GridSize::new(ArtFrame::COLUMNS, ArtFrame::ROWS),
-            _ => GridSize::new(0, 0),
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
