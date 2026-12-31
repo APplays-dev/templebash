@@ -3,11 +3,13 @@
 //! Every change is saved before `apply` returns, by writing a new file and
 //! renaming it over the old one. Processes that share the file take turns with
 //! a lock: a `Store` reads what another one wrote and makes its own change to
-//! that, so neither is lost. It sees theirs only when it next saves.
+//! that, so neither is lost, also in one group such as the window's. It sees theirs
+//! only when it next saves.
 
 mod edit;
 mod file;
 mod lock;
+mod merge;
 mod newer;
 mod pictures;
 mod theme_file;
@@ -15,7 +17,7 @@ mod theme_file;
 use std::collections::VecDeque;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tb_core::change::Change;
@@ -91,6 +93,9 @@ pub struct Store {
     synced: State,
     /// The bytes of the file then.
     seen: Option<Vec<u8>>,
+    /// The settings as the caller knows them: the last snapshot, with its own changes since.
+    /// A change to a group is made from these.
+    shown: Mutex<Arc<Settings>>,
     kept: Kept,
     undo: VecDeque<Step>,
     redo: Vec<Step>,
@@ -123,6 +128,7 @@ impl Store {
             path: Some(path),
             clock,
             synced: loaded.state.clone(),
+            shown: Mutex::new(Arc::clone(&loaded.state.settings)),
             state: loaded.state,
             seen: loaded.seen,
             kept: loaded.kept,
@@ -144,6 +150,7 @@ impl Store {
             state: State::default(),
             synced: State::default(),
             seen: None,
+            shown: Mutex::default(),
             kept: Kept::default(),
             undo: VecDeque::new(),
             redo: Vec::new(),
@@ -160,11 +167,14 @@ impl Store {
 
     /// The current settings. A later change makes a new value and leaves this one.
     pub fn snapshot(&self) -> Arc<Settings> {
-        Arc::clone(&self.state.settings)
+        let now = Arc::clone(&self.state.settings);
+        *self.shown.lock().unwrap_or_else(PoisonError::into_inner) = Arc::clone(&now);
+        now
     }
 
     /// Makes one change and saves it, where there is a file. When another process wrote the file
-    /// since this store did, the change is made to what it wrote.
+    /// since this store did, the change is made to what it wrote. Of a change that carries a group
+    /// of settings, only what differs from the last [`Store::snapshot`] is made.
     ///
     /// An error means nothing was changed, with one exception: a file that
     /// turned damaged or newer while this store was running is left alone, and
@@ -173,14 +183,18 @@ impl Store {
     pub fn apply(&mut self, change: Change) -> Result<Applied, StoreError> {
         let _lock = self.lock();
         let closed = self.take_in()?;
+        let shown = self.shown.get_mut().unwrap_or_else(PoisonError::into_inner);
+        let meant = merge::rebase(&change, shown, &self.state.settings);
         let mut next = self.state.clone();
-        let applied = edit::apply(&mut next, &change)?;
+        let applied = edit::apply(&mut next, &meant)?;
         if next == self.state {
+            self.follow_caller(&change);
             return Ok(applied);
         }
         if closed.is_none() {
             self.save(&next)?;
         }
+        self.follow_caller(&change);
         let before = std::mem::replace(&mut self.state, next);
         // While the file must not be written it still names the pictures.
         if closed.is_none() {
@@ -228,6 +242,7 @@ impl Store {
         if closed.is_none() {
             self.save(&next)?;
         }
+        self.shown = Mutex::new(Arc::clone(&next.settings));
         let before = std::mem::replace(&mut self.state, next);
         if closed.is_none() {
             self.follow(&before);
@@ -251,6 +266,7 @@ impl Store {
         if closed.is_none() {
             self.save(&next)?;
         }
+        self.shown = Mutex::new(Arc::clone(&next.settings));
         let before = std::mem::replace(&mut self.state, next);
         if closed.is_none() {
             self.follow(&before);
@@ -276,6 +292,19 @@ impl Store {
             Arc::make_mut(&mut next.settings).setup_done = setup_done;
         }
         next
+    }
+
+    /// Makes the caller's own change to what it knows, as it asked for it.
+    fn follow_caller(&mut self, change: &Change) {
+        let shown = self.shown.get_mut().unwrap_or_else(PoisonError::into_inner);
+        let mut view = State {
+            settings: Arc::clone(shown),
+            originals: self.state.originals.clone(),
+        };
+        // Fails for what names something the caller has not seen yet; no group is in that.
+        if edit::apply(&mut view, change).is_ok() {
+            *shown = view.settings;
+        }
     }
 
     /// Deletes or brings back kept pictures after the settings changed from `before`.

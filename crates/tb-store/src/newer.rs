@@ -9,7 +9,7 @@ use tb_core::action::Shortcut;
 use tb_core::art::TextArt;
 use tb_core::builtin;
 use tb_core::color::ColorRole;
-use tb_core::settings::{ListStyle, Settings, ShellChoice};
+use tb_core::settings::{CursorEffect, ListStyle, Settings, ShellChoice};
 use tb_core::template::{LineStyle, Template};
 use tb_core::theme::{CursorShape, Theme};
 
@@ -51,6 +51,7 @@ impl Kept {
         }
 
         kept.value::<CursorShape>(file, "/cursor/style/shape");
+        kept.value::<CursorEffect>(file, "/cursor/effect");
         kept.value::<LineStyle>(file, "/panes/line");
         kept.value::<ColorRole>(file, "/panes/color");
         kept.value::<ShellChoice>(file, "/shell");

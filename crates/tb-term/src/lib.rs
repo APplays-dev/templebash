@@ -45,6 +45,7 @@ use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Column, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
+use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{ClipboardType, Config, Osc52, Term, TermMode, viewport_to_point};
 use alacritty_terminal::vte::ansi::{CursorShape, CursorStyle, Processor};
 use tb_core::geom::{CellPos, GridSize};
@@ -518,11 +519,22 @@ impl View {
 
     pub fn send_mouse(&mut self, event: &MouseEvent) -> Result<MouseOutcome, TermError> {
         let grid = self.term.grid();
+        let last = grid.columns() as u16 - 1;
         let pos = CellPos::new(
-            event.pos.col.min(grid.columns() as u16 - 1),
+            event.pos.col.min(last),
             event.pos.row.min(grid.screen_lines() as u16 - 1),
         );
-        let event = MouseEvent { pos, ..*event };
+        // Past the right edge is the far side of the last cell, wherever the pointer is in its own.
+        let side = if event.pos.col > last {
+            CellSide::Right
+        } else {
+            event.side
+        };
+        let event = MouseEvent {
+            pos,
+            side,
+            ..*event
+        };
         // Shift keeps the mouse for templebash (BR-term-13).
         let program = self.term.mode().intersects(TermMode::MOUSE_MODE)
             && !event.mods.contains(Modifiers::SHIFT);
@@ -726,7 +738,18 @@ impl View {
     }
 
     pub fn selection_text(&self) -> Option<String> {
-        self.term.selection_to_string().filter(|s| !s.is_empty())
+        let range = self.term.selection.as_ref()?.to_range(&self.term)?;
+        let end = range.end;
+        let flags = self.term.grid()[end].flags;
+        // A wide character that wrapped left this cell empty. A copy that ends on it gets a wrong
+        // character from alacritty_terminal, so such a copy ends one cell earlier.
+        let text = if flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) {
+            let before = Point::new(end.line, end.column - 1);
+            (range.start <= before).then(|| self.term.bounds_to_string(range.start, before))
+        } else {
+            self.term.selection_to_string()
+        };
+        text.filter(|s| !s.is_empty())
     }
 
     pub fn clear_selection(&mut self) {
