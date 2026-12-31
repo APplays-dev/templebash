@@ -166,7 +166,7 @@ impl Screen<'_> {
         whole: &ArtId,
         crop: Crop,
         width: u16,
-        frame_rows: u16,
+        kind: &PieceKind,
     ) -> Option<(&TextArt, Crop)> {
         let whole = self.art(whole)?;
         let mut art = self.art(id)?;
@@ -174,7 +174,7 @@ impl Screen<'_> {
         for _ in 0..8 {
             let crop = whole.crop_in(crop, art);
             let part = crop.of(art.cells());
-            if part.cols <= width && part.rows.saturating_add(2 + frame_rows) <= self.rows {
+            if part.cols <= width && kind.outer(part).rows.saturating_add(2) <= self.rows {
                 return Some((art, crop));
             }
             art = self.art(art.fallback.as_ref()?)?;
@@ -311,11 +311,8 @@ fn draw(screen: &Screen<'_>, less: &Less) -> (Canvas, Vec<Drawn>) {
                     ..
                 } => {
                     let frame = frame.as_ref().filter(|f| f.is_drawn());
-                    let GridSize {
-                        cols: across,
-                        rows: down,
-                    } = piece.kind.frame_cells();
-                    let width = width.saturating_sub(across);
+                    let room = piece.kind.inner(GridSize::new(width, screen.rows));
+                    let width = room.cols;
                     let whole = match source {
                         ArtSource::Theme => screen.theme_art,
                         ArtSource::Piece(id) => id,
@@ -325,7 +322,7 @@ fn draw(screen: &Screen<'_>, less: &Less) -> (Canvas, Vec<Drawn>) {
                         let rows = less
                             .rows
                             .get(&piece.id)
-                            .map_or(screen.rows.saturating_sub(down), |r| r + 2);
+                            .map_or(room.rows, |r| r + 2);
                         let (size, crop) = fit(size, *crop, width, rows)?;
                         used.push(Drawn::Sized(piece.id.clone(), crop.of(size.cells()).rows));
                         // At its own size the piece is read where it is, so that no frame is
@@ -344,7 +341,7 @@ fn draw(screen: &Screen<'_>, less: &Less) -> (Canvas, Vec<Drawn>) {
                         for _ in 0..8 {
                             id = less.smaller.get(id).unwrap_or(id);
                         }
-                        let (art, crop) = screen.fitting(id, whole, *crop, width, down)?;
+                        let (art, crop) = screen.fitting(id, whole, *crop, width, &piece.kind)?;
                         used.push(Drawn::Version(art.id.clone()));
                         framed(picture(art, *color, crop, screen.time_ms), frame)
                     }
