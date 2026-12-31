@@ -45,6 +45,7 @@ use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Column, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
+use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{ClipboardType, Config, Osc52, Term, TermMode, viewport_to_point};
 use alacritty_terminal::vte::ansi::{CursorShape, CursorStyle, Processor};
 use tb_core::geom::{CellPos, GridSize};
@@ -726,7 +727,18 @@ impl View {
     }
 
     pub fn selection_text(&self) -> Option<String> {
-        self.term.selection_to_string().filter(|s| !s.is_empty())
+        let range = self.term.selection.as_ref()?.to_range(&self.term)?;
+        let end = range.end;
+        let flags = self.term.grid()[end].flags;
+        // A wide character that wrapped left this cell empty. A copy that ends on it gets a wrong
+        // character from alacritty_terminal, so such a copy ends one cell earlier.
+        let text = if flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) {
+            let before = Point::new(end.line, end.column - 1);
+            (range.start <= before).then(|| self.term.bounds_to_string(range.start, before))
+        } else {
+            self.term.selection_to_string()
+        };
+        text.filter(|s| !s.is_empty())
     }
 
     pub fn clear_selection(&mut self) {
