@@ -252,6 +252,7 @@ impl SettingsUi {
             self.commands.asked = true;
             out.push(Request::ReadAllowedCommands);
         }
+        layout_screen::preview_commands(&ctx, &self.commands.allowed);
         let screen = ctx.content_rect();
         let margin = if screen.width() < 620.0 { 8.0 } else { 20.0 };
         let size = vec2(
