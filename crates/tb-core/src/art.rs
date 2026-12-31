@@ -57,9 +57,11 @@ pub enum ArtBackground {
     Any,
 }
 
-/// One piece. `lines` and `roles` each hold `rows` strings of `columns` characters.
+/// One piece. `lines` and `roles` each hold `rows` strings of `columns` characters. A file may give a
+/// frame as only the rows that changed from the frame before it; it is read as a whole one and
+/// saved as a whole one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "Packed")]
 pub struct TextArt {
     pub id: ArtId,
     pub name: String,
@@ -173,8 +175,18 @@ struct PackedFrame {
     changed: Option<Vec<(usize, String, String)>>,
 }
 
+impl TryFrom<Packed> for TextArt {
+    type Error = String;
+
+    /// The piece with every frame whole; an error when a packed frame names a row that is not there.
+    fn try_from(packed: Packed) -> Result<Self, String> {
+        packed
+            .unpacked()
+            .ok_or_else(|| "a frame changes a row the piece does not have".into())
+    }
+}
+
 impl Packed {
-    /// The piece with every frame whole, or `None` when a packed frame names a row that is not there.
     fn unpacked(self) -> Option<TextArt> {
         let mut frames: Vec<ArtFrame> = Vec::with_capacity(self.frames.len());
         for frame in self.frames {
@@ -222,9 +234,8 @@ impl Packed {
 fn built_in() -> &'static (Vec<TextArt>, Vec<TextArt>) {
     static FILES: &[&str] = include!(concat!(env!("OUT_DIR"), "/art.rs"));
     static LIBRARY: LazyLock<(Vec<TextArt>, Vec<TextArt>)> = LazyLock::new(|| {
-        let parse = |file: &&str| {
-            let packed: Packed = serde_json::from_str(file).expect("art that the tests load");
-            packed.unpacked().expect("art with the rows it names")
+        let parse = |file: &&str| -> TextArt {
+            serde_json::from_str(file).expect("art that the tests load")
         };
         let all = FILES.iter().map(parse);
         all.partition(|a: &TextArt| !a.id.as_str().ends_with(MASTER))
