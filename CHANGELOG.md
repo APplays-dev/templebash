@@ -23,6 +23,7 @@
 - In bash, an ERR trap fires once for one failed command, not three times (#144).
 - Copying up to the end of a wrapped line with Chinese, Japanese or Korean text no longer adds a wrong character (#108).
 - Dragging a selection past the right edge of a view takes the last character, also when you drag on into the next view (#111).
+- Closing a tab gives the shell up to three seconds to run its exit commands and save its history (#109).
 
 ## 1.0.0-beta.3 (beta)
 
