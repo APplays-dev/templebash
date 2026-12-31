@@ -1,7 +1,7 @@
-# Known limits of 1.0.0-beta.3
+# Known limits of 1.0.0
 
 - The files are unsigned, so Windows and macOS warn you.
-- Windows has not been tried by hand yet. Only the automatic tests run there. Linux and macOS have been tried.
+- Windows has not been tried by hand yet. Only the automatic tests run there. Linux and macOS were tried by hand with 1.0.0-beta.3.
 - The `/plugins`, `/mcp`, `/skills` and setup screens have not been tried by hand on any system yet.
 - `/plugins`, `/mcp`, `/skills` and the first setup can open up to about five seconds late when your shell is slow to start, without a message.
 - On a Mac, characters outside ASCII that Option makes, such as `€` on a German keyboard, still cannot be typed at the prompt. The fields of `/plugins`, `/mcp` and `/skills` still drop `@ [ ] { } | \` made with Option.
@@ -29,3 +29,14 @@
 - Suggestions need a shell that marks its prompt, so `sh`, `dash` and other shells have none.
 - With a prompt exactly as wide as the view that does not end in a blank, bash asks for suggestions with the prompt's last character in front, and finds none. fish has none after such a prompt.
 - What zsh or PowerShell suggests in gray stands in for templebash's gray text; the list still shows.
+- In bash 4.4 and 5.0, or with bracketed paste turned off, an idle shell can still count as busy after `exec bash` or `source ~/.bashrc`, so templebash asks before it closes the view.
+- In bash, a function that waits at `read -e` counts as an idle shell, so the view can close without asking.
+- A bash DEBUG trap that you set after the shell has started can also run for templebash's own commands at the prompt.
+- A bash prompt that shows the status of each part of a pipe gets only one value for a pipe of more than eight parts.
+- If your right prompt changes while you type, a command that you run with the cursor moved back into it may not be remembered for suggestions.
+- On Windows, Ctrl+Alt with a letter of another alphabet, such as Russian, does not work as a shortcut.
+- If you point a link on your `PATH` at another folder that has the same change time, suggestions keep the old folder's programs until you restart templebash.
+- With templebash running twice, undoing a change to one of your own templates or themes puts back all of it, also what the other copy changed in it.
+- A project's own setting that turns a Codex server on or off still counts in that project after you change your own row.
+- One entry that cannot be understood among your own servers in `~/.claude.json` still hides every Claude Code server and blocks changes.
+- A `.mcp.json` or `.codex/config.toml` in a folder above that cannot be understood hides all of that agent's servers in the folders below it.

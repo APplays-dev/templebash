@@ -4,12 +4,44 @@
 
 ## Unreleased
 
+### Added
+
+- Fireworks, a picture that moves: rockets burst over a city with homes and a park, with drones in the sky.
+- New Year, a picture that moves: drones write 2027 over homes and a park, under the words MAKE. BREAK. SHIP.
+- A New Year template, first in the list, with that picture on top and boxes about this computer and the day below. There are 28 templates now.
+
 ### Fixed
 
 - The GPU on the start screen has a short name on Linux, such as `AMD Radeon RX 6700 XT`, not the whole line of `lspci`.
 - A start screen written by hand may name its live values `terminal_size`, `theme_name` and `color_dots`, with the underscore.
 - When the start screen or theme you chose has a name in it that templebash does not know, a message says which one. Before, the default showed without a word.
 - `templebash.log` also records problems with the settings file, not only a failed start.
+- zsh with a theme that rebuilds the prompt, such as powerlevel10k, keeps the `/` menu, suggestions and the start screen on `clear` after the first command (#191).
+- After `source ~/.bashrc` or `exec bash`, an idle bash is no longer taken to be running a command, so closing the view does not ask (#141).
+- In bash, your own DEBUG trap no longer runs for templebash's commands at the prompt, so command timers do not count the time spent there and tab titles do not show those commands (#142).
+- A bash prompt that shows the status of each part of a pipe sees every part, not only one (#143).
+- In bash, an ERR trap fires once for one failed command, not three times (#144).
+- Copying up to the end of a wrapped line with Chinese, Japanese or Korean text no longer adds a wrong character (#108).
+- Dragging a selection past the right edge of a view takes the last character, also when you drag on into the next view (#111).
+- Closing a tab gives the shell up to three seconds to run its exit commands and save its history (#109).
+- Ctrl with `[`, `]` or `\` typed with AltGr, as on a German keyboard, now works. Except on Windows, Ctrl+Alt with a letter of another alphabet, such as Russian, now reaches the program as a shortcut (#112).
+- A command with two spaces in it is remembered whole for suggestions, not cut off at them (#178).
+- A script that you make executable after templebash has seen it is now suggested (#173).
+- Borders, rules and bars no longer break into dashes when the window is see-through (#149).
+- In the Midnight theme the cursor shows on reverse-video text (#198).
+- Gallery filmstrip, Gallery launch night and Gallery triptych stay together in windows 60 to 75 columns wide. Pictures in your own templates also shrink when they would collide in a narrow window (#185).
+- In Layout, undo in a text field stays in that field, so it no longer copies another box's title into the selected box (#187).
+- Making a picture narrower in a small window size no longer makes it bigger (#188).
+- A cropped picture gets the size you type. Number fields in Layout now apply when you press Enter or leave the field (#189).
+- With templebash running twice, changing one window, cursor, split line or suggestion setting no longer undoes another one changed in the other copy (#123).
+- A cursor effect added by a later version no longer makes this one treat the whole settings file as damaged. It uses the default effect and keeps the rest (#199).
+- A skills folder linked to another, such as Claude Code's to the shared one, is listed once, removing a skill there says who else loses it, and you can tick only Claude Code to add one. Adding for all agents through a link to a missing folder also works (#88).
+- A project's `.codex/config.toml` that only turns a server off no longer stops you from seeing and changing your Codex servers (#97).
+- Turning a Codex server on or off changes the file of the row you picked. Turning off your own no longer writes to the project's shared file (#98).
+- A bad server entry or a byte order mark in a project's `.mcp.json` no longer hides every Claude Code server and blocks all changes (#99).
+- In a subfolder of a project, `/mcp` shows the project's Claude Code and Codex servers, and changes them in the file where they are (#100).
+- After `cd`, `/mcp` works on the new folder, so a server is no longer added to the project you left (#129).
+- A key written as `NAME=value` in front of a server's command is no longer shown on the screen: it becomes a hidden variable, and a command pasted as one line is split into its parts. A tool's error also hides the keys of servers that are not in the list (#134).
 
 ## 1.0.0-beta.3 (beta)
 
