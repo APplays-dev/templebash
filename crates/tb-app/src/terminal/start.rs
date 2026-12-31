@@ -3,6 +3,8 @@
 
 mod motion;
 mod refresh;
+#[cfg(all(test, target_os = "linux"))]
+mod refresh_tests;
 #[cfg(test)]
 mod sized_tests;
 mod system;
