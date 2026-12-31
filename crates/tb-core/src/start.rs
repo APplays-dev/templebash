@@ -1,6 +1,8 @@
 //! The start screen as a grid of characters and colour roles: the art and the text boxes of a
 //! template, drawn where [`crate::layout`] puts them.
 
+mod pictures;
+
 use std::collections::HashMap;
 
 use crate::art::{self, TextArt};
@@ -13,6 +15,8 @@ use crate::template::{
     ArtColor, ArtSize, ArtSource, Crop, Field, Fill, LineStyle, LineValue, Piece, PieceKind,
     SizeClass, StackAlign, Template, TextAlign, TextBox,
 };
+
+pub use pictures::{cropped, fit_readable, may_crop};
 
 /// The second cell of a wide character.
 pub const WIDE_REST: char = '\0';
@@ -163,7 +167,8 @@ impl Screen<'_> {
 
     /// `id`, or the first of its smaller versions of which the part that `crop` leaves is `width`
     /// columns or less and leaves the prompt and the line before it on the screen (BR-start-03,
-    /// BR-start-09). `crop` is that of `whole`; the one returned is that of the piece found.
+    /// BR-start-09). `crop` is that of `whole`; the one returned is that of the piece found. Where
+    /// none is narrow enough and `may_crop`, the last one is cropped to `width` (BH-start-45).
     fn fitting(
         &self,
         id: &ArtId,
@@ -171,19 +176,25 @@ impl Screen<'_> {
         crop: Crop,
         width: u16,
         kind: &PieceKind,
+        may_crop: bool,
     ) -> Option<(&TextArt, Crop)> {
         let whole = self.art(whole)?;
         let mut art = self.art(id)?;
+        let low = |part| kind.outer(part).rows.saturating_add(2) <= self.rows;
         // A bounded walk, so that two pieces that name each other cannot loop.
         for _ in 0..8 {
             let crop = whole.crop_in(crop, art);
             let part = crop.of(art.cells());
-            if part.cols <= width && kind.outer(part).rows.saturating_add(2) <= self.rows {
+            if part.cols <= width && low(part) {
                 return Some((art, crop));
             }
-            art = self.art(art.fallback.as_ref()?)?;
+            let Some(smaller) = art.fallback.as_ref().and_then(|id| self.art(id)) else {
+                break;
+            };
+            art = smaller;
         }
-        None
+        let crop = cropped(art, whole.crop_in(crop, art), width).filter(|_| may_crop)?;
+        low(crop.of(art.cells())).then_some((art, crop))
     }
 }
 
@@ -248,9 +259,9 @@ pub fn pace(template: &Template, theme_art: &ArtId, own_art: &[TextArt]) -> Opti
         .min()
 }
 
-/// The start screen. It is never wider than the window, and no piece is cut more than the user
-/// cropped it: art that is wider or taller than the view is replaced by its smaller version, or left
-/// out.
+/// The start screen. It is never wider than the window. Art that is wider or taller than the view
+/// is replaced by its smaller version; what is still too wide is cropped round its best point
+/// unless the user cropped it, and what is too tall is left out.
 pub fn compose(screen: &Screen<'_>) -> Canvas {
     compose_in_place(screen, screen.values)
 }
@@ -342,10 +353,15 @@ fn draw(
                         ArtSource::Theme => screen.theme_art,
                         ArtSource::Piece(id) => id,
                     };
+                    let may = may_crop(template, *crop);
                     if let Some(size) = *size {
                         let whole = screen.art(whole)?;
                         let rows = less.rows.get(&piece.id).map_or(room.rows, |r| r + 2);
-                        let (size, crop) = fit(size, *crop, width, rows)?;
+                        let (size, crop) = if may {
+                            fit_readable(whole, screen.own_art, size, *crop, width, rows)?
+                        } else {
+                            fit(size, *crop, width, rows)?
+                        };
                         used.push(Drawn::Sized(piece.id.clone(), crop.of(size.cells()).rows));
                         // At its own size the piece is read where it is, so that no frame is
                         // copied. Another size is drawn from the largest drawing of the picture.
@@ -363,7 +379,8 @@ fn draw(
                         for _ in 0..8 {
                             id = less.smaller.get(id).unwrap_or(id);
                         }
-                        let (art, crop) = screen.fitting(id, whole, *crop, width, &piece.kind)?;
+                        let (art, crop) =
+                            screen.fitting(id, whole, *crop, width, &piece.kind, may)?;
                         used.push(Drawn::Version(art.id.clone()));
                         framed(picture(art, *color, crop, screen.time_ms), &piece.kind)
                     }
