@@ -151,7 +151,9 @@ impl Filter {
     pub fn show(&mut self, ui: &mut Ui, typing: &mut Typing) {
         kit::row(ui, "Find", |ui| {
             let width = (ui.available_width() - 96.0).clamp(80.0, 300.0);
-            if let Some(find) = typing.field(ui, "Find a template", &self.find, width) {
+            let hint = "name, note or picture";
+            let typed = typing.hinted_field(ui, "Find a template", hint, &self.find, width);
+            if let Some(find) = typed {
                 self.find = find;
             }
             if self.narrows() && kit::button(ui, "Clear filters").clicked() {

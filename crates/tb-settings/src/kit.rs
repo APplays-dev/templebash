@@ -318,17 +318,31 @@ pub struct Typing(Option<(egui::Id, String)>);
 impl Typing {
     /// A field that shows `current`. The new text when it was edited in this frame.
     pub fn field(&mut self, ui: &mut Ui, name: &str, current: &str, width: f32) -> Option<String> {
+        self.hinted_field(ui, name, "", current, width)
+    }
+
+    /// A [`Self::field`] that shows `hint` while it is empty. An empty `hint` shows nothing.
+    pub fn hinted_field(
+        &mut self,
+        ui: &mut Ui,
+        name: &str,
+        hint: &str,
+        current: &str,
+        width: f32,
+    ) -> Option<String> {
         let id = egui::Id::unique(("settings field", name));
         let mut text = match &self.0 {
             Some((of, text)) if *of == id => text.clone(),
             _ => current.to_owned(),
         };
-        let response = ui.add(
-            TextEdit::singleline(&mut text)
-                .id(id)
-                .desired_width(width)
-                .margin(Margin::symmetric(7, 4)),
-        );
+        let mut edit = TextEdit::singleline(&mut text)
+            .id(id)
+            .desired_width(width)
+            .margin(Margin::symmetric(7, 4));
+        if !hint.is_empty() {
+            edit = edit.hint_text(hint);
+        }
+        let response = ui.add(edit);
         response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name));
         ring(ui, &response);
         if response.has_focus() {
