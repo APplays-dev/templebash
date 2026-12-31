@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use tb_core::template::Field;
 
-use super::system::{self, file};
+use super::system::{self, file, output};
 
 /// A reading older than this says nothing about how fast a counter runs now.
 const STALE: Duration = Duration::from_secs(6);
@@ -43,6 +43,7 @@ impl Sampler {
         for &field in fields {
             let value = match field {
                 Field::CpuUse => self.cpu_use(),
+                Field::GpuUse => gpu_busy().or_else(|| Some(percent(nvidia_smi()?[0]))),
                 _ => system::value(field, Path::new("")),
             };
             values.extend(value.map(|value| (field, value)));
@@ -66,6 +67,7 @@ pub(super) fn value(field: Field) -> Option<String> {
     match field {
         Field::CpuUse => cpu_times(&file("/proc/stat")?).map(|_| waiting(4)),
         Field::CpuTemp => cpu_temperature(),
+        Field::GpuUse => gpu_busy().or_else(|| nvidia().then(|| waiting(4))),
         _ => None,
     }
 }
@@ -115,6 +117,56 @@ fn cpu_temperature() -> Option<String> {
         };
         degrees(&input)
     })
+}
+
+/// The cards, in the order of their numbers, without their outputs.
+fn cards() -> impl Iterator<Item = PathBuf> {
+    let card = |path: &PathBuf| {
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        name.starts_with("card") && !name.contains('-')
+    };
+    let cards = entries("/sys/class/drm").into_iter().filter(card);
+    cards.map(|path| path.join("device"))
+}
+
+/// What `amdgpu` says. Intel cards give no such number to a program without rights.
+fn gpu_busy() -> Option<String> {
+    cards().find_map(|card| {
+        let busy = fs::read_to_string(card.join("gpu_busy_percent")).ok()?;
+        busy.trim().parse().ok().map(percent)
+    })
+}
+
+/// Whether the driver of NVIDIA is loaded, which says nothing in `/sys`: its program does.
+fn nvidia() -> bool {
+    Path::new("/proc/driver/nvidia/gpus").exists()
+}
+
+/// Use and temperature of the first NVIDIA card. A card that sleeps is not woken for it.
+fn nvidia_smi() -> Option<[u64; 2]> {
+    let asleep = |card: &PathBuf| {
+        let address = card.file_name().unwrap_or_default();
+        let status = Path::new("/sys/bus/pci/devices")
+            .join(address)
+            .join("power/runtime_status");
+        fs::read_to_string(status).is_ok_and(|s| s.trim() == "suspended")
+    };
+    let cards = entries("/proc/driver/nvidia/gpus");
+    if cards.iter().all(asleep) {
+        return None;
+    }
+    let query = "--query-gpu=utilization.gpu,temperature.gpu";
+    let says = output("nvidia-smi", &[query, "--format=csv,noheader,nounits"])?;
+    nvidia_numbers(&says)
+}
+
+/// `12, 45`, a line for each card.
+fn nvidia_numbers(says: &str) -> Option<[u64; 2]> {
+    let (used, degrees) = says.lines().next()?.split_once(',')?;
+    Some([used.trim().parse().ok()?, degrees.trim().parse().ok()?])
 }
 
 /// The time the processors were busy and all their time, from the first line of `/proc/stat`.

@@ -59,7 +59,7 @@ where
 }
 
 /// What a local program prints.
-fn output(program: impl AsRef<Path>, args: &[&str]) -> Option<String> {
+pub(super) fn output(program: impl AsRef<Path>, args: &[&str]) -> Option<String> {
     let mut command = Command::new(program.as_ref());
     command
         .args(args)
