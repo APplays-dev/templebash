@@ -2,7 +2,6 @@
 //! template, drawn where [`crate::layout`] puts them.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use crate::art::{self, TextArt};
 use crate::color::ColorRole;
@@ -215,21 +214,6 @@ pub fn fit(size: ArtSize, crop: Crop, width: u16, rows: u16) -> Option<(ArtSize,
     }
 }
 
-/// `whole` at `size`, as the frame that shows at `ms` milliseconds: `whole` itself at its own size,
-/// else drawn from the largest drawing of the same picture.
-fn at_size<'a>(screen: &Screen<'a>, whole: &'a TextArt, size: ArtSize, ms: u64) -> Arc<TextArt> {
-    if size.cells() == whole.cells() {
-        let (lines, roles) = whole.at(ms);
-        return Arc::new(TextArt {
-            lines: lines.to_vec(),
-            roles: roles.to_vec(),
-            frames: Vec::new(),
-            ..whole.clone()
-        });
-    }
-    art::drawn(art::largest(whole, screen.own_art), size, ms)
-}
-
 /// How long the quickest moving art of `template` shows a frame, in milliseconds, its smaller
 /// versions and every size of the template counted. `None` when nothing in it moves.
 pub fn pace(template: &Template, theme_art: &ArtId, own_art: &[TextArt]) -> Option<u16> {
@@ -344,8 +328,17 @@ fn draw(screen: &Screen<'_>, less: &Less) -> (Canvas, Vec<Drawn>) {
                             .map_or(screen.rows.saturating_sub(down), |r| r + 2);
                         let (size, crop) = fit(size, *crop, width, rows)?;
                         used.push(Drawn::Sized(piece.id.clone(), crop.of(size.cells()).rows));
-                        let art = at_size(screen, whole, size, screen.time_ms);
-                        framed(picture(&art, *color, crop, 0), frame)
+                        // At its own size the piece is read where it is, so that no frame is
+                        // copied. Another size is drawn from the largest drawing of the picture.
+                        let made;
+                        let art = if size.cells() == whole.cells() {
+                            whole
+                        } else {
+                            let largest = art::largest(whole, screen.own_art);
+                            made = art::drawn(largest, size, screen.time_ms);
+                            &made
+                        };
+                        framed(picture(art, *color, crop, screen.time_ms), frame)
                     } else {
                         let mut id = whole;
                         for _ in 0..8 {
