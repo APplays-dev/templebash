@@ -25,6 +25,10 @@ pub const MAX_BLUR: u8 = 30;
 /// Times the normal speed of the wheel and the touchpad.
 pub const MIN_SCROLL_SPEED: f32 = 0.25;
 pub const MAX_SCROLL_SPEED: f32 = 4.0;
+/// Columns of the narrowest text box on the start screen.
+pub const MIN_NARROWEST_BOX: u16 = 12;
+pub const MAX_NARROWEST_BOX: u16 = 60;
+pub const DEFAULT_NARROWEST_BOX: u16 = 24;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

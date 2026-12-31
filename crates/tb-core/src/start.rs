@@ -8,6 +8,7 @@ use crate::color::ColorRole;
 use crate::geom::GridSize;
 use crate::id::{ArtId, PieceId};
 use crate::layout::{self, Placed};
+use crate::settings::DEFAULT_NARROWEST_BOX;
 use crate::template::{
     ArtColor, ArtSize, ArtSource, Crop, Field, Fill, LineStyle, LineValue, Piece, PieceKind,
     SizeClass, StackAlign, Template, TextAlign, TextBox,
@@ -259,9 +260,18 @@ pub fn compose(screen: &Screen<'_>) -> Canvas {
 /// with a mark. A field that `laid` lacks stays left out, and one that `screen` no longer has keeps
 /// what it said.
 pub fn compose_in_place(screen: &Screen<'_>, laid: &HashMap<Field, String>) -> Canvas {
+    compose_narrowest(screen, laid, DEFAULT_NARROWEST_BOX)
+}
+
+/// [`compose_in_place`] with `narrowest` as the narrowest text box, in columns (BH-start-44).
+pub fn compose_narrowest(
+    screen: &Screen<'_>,
+    laid: &HashMap<Field, String>,
+    narrowest: u16,
+) -> Canvas {
     let mut less = Less::default();
     loop {
-        let (canvas, used) = draw(screen, laid, &less);
+        let (canvas, used) = draw(screen, laid, &less, narrowest);
         let over = (canvas.rows.len() + 2).saturating_sub(usize::from(screen.rows));
         if over == 0 || less.smaller.len() + less.rows.len() > 8 {
             return canvas;
@@ -301,16 +311,22 @@ enum Drawn {
 }
 
 /// One pass. Also returns the art it drew.
-fn draw(screen: &Screen<'_>, laid: &HashMap<Field, String>, less: &Less) -> (Canvas, Vec<Drawn>) {
+fn draw(
+    screen: &Screen<'_>,
+    laid: &HashMap<Field, String>,
+    less: &Less,
+    narrowest: u16,
+) -> (Canvas, Vec<Drawn>) {
     let template = screen.template;
     let arranged = template.at(SizeClass::of(screen.columns));
     let area = layout::area(arranged.layout, screen.columns, screen.cell_width);
     let mut blocks: HashMap<_, Canvas> = HashMap::new();
     let mut used = Vec::new();
-    let placed = layout::place(
+    let placed = layout::place_narrowest(
         template,
         screen.columns,
         screen.cell_width,
+        narrowest,
         |piece, width| {
             let block = match &piece.kind {
                 PieceKind::Art {
