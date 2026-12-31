@@ -2841,7 +2841,7 @@ dependencies = [
 
 [[package]]
 name = "tb-app"
-version = "1.0.0-beta.2"
+version = "1.0.0-beta.3"
 dependencies = [
  "egui",
  "egui-wgpu",
@@ -2863,7 +2863,7 @@ dependencies = [
 
 [[package]]
 name = "tb-core"
-version = "1.0.0-beta.2"
+version = "1.0.0-beta.3"
 dependencies = [
  "bitflags 2.13.2",
  "serde",
@@ -2872,7 +2872,7 @@ dependencies = [
 
 [[package]]
 name = "tb-image"
-version = "1.0.0-beta.2"
+version = "1.0.0-beta.3"
 dependencies = [
  "image",
  "resvg",
@@ -2882,7 +2882,7 @@ dependencies = [
 
 [[package]]
 name = "tb-panes"
-version = "1.0.0-beta.2"
+version = "1.0.0-beta.3"
 dependencies = [
  "tb-core",
  "thiserror 2.0.27",
@@ -2890,7 +2890,7 @@ dependencies = [
 
 [[package]]
 name = "tb-plugins"
-version = "1.0.0-beta.2"
+version = "1.0.0-beta.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -2901,7 +2901,7 @@ dependencies = [
 
 [[package]]
 name = "tb-render"
-version = "1.0.0-beta.2"
+version = "1.0.0-beta.3"
 dependencies = [
  "bytemuck",
  "cosmic-text",
@@ -2913,7 +2913,7 @@ dependencies = [
 
 [[package]]
 name = "tb-settings"
-version = "1.0.0-beta.2"
+version = "1.0.0-beta.3"
 dependencies = [
  "egui",
  "tb-core",
@@ -2921,7 +2921,7 @@ dependencies = [
 
 [[package]]
 name = "tb-store"
-version = "1.0.0-beta.2"
+version = "1.0.0-beta.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -2932,7 +2932,7 @@ dependencies = [
 
 [[package]]
 name = "tb-suggest"
-version = "1.0.0-beta.2"
+version = "1.0.0-beta.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -2941,7 +2941,7 @@ dependencies = [
 
 [[package]]
 name = "tb-term"
-version = "1.0.0-beta.2"
+version = "1.0.0-beta.3"
 dependencies = [
  "alacritty_terminal",
  "portable-pty",
