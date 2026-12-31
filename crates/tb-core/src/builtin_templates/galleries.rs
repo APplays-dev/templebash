@@ -201,3 +201,151 @@ pub(super) fn launch_night() -> Template {
         }),
     )
 }
+
+/// Three tall pictures side by side, each with a caption under it, and one line of readings.
+pub(super) fn triptych() -> Template {
+    let rocket = |id, size, crop| {
+        let art = trimmed(picture("art", id, (0, 0), size), crop);
+        framed(art, "I.  Lift off", ColorRole::Text)
+    };
+    let water = |id, at, size, crop| {
+        let art = trimmed(picture("art-2", id, at, size), crop);
+        framed(art, "II.  Falling water", ColorRole::Text)
+    };
+    let mill = |at, size, crop| {
+        let art = trimmed(picture("art-3", "mars-windmill", at, size), crop);
+        framed(art, "III.  Red wind", ColorRole::Text)
+    };
+    // A caption is its first lines in the text colour and the rest, right under them, dim.
+    let caption = |id: &str, at: (u16, u16), width, first: &[&str], rest: &[&str]| {
+        let text = |text| aligned(TextAlign::Center, text);
+        let below = (at.0, at.1 + first.len() as u16);
+        let after = format!("{id}-more");
+        [
+            text_at(id, at, width, text(headed("", plain_lines(first)))),
+            text_at(&after, below, width, text(dim(rest))),
+        ]
+    };
+    let reading = |id: &str, at, width, lines| {
+        text_at(id, at, width, aligned(TextAlign::Center, headed("", lines)))
+    };
+    let date = || vec![line("", Field::Date)];
+    let memory = || vec![line("Memory", Field::Memory)];
+    let uptime = || vec![line("Uptime", Field::Uptime)];
+    let with = |art: Vec<Piece>, captions: Vec<[Piece; 2]>, readings: Vec<Piece>| {
+        let mut pieces = art;
+        pieces.extend(captions.into_iter().flatten());
+        pieces.extend(readings);
+        pieces
+    };
+    sized(
+        "gallery-triptych",
+        "Gallery triptych",
+        with(
+            vec![
+                rocket("rocket-liftoff-large", (33, 24), cut(23, 0, 20, 0)),
+                water("waterfall-large", (37, 0), (34, 24), cut(23, 0, 19, 0)),
+                mill((75, 0), (33, 24), cut(12, 0, 31, 0)),
+            ],
+            vec![
+                caption(
+                    "lift",
+                    (0, 25),
+                    37,
+                    &["Every build starts on the ground."],
+                    &["Check once, count down,", "then press Enter."],
+                ),
+                caption(
+                    "fall",
+                    (38, 25),
+                    32,
+                    &["Long output keeps falling."],
+                    &["Send it through less", "and take your time."],
+                ),
+                caption(
+                    "wind",
+                    (75, 25),
+                    34,
+                    &["Two moons, one steady turbine."],
+                    &["cd - takes you back", "to where you were."],
+                ),
+            ],
+            vec![
+                reading("today", (0, 29), 37, date()),
+                reading("memory", (38, 29), 34, memory()),
+                reading("uptime", (75, 29), 33, uptime()),
+            ],
+        ),
+        placed(with(
+            vec![
+                rocket("rocket-liftoff-large", (22, 24), cut(35, 0, 19, 0)),
+                water("waterfall-large", (23, 0), (25, 24), cut(28, 0, 23, 0)),
+                mill((49, 0), (27, 24), cut(12, 0, 37, 0)),
+            ],
+            vec![
+                caption(
+                    "lift",
+                    (0, 25),
+                    22,
+                    &["Every build starts", "on the ground."],
+                    &["Check, count down,", "then press Enter."],
+                ),
+                caption(
+                    "fall",
+                    (23, 25),
+                    25,
+                    &["Long output keeps", "falling."],
+                    &["Send it through less", "and take your time."],
+                ),
+                caption(
+                    "wind",
+                    (49, 25),
+                    27,
+                    &["Two moons, one steady", "turbine."],
+                    &["cd - takes you back", "to where you were."],
+                ),
+            ],
+            vec![text_at(
+                "today",
+                (0, 30),
+                76,
+                aligned(
+                    TextAlign::Center,
+                    headed("", [date(), memory(), uptime()].concat()),
+                ),
+            )],
+        )),
+        // Two panels: the windmill gives way.
+        placed(with(
+            vec![
+                rocket("rocket-liftoff-small", (21, 14), cut(8, 0, 9, 0)),
+                water("waterfall-small", (21, 0), (23, 14), cut(10, 0, 5, 0)),
+            ],
+            vec![
+                caption(
+                    "lift",
+                    (0, 15),
+                    21,
+                    &["Every build starts", "on the ground."],
+                    &["Check, count down,", "then press Enter."],
+                ),
+                caption(
+                    "fall",
+                    (22, 15),
+                    22,
+                    &["Long output keeps", "falling."],
+                    &["Send it through less", "and take your time."],
+                ),
+            ],
+            vec![text_at(
+                "today",
+                (0, 20),
+                44,
+                aligned(
+                    TextAlign::Center,
+                    headed("", [date(), memory(), uptime()].concat()),
+                ),
+            )],
+        )),
+    )
+}

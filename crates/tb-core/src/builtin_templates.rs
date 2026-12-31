@@ -18,7 +18,7 @@ mod scenes;
 const ART: (u16, u16) = (34, 12);
 
 /// What each built-in shows, in one line.
-const NOTES: [(&str, &str); 20] = [
+const NOTES: [(&str, &str); 21] = [
     ("side-left", "The picture with the facts at its right."),
     ("side-right", "The facts first, the picture at their right."),
     ("center-top", "The text centred under the picture."),
@@ -66,6 +66,10 @@ const NOTES: [(&str, &str); 20] = [
         "gallery-launch-night",
         "A rocket lifting off beside a temple and a night train.",
     ),
+    (
+        "gallery-triptych",
+        "Three tall pictures side by side, a short caption under each.",
+    ),
 ];
 
 /// The order is the order in Settings: big scenes first, the basic templates last (BH-start-17).
@@ -75,6 +79,7 @@ pub(super) fn build() -> Vec<Template> {
         control_room(),
         galleries::filmstrip(),
         galleries::launch_night(),
+        galleries::triptych(),
         moon_valley(),
         big_temple(),
         big_wordmark(),
