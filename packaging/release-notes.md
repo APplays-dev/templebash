@@ -1,31 +1,23 @@
-templebash @LABEL@ is a beta of 1.0. It adds nine start screen templates, among them four Galleries, 15 more moving pictures, picture frames, template search and a page of ready-made text boxes. The files are not signed. Automatic tests run on Linux, Windows and macOS, but Windows and macOS have not been tried by hand.
+templebash @LABEL@ is the first stable release: a Bash-like terminal with customizable themes, split views and a start screen you can design. The files are not signed. Automatic tests run on Linux, Windows and macOS. **Windows has not been tried by hand yet**, and Linux and macOS were last tried by hand with 1.0.0-beta.3. If something is wrong on your computer, please [open an issue](https://github.com/imhasnainizhar/templebash/issues).
+
+## New since 1.0.0-beta.3
+
+- **New Year and Fireworks**, two pictures that move, and a New Year start screen, first in the list of 28 templates.
+- **Live readings** in text boxes on Linux: processor and graphics use and temperature, network speed and totals, and the name of the disk. On Linux and macOS, readings, the time and the uptime refresh every two seconds.
+- **A line of a text box can show what a command of yours prints**, on Linux and macOS. The command runs only after you allow its exact text in Settings, Commands.
+- **A scrollbar** in views, splits, plugin screens, Settings and menus, and **a scroll speed** from 0.25x to 4x.
+- **Narrow windows:** text boxes that would be squeezed move to a new row, and pictures get smaller and are then cropped around the part that should stay in view.
+- **More than 30 fixes.** With zsh and powerlevel10k, the `/` menu and suggestions keep working after the first command. Bash DEBUG and ERR traps, copying wrapped Chinese, Japanese or Korean text, AltGr keys, and `/mcp` in subfolders of a project work too.
 
 ## What is in it
 
 - Tabs, windows and split views, with a `/` command menu and a right-click menu.
-- Eight themes, a start screen made of text art with a layout editor, and your own images turned into characters.
-- Each start screen has a wide, a medium and a small size that you edit one by one. On Linux and macOS it rearranges while you resize. There are 27 templates.
-- **New:** five start screens, Departures, Launch pad, Neon street, Waterfall and Lighthouse watch.
-- **New:** four Galleries with framed, titled pictures and text. Gallery filmstrip takes the place of the old Gallery.
-- **New:** fifteen more moving pictures, some of them animated lettering.
-- **New:** a pickup truck drives past the Mars base in Control room, and Panorama moves. A built-in one you had chosen shows its new design, and your copies stay as they were.
-- **New:** picture frames with a border, a title and colors, in Layout.
-- **New:** search and filter the templates, each with a one-line note.
-- **New:** a Text page with 15 ready-made text boxes to search and add.
-- **New:** a change to the template, text boxes or layout shows on the open start screen at once. On Windows, open a new window to see it.
-- **New:** a Linux AppImage for x86_64, which runs without installing.
-- **Fixed:** from 100 to 111 columns, Moon valley and Big wordmark keep their boxes beside the picture.
-- Suggestions while you type: the rest of a command from your history shows in gray, with a list of what can come next as a popover or a strip.
+- Eight themes and a start screen made of text art, with a layout editor. Your own images can be turned into characters, resized and cropped.
+- Suggestions while you type, from your history and what can come next.
 - Cursor effects: Sweep, Fire, Ice and Forest.
-- Resize and crop pictures freely by dragging an edge or a corner in Layout.
-- `clear` and Ctrl+L keep the start screen, and a setting turns this off. Ctrl+Backspace deletes the previous word in bash, zsh and fish.
-- What your shell files print at the start is hidden with a gray notice, and a warning tells you when a program they start takes over a view.
-- There are eight themes and 24 moving pictures.
-- The built-in start screens stay at the left edge in a window of any width. You can search and filter the text art.
-- `/plugins` and `/mcp` turn a view into a screen for the plugins and MCP servers of Claude Code and Codex, for MCP servers of Grok, Gemini CLI, Antigravity, Copilot CLI, Devin and Cursor, and for plugins of Gemini CLI, Antigravity and Copilot CLI.
-- `/skills` lists, installs and removes skills.
-- Add one plugin or MCP server to several agents at once, and add MCP servers by pasting JSON.
-- A first-run setup that can install Claude Code, and WSL on Windows, when you tick their boxes, and a Settings window.
+- `/plugins`, `/mcp` and `/skills` open screens for Claude Code, Codex, Gemini CLI, Antigravity, Copilot CLI, Grok, Devin and Cursor. [Not every agent has all three](https://github.com/imhasnainizhar/templebash/blob/v@LABEL@/docs/guide.md#plugins-mcp-servers-and-skills-of-your-agents).
+- A first-run setup that can install Claude Code, and WSL on Windows, when you tick their boxes.
+- No account and no tracking.
 
 It runs the shell on your computer. On Windows that is bash from Git for Windows if it is installed, else Command Prompt. You can pick another one in Settings, Window. A built-in Bash is not in this version.
 
@@ -58,23 +50,11 @@ To remove it: on Windows, **Settings**, **Apps**, **Installed apps**; on macOS, 
 
 ## Known limits
 
-- Windows and macOS have not been tried by hand, and neither have the `/plugins`, `/mcp`, `/skills` and setup screens on Linux.
-- `/plugins`, `/mcp`, `/skills` and the first setup can open up to about five seconds late when your shell is slow to start, without a message.
-- On a Mac, characters outside ASCII that Option makes, such as `€` on a German keyboard, still cannot be typed at the prompt. The fields of `/plugins`, `/mcp` and `/skills` still drop `@ [ ] { } | \` made with Option.
-- For Grok and Cursor, only listing, adding and removing MCP servers was tried with the real programs. Gemini CLI, Antigravity, Copilot CLI and Devin follow their documents and were never tried.
-- Not offered: plugins of Grok, Devin and Cursor, skills of Codex and Cursor, updating Antigravity plugins, and servers with headers for any agent but Claude Code, Codex and Grok. The screen says where to do it instead.
-- On Windows `clear` and Ctrl+L still leave a blank screen, and what shell files print at the start is not hidden. The same holds for `clear` in a shell that sends no prompt marks.
+- Windows has not been tried by hand yet, and neither have the `/plugins`, `/mcp`, `/skills` and setup screens on any system.
+- On Windows, `clear` and Ctrl+L leave a blank screen, and an open start screen does not rearrange, refresh or show a changed template. A text box cannot show what a command prints there.
+- Processor, graphics and network readings show on Linux only, and those of NVIDIA and AMD graphics have not been tried on real cards.
+- Gemini CLI, Antigravity, Copilot CLI and Devin follow their documents and were never tried with the real programs.
 - Suggestions need a shell that marks its prompt, so `sh` and `dash` have none.
-- On Windows, a change to the template, text boxes or layout does not show on a start screen that is already open. Open a new window to see it.
-- In a wide but low window, Lighthouse watch has a gap above the sea.
-- Lettering, box and block wordmarks, curves drawn in braille and very small drawings look poor when resized.
-- On Windows the start screen does not rearrange after a resize. In a shell that does not mark its commands (sh, bash before 4.4 such as the one of macOS, fish before 4), it cannot grow back after a command has run.
-- A skill cannot come from a private `https` git address. An `ssh` address works. A source with one broken skill is refused whole.
-- The installs that the setup starts have been tested only with stand-in programs, not with the real installers.
-- The `/` menu works in bash, zsh, Command Prompt and PowerShell, not in other shells.
-- On Windows, the `/` menu stays closed while a background job runs.
-- In Command Prompt and PowerShell, a built-in command typed while another command is still running is not seen, so the view can close without asking.
-- On Windows, with a shell that sends no prompt marks, the paste question can stay off after a program ends without switching bracketed paste off.
-- With WSL, templebash always asks before it closes a view, and the `/` menu needs a distribution whose shell sends prompt marks.
-- Plugin changes can fail when npm's global folder is on a Windows network share.
-- Some SVG images are refused: those with filter effects, patterns, markers or text references, clip paths or masks inside each other, two elements with the same ID, a path with more than 50,000 segments, or very many elements.
+- 1.0.0-beta.3 and older remove the scroll speed when they save the settings file, and leave out a template that uses the new readings or a command.
+
+[All known limits](https://github.com/imhasnainizhar/templebash/blob/v@LABEL@/docs/known-limits.md)

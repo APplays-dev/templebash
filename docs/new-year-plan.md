@@ -1,6 +1,6 @@
 # Plan: from beta 3 to the New Year update
 
-Status: parts 1 and 3 are built and go into 1.0.0, except where the tables say otherwise. Part 2, with the Windows test by hand, is left. Proposed 2027-01-01. The order comes from the beta 3 release notes: bug fixes, final consolidation, then the New Year update.
+Status: parts 1 and 3 are built and are in 1.0.0, except where the tables say otherwise. Part 2, with the Windows test by hand, is left. Proposed 2027-01-01. The order comes from the beta 3 release notes: bug fixes, final consolidation, then the New Year update.
 
 ## 1. Bug fixes
 
