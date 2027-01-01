@@ -7,7 +7,7 @@
 <p align="center">A terminal you can make beautiful without editing config files, with one place for your coding agents' plugins and MCP servers.</p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" width="960" alt="A 20 second tour of templebash: a start screen with a rocket, a waterfall and a windmill that move, the list of templates in Settings, a switch from the Midnight to the Organic theme, the MCP servers of Claude Code, and a search through its plugins">
+  <img src="docs/images/demo.gif" width="960" alt="A 20 second tour of templebash: a start screen with a turning ringed planet at the top left and a train rolling by at the bottom right, the list of templates in Settings, a switch from the Midnight to the Organic theme, the MCP servers of Claude Code, and a search through its plugins">
 </p>
 
 ## Why templebash
